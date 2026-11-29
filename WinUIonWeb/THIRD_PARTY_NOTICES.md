@@ -1,6 +1,6 @@
 # Third-party notices
 
-The `winuionweb` package is licensed under GPL-3.0-only. See [LICENSE](LICENSE)
+The `winuionweb` package is licensed under MIT License. See [LICENSE](LICENSE)
 for the complete license text.
 
 The following runtime packages are installed as separate npm dependencies or
