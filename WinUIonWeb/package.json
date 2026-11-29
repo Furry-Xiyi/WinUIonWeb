@@ -2,7 +2,7 @@
   "name": "winuionweb",
   "version": "0.2.0",
   "description": "WinUI-style Vue 3 components for the web",
-  "license": "GPL-3.0-only",
+  "license": "MIT License",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Furry-Xiyi/WinUIonWeb.git",
