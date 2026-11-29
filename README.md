@@ -35,3 +35,5 @@ https://github.com/user-attachments/assets/55c94b52-5e76-4ddd-a217-339fe7f568ef
 本项目未直接使用 Microsoft WinUI 的任何源代码，所有代码均为独立实现。
 
 本项目与 Microsoft 无任何关联，亦未获得 Microsoft 的认可或授权。
+
+本项目使用MIT许可。
