@@ -1,0 +1,9 @@
+/* AccentColorText can be black on light pages, but WinUI's light-theme accent
+   fills use white foregrounds. Keep accent text and glyphs consistent across
+   controls; an inline host value still takes precedence on its target element. */
+:root:not(.theme-dark),
+html.theme-light,
+.example-theme-wrapper.theme-light,
+.win-theme-scope.theme-light {
+  --winui-system-accent-text-light: #FFFFFF;
+}
