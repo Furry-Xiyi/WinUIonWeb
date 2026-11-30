@@ -1,0 +1,1 @@
+import{I as e,Wt as t}from"./ScrollViewer-BPcrIWal.js";var n=t(e,[[`__file`,`Page.vue`]]);export{n as t};

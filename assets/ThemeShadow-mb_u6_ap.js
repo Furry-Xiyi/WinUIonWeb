@@ -1,0 +1,1 @@
+import{Jt as e,Wt as t,mi as n,xi as r}from"./ScrollViewer-BPcrIWal.js";var i=Object.assign(n({name:`ThemeShadow`,inheritAttrs:!1,setup(t,{expose:n}){let i=e();return n(i),r(i.Dispose),()=>null}}),{__xamlDependencyObject:!0,__createXamlResource(t,n){let r=e();return n.Dispose(r.Dispose),r}}),a=t(i,[[`__file`,`ThemeShadow.vue`]]);export{a as t};
