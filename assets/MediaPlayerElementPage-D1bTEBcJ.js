@@ -1,4 +1,4 @@
-import{Ei as e,Li as t,Wi as n,Wt as r,_i as i,ai as a,et as o,mi as s,o as c,pi as l,qi as u,si as d,t as ee,xi as f}from"./ScrollViewer-BPcrIWal.js";import{t as p}from"./Button-eZjdWz9i.js";import{t as m}from"./ControlExample-B9iJR5ik.js";import{t as h}from"./MediaPlayerElement-Cots6va-.js";import{t as g}from"./StackPanel-BQAa1FiS.js";import{t as _}from"./ToggleButton-BS9pSveu.js";import{t as v}from"./pageState-B4m4LgGs.js";var y=`<MediaPlayerElement Source="/Assets/SampleMedia/ladybug.wmv"
+import{Ei as e,Li as t,Wi as n,Wt as r,_i as i,ai as a,et as o,mi as s,o as c,pi as l,qi as u,si as d,t as ee,xi as f}from"./ScrollViewer-BPcrIWal.js";import{t as p}from"./Button-eZjdWz9i.js";import{t as m}from"./ControlExample-B9iJR5ik.js";import{t as h}from"./MediaPlayerElement-BfiHR1oX.js";import{t as g}from"./StackPanel-BQAa1FiS.js";import{t as _}from"./ToggleButton-BS9pSveu.js";import{t as v}from"./pageState-B4m4LgGs.js";var y=`<MediaPlayerElement Source="/Assets/SampleMedia/ladybug.wmv"
                     MaxWidth="400"
                     AutoPlay="False"
                     AreTransportControlsEnabled="True" />
