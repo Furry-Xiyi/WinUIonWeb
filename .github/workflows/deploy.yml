@@ -19,12 +19,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: "npm"
-          cache-dependency-path: "WinUIonWeb/package-lock.json"
 
       - name: Install dependencies
         working-directory: WinUIonWeb
-        run: npm ci
+        run: npm install
 
       - name: Build project
         working-directory: WinUIonWeb
