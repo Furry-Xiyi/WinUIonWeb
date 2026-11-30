@@ -350,7 +350,7 @@ defineExpose({
 }
 
 .win-radio-button.is-checked .win-radio-check {
-  background: var(--accent-text);
+  background: var(--TextOnAccentFillColorPrimaryBrush, var(--accent-text));
   transform: scale(1);
 }
 
@@ -359,6 +359,7 @@ defineExpose({
 }
 
 .win-radio-button.is-checked:active .win-radio-check {
+  background: var(--TextOnAccentFillColorSecondaryBrush, var(--accent-text-secondary));
   transform: scale(0.8);
 }
 
