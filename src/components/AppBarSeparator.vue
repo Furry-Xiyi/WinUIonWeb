@@ -2,7 +2,7 @@
   <div v-if="visible" ref="rootRef" v-bind="attrs" class="win-appbar-separator" :class="{ 'is-compact': compact, 'is-overflow': inOverflow }"
     :style="separatorStyle" role="separator" :aria-orientation="inOverflow ? 'horizontal' : 'vertical'" :tabindex="isTabStop ? 0 : undefined"
     :data-application-view-state="inOverflow ? 'Overflow' : compact ? 'Compact' : 'FullSize'">
-    <span v-pixel-snap="useLayoutRounding && (inOverflow ? 'y' : 'x')" class="appbar-separator-rectangle" aria-hidden="true"></span>
+    <span v-pixel-snap="useLayoutRounding && (inOverflow ? 'y' : 'x')" class="appbar-separator-rectangle" aria-hidden="true"><svg focusable="false"><rect /></svg></span>
   </div>
 </template>
 

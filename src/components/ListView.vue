@@ -75,7 +75,7 @@
                   class="win-list-view-selection-indicator"
                   :class="{ active: isSelected(item) }"
                   :style="selectionIndicatorStyle()"
-                  aria-hidden="true"></div>
+                  aria-hidden="true"><svg focusable="false"><rect /></svg></div>
               </div>
             </div>
           </div>
@@ -122,7 +122,7 @@
                   class="win-list-view-selection-indicator"
                   :class="{ active: isSelected(item) }"
                   :style="selectionIndicatorStyle()"
-                  aria-hidden="true"></div>
+                  aria-hidden="true"><svg focusable="false"><rect /></svg></div>
               </div>
           </div>
         </template>
@@ -2701,13 +2701,20 @@ onBeforeUnmount(() => {
     transition: opacity 83ms linear;
   }
 
-  .win-list-view-selection-indicator::before {
-    content: '';
+  .win-list-view-selection-indicator svg {
     position: absolute;
-    inset: 0 auto 0 var(--win-pixel-offset, 0px);
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .win-list-view-selection-indicator rect {
+    x: var(--win-pixel-offset, 0px);
     width: var(--win-pixel-size, 100%);
-    border-radius: inherit;
-    background: var(--win-list-indicator-fill);
+    height: 100%;
+    rx: var(--ListViewItemSelectionIndicatorCornerRadius, 1.5px);
+    fill: var(--win-list-indicator-fill);
   }
 
     .win-list-view-selection-indicator.active {

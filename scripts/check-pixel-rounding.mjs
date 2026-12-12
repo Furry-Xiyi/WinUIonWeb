@@ -22,7 +22,7 @@ try {
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
   }
   async function assertThin(part,ratio) {
-    const info=await part.evaluate(e=>{const r=e.getBoundingClientRect(), s=getComputedStyle(e,'::before');return {start:r.left,offset:parseFloat(s.left),width:parseFloat(s.width),layout:r.width,css:e.style.cssText}})
+    const info=await part.evaluate(e=>{const r=e.getBoundingClientRect(), s=getComputedStyle(e.querySelector('rect'));return {start:r.left,offset:parseFloat(s.x),width:parseFloat(s.width),layout:r.width,css:e.style.cssText}})
     assertInteger((info.start+info.offset)*ratio)
     assertInteger((info.start+info.offset+info.width)*ratio)
     assert.ok(close(info.width*ratio, Math.max(1, Math.round(info.layout*ratio))))
@@ -41,9 +41,9 @@ try {
   async function assertRaster(part, ratio, rasterPage) {
     const expected = await part.evaluate((e,dpr) => {
       const rect = e.getBoundingClientRect()
-      const paint = getComputedStyle(e,'::before')
+      const paint = getComputedStyle(e.querySelector('rect'))
       return {
-        start: Math.round((rect.left + parseFloat(paint.left)) * dpr),
+        start: Math.round((rect.left + parseFloat(paint.x)) * dpr),
         size: Math.round(parseFloat(paint.width) * dpr),
         row: Math.floor((rect.top + rect.height / 2) * dpr),
       }
