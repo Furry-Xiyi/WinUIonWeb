@@ -2,7 +2,7 @@
   "name": "winuionweb",
   "version": "0.2.8",
   "description": "WinUI-style Vue 3 components for the web",
-  "license": "MIT License",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Furry-Xiyi/WinUIonWeb.git",
@@ -50,6 +50,7 @@
   "files": [
     "dist-lib",
     "README.md",
+    "README.en.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "src/assets/Fonts/FluentSystemIcons.LICENSE.txt",

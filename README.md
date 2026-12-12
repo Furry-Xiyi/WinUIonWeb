@@ -1,58 +1,57 @@
-# WinUI on Web 🌐
-是一个把 [WinUI](github.com/microsoft/microsoft-ui-xaml) 带到网页的项目，你可以使用我写的控件直接在网页上使用 **WinUI 控件**。
-控件具有完整的动画与材质，还原度达到 **90%**
->以下是示例页面的展示
+# WinUI on Web
 
-https://github.com/user-attachments/assets/55c94b52-5e76-4ddd-a217-339fe7f568ef
+简体中文 · [English](README.en.md)
 
->以下是带有 MenuFlyOut 的控件演示
+WinUI on Web 是一个 Vue 3 控件库，在浏览器中复现 WinUI 的外观与常见交互。可以直接使用控件，也可以使用主题资源和库所支持的 XAML 语法来编写示例。
 
-· DropDownButton
+[在线示例库](https://furry-xiyi.github.io/WinUIonWeb-Gallery/) · [示例库源码](https://github.com/Furry-Xiyi/WinUIonWeb-Gallery) · [npm](https://www.npmjs.com/package/winuionweb)
 
-<img width="124" height="144" alt="QQ20260605-222204-HD" src="https://github.com/user-attachments/assets/f908af34-4eb3-4094-a21d-605d2e3daa97" />
+## 安装与使用
 
-· SplitButton
+在已有的 Vue 3 项目中安装：
 
-<img width="124" height="112" alt="QQ20260605-222353-HD" src="https://github.com/user-attachments/assets/9387a41a-fec0-4e62-8699-b8a56d8fa82a" />
+```sh
+npm install winuionweb
+```
 
->以下是 ComboBox 控件演示
+本文档对应仓库源码。如果 npm 已发布版本还没有你要用的控件或 API，请按下文从源码打包并安装对应的 `.tgz`。
 
-<img width="150" height="176" alt="QQ20260605-221952-HD" src="https://github.com/user-attachments/assets/60c67ea1-1fdb-4888-8d48-48596339dbf5" />
+在 Vue 单文件组件里按需导入控件，并加载库的样式：
 
->以下是 ToggleSwitch 控件演示
+```vue
+<script setup>
+import { Button, StackPanel, TextBlock } from 'winuionweb'
+import 'winuionweb/style.css'
+</script>
 
-<img width="134" height="148" alt="QQ20260605-223530-HD" src="https://github.com/user-attachments/assets/f60b7a27-8725-4007-8c31-7d7e989116c3" />
+<template>
+  <StackPanel Spacing="12">
+    <TextBlock Text="Hello, WinUI on Web" />
+    <Button>确定</Button>
+  </StackPanel>
+</template>
+```
 
-## 更多控件正在开发中，敬请期待！
-* 体验：https://furry-xiyi.github.io/WinUIonWeb-Gallery/
-* 安装指令：npm install winuionweb
-* 说明网址：https://www.npmjs.com/package/winuionweb 
+如果需要全局注册控件，可以在入口加载样式，再用 `app.use(WinUIOnWeb)` 注册从 `winuionweb` 默认导出的插件。
 
-## 本地开发
+## 支持范围
 
-三个项目放在同一父目录下，各自独立：
+- 库包含导航、表单、列表、布局、弹出层等控件，以及明暗主题资源、图标和常见交互动画。具体支持项见 [公开 API](docs/public-api.md)。
+- `winuionweb/runtime` 提供部分 XAML 语法的运行时，`winuionweb/api` 提供可移植的 API。它不是 WinUI 或 Windows Runtime，不能直接运行任意 WinUI XAML、C# 或 WinRT 调用。
+- 浏览器功能受浏览器和用户权限限制。原生窗口、系统背景、任务栏徽章等桌面能力需要相应的宿主适配；见[窗口适配](docs/multiple-window-host-adapter.md)和[系统背景适配](docs/system-backdrop-host-adapter.md)。
 
-- `WinUIonWeb/`：Vue 控件、XAML 运行时、主题，以及 `winuionweb` npm 包。
-- `WinUIonWebGallery/`：Gallery 网页、示例和本地化，只从已打包的 npm tarball 安装控件。
-- `WinUIonWebDesktop/`：Electron 桌面版，加载 Gallery 构建产物，桌面原生 API 仅通过预加载桥提供。
+## 本地构建
 
-在包含这三个目录的父目录里执行：
+建议使用 Node.js 24。在本仓库根目录执行：
 
-~~~sh
-npm --prefix WinUIonWeb ci
-npm --prefix WinUIonWebGallery run pack:controls
-npm --prefix WinUIonWebGallery ci
-npm --prefix WinUIonWebGallery run dev
-~~~
+```sh
+npm ci
+npm run build:lib
+npm pack
+```
 
-控件库与 Gallery 各自有独立的 Visual Studio 解决方案。安装 Visual Studio 的 Node.js 开发工作负载后，使用 `WinUIonWeb.slnx` 或 `WinUIonWebGallery.slnx`，不再需要以前的嵌套目录。桌面打包见桌面项目的 README。
+`build:lib` 生成 JavaScript、CSS 和 TypeScript 声明；`npm pack` 生成可在其他项目中安装的 `.tgz`。本仓库不部署示例站，示例站的构建和发布由 [WinUIonWeb-Gallery](https://github.com/Furry-Xiyi/WinUIonWeb-Gallery) 管理。
 
-### 声明
+## 许可证
 
-本项目是对 Microsoft [WinUI](github.com/microsoft/microsoft-ui-xaml) 的 Web 实现，旨在使用 Vue 在 Web 平台上复现 WinUI 的外观与交互体验。
-
-本项目未直接使用 Microsoft WinUI 的任何源代码，所有代码均为独立实现。
-
-本项目与 Microsoft 无任何关联，亦未获得 Microsoft 的认可或授权。
-
-本项目使用MIT许可。
+本项目采用 [MIT 许可证](LICENSE)。第三方代码和素材保留各自的许可与署名，见[第三方声明](THIRD_PARTY_NOTICES.md)。本项目与 Microsoft 无隶属关系。

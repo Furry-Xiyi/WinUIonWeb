@@ -1,0 +1,57 @@
+# WinUI on Web
+
+[简体中文](README.md) · English
+
+WinUI on Web is a Vue 3 component library that brings WinUI-style visuals and common interactions to the browser. Use the components directly, or build examples with the library’s theme resources and supported XAML syntax.
+
+[Live Gallery](https://furry-xiyi.github.io/WinUIonWeb-Gallery/) · [Gallery source](https://github.com/Furry-Xiyi/WinUIonWeb-Gallery) · [npm](https://www.npmjs.com/package/winuionweb)
+
+## Installation and usage
+
+In an existing Vue 3 project:
+
+```sh
+npm install winuionweb
+```
+
+This README describes the current source. If the npm release does not include a control or API you need, build and install a local `.tgz` using the instructions below.
+
+Import the components you need in a Vue single-file component and load the library stylesheet:
+
+```vue
+<script setup>
+import { Button, StackPanel, TextBlock } from 'winuionweb'
+import 'winuionweb/style.css'
+</script>
+
+<template>
+  <StackPanel Spacing="12">
+    <TextBlock Text="Hello, WinUI on Web" />
+    <Button>OK</Button>
+  </StackPanel>
+</template>
+```
+
+To register components globally, load the stylesheet in your entry point and call `app.use(WinUIOnWeb)` with the default plugin export from `winuionweb`.
+
+## What is supported
+
+- The library covers navigation, forms, lists, layout, and popups, alongside light and dark theme resources, icons, and common interaction animations. See the [public API reference](docs/public-api.md).
+- `winuionweb/runtime` implements a subset of XAML syntax, and `winuionweb/api` provides portable APIs. It is not WinUI or the Windows Runtime and does not run arbitrary WinUI XAML, C#, or WinRT calls.
+- Browser features depend on browser support and user permissions. Native windows, system backdrops, and taskbar badges require the appropriate desktop host; see the [window adapter](docs/multiple-window-host-adapter.md) and [backdrop adapter](docs/system-backdrop-host-adapter.md).
+
+## Building locally
+
+Node.js 24 is recommended. From the repository root:
+
+```sh
+npm ci
+npm run build:lib
+npm pack
+```
+
+`build:lib` generates JavaScript, CSS, and TypeScript declarations. `npm pack` creates an installable `.tgz`. The demo site is built and deployed separately by [WinUIonWeb-Gallery](https://github.com/Furry-Xiyi/WinUIonWeb-Gallery).
+
+## License
+
+This project is licensed under the [MIT License](LICENSE). Third-party code and assets retain their own licenses and attributions; see the [third-party notices](THIRD_PARTY_NOTICES.md). This is an independent project and is not affiliated with Microsoft.
