@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict'
+import { panelLength, panelLayoutStyle } from '../src/components/layoutPanelLayouts.ts'
+assert.deepEqual(panelLayoutStyle(null, 0), { display: 'grid' })
+assert.equal(panelLength(-4), '0px')
+assert.equal(panelLength('8'), '8px')
+assert.equal(panelLength('bad', 6), '6px')
+const stack = panelLayoutStyle({ Type: 'StackLayout', Orientation: 'Vertical', Spacing: 8 }, 9)
+assert.equal(stack.flexDirection, 'column')
+assert.equal(stack.gap, '8px')
+const flow = panelLayoutStyle({ Type: 'FlowLayout', Orientation: 'Vertical', MinItemSpacing: 7, MinLineSpacing: 5 }, 12)
+assert.deepEqual([flow.flexWrap, flow.rowGap, flow.columnGap], ['wrap','7px','5px'])
+const uniform = panelLayoutStyle({ Type: 'UniformGridLayout', MinItemWidth: 100, MaximumRowsOrColumns: 2 }, 8)
+assert.match(uniform.gridTemplateColumns, /auto-fit.*100px.*2/)
+const custom = panelLayoutStyle({ ContainerStyle: count => ({ display:'grid', gridTemplateColumns: `repeat(${count}, 1fr)` }) }, 3)
+assert.equal(custom.gridTemplateColumns, 'repeat(3, 1fr)')
+console.log('LayoutPanel default, StackLayout, FlowLayout, UniformGridLayout and custom descriptors passed')

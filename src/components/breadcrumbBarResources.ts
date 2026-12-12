@@ -1,0 +1,33 @@
+// BreadcrumbBar_themeresources.xaml aliases. Keep scalar/glyph resources as
+// XAML values; brush resources remain CSS variables in the owning theme scope.
+export const breadcrumbBarResources: Record<string, string | number> = {
+  BreadcrumbBarChevronLeftToRight: '\uE974',
+  BreadcrumbBarChevronRightToLeft: '\uE973',
+  BreadcrumbBarChevronPadding: '2,0',
+  BreadcrumbBarChevronFontSize: 12,
+  BreadcrumbBarItemFontWeight: 'Normal',
+  BreadcrumbBarItemThemeFontSize: 'var(--ControlContentThemeFontSize, 14px)',
+  BreadcrumbBarEllipsisFlyoutPresenterBorderThemeThickness: 1,
+  BreadcrumbBarNormalForegroundBrush: 'var(--BreadcrumbBarNormalForegroundBrush)',
+  BreadcrumbBarHoverForegroundBrush: 'var(--BreadcrumbBarHoverForegroundBrush)',
+  BreadcrumbBarPressedForegroundBrush: 'var(--BreadcrumbBarPressedForegroundBrush)',
+  BreadcrumbBarDisabledForegroundBrush: 'var(--BreadcrumbBarDisabledForegroundBrush)',
+  BreadcrumbBarFocusForegroundBrush: 'var(--BreadcrumbBarFocusForegroundBrush)',
+  BreadcrumbBarCurrentNormalForegroundBrush: 'var(--BreadcrumbBarCurrentNormalForegroundBrush)',
+  BreadcrumbBarCurrentHoverForegroundBrush: 'var(--BreadcrumbBarCurrentHoverForegroundBrush)',
+  BreadcrumbBarCurrentPressedForegroundBrush: 'var(--BreadcrumbBarCurrentPressedForegroundBrush)',
+  BreadcrumbBarCurrentDisabledForegroundBrush: 'var(--BreadcrumbBarCurrentDisabledForegroundBrush)',
+  BreadcrumbBarCurrentFocusForegroundBrush: 'var(--BreadcrumbBarCurrentFocusForegroundBrush)',
+  BreadcrumbBarEllipsisDropDownItemBackground: 'var(--BreadcrumbBarEllipsisDropDownItemBackground, transparent)',
+  BreadcrumbBarEllipsisDropDownItemBackgroundPointerOver: 'var(--BreadcrumbBarEllipsisDropDownItemBackgroundPointerOver, var(--SubtleFillColorSecondaryBrush))',
+  BreadcrumbBarEllipsisDropDownItemBackgroundPressed: 'var(--BreadcrumbBarEllipsisDropDownItemBackgroundPressed, var(--SubtleFillColorTertiaryBrush))',
+  BreadcrumbBarEllipsisDropDownItemBackgroundDisabled: 'var(--BreadcrumbBarEllipsisDropDownItemBackgroundDisabled, transparent)',
+  BreadcrumbBarEllipsisDropDownItemForegroundPointerOver: 'var(--BreadcrumbBarEllipsisDropDownItemForegroundPointerOver)',
+  BreadcrumbBarEllipsisDropDownItemForegroundPressed: 'var(--BreadcrumbBarEllipsisDropDownItemForegroundPressed)',
+  BreadcrumbBarEllipsisDropDownItemForegroundDisabled: 'var(--BreadcrumbBarEllipsisDropDownItemForegroundDisabled)',
+  BreadcrumbBarForegroundBrush: 'var(--BreadcrumbBarForegroundBrush)',
+  BreadcrumbBarBackgroundBrush: 'var(--BreadcrumbBarBackgroundBrush, transparent)',
+  BreadcrumbBarBorderBrush: 'var(--BreadcrumbBarBorderBrush, transparent)',
+  BreadcrumbBarEllipsisFlyoutPresenterBackground: '{ThemeResource AcrylicBackgroundFillColorDefaultBrush}',
+  BreadcrumbBarEllipsisFlyoutPresenterBorderBrush: 'var(--BreadcrumbBarEllipsisFlyoutPresenterBorderBrush, var(--SurfaceStrokeColorFlyoutBrush))'
+}

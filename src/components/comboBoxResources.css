@@ -1,0 +1,53 @@
+/* WinUI-Reference/controls/dev/ComboBox/ComboBox_themeresources.xaml */
+/* Common_themeresources_any.xaml uses a 3px absolute gradient, mirrored in Light. */
+:root, html.theme-light, .theme-light, .example-theme-wrapper.theme-light, .win-theme-scope.theme-light {
+  --ComboBoxControlStrokeColorDefaultBrush: rgba(0, 0, 0, 0.058824);
+  --ComboBoxControlElevationBorderBrush: linear-gradient(0deg, rgba(0, 0, 0, 0.160784) 0.99px, rgba(0, 0, 0, 0.058824) 3px);
+}
+html.theme-dark, .theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scope.theme-dark {
+  --ComboBoxControlStrokeColorDefaultBrush: rgba(255, 255, 255, 0.070588);
+  --ComboBoxControlElevationBorderBrush: linear-gradient(180deg, rgba(255, 255, 255, 0.094118) 0.99px, rgba(255, 255, 255, 0.070588) 3px);
+}
+.theme-highcontrast, .theme-high-contrast {
+  --ComboBoxControlStrokeColorDefaultBrush: var(--SystemColorButtonTextColor, ButtonText);
+  --ComboBoxControlElevationBorderBrush: var(--SystemColorWindowTextColor, CanvasText);
+}
+.win-combo-box, .win-combo-flyout {
+  /* ComboBox uses the same four-edge border model as Button.  The elevation
+     brush itself is a gradient, so keep its solid edge colors separately. */
+  --ComboBoxBorderSide: var(--ButtonControlElevationBorderBrushSide, var(--ComboBoxControlStrokeColorDefaultBrush));
+  --ComboBoxBorderTop: var(--ButtonControlElevationBorderBrushTop, var(--ComboBoxControlStrokeColorDefaultBrush));
+  --ComboBoxBorderBottom: var(--ButtonControlElevationBorderBrushBottom, var(--ComboBoxControlStrokeColorDefaultBrush));
+  --ComboBoxBorderSidePointerOver: var(--ComboBoxBorderSide);
+  --ComboBoxBorderTopPointerOver: var(--ComboBoxBorderTop);
+  --ComboBoxBorderBottomPointerOver: var(--ComboBoxBorderBottom);
+  --ComboBoxBorderSidePressed: var(--ButtonControlStrokeColorDefaultBrush, var(--ComboBoxControlStrokeColorDefaultBrush));
+  --ComboBoxBorderTopPressed: var(--ComboBoxBorderSidePressed);
+  --ComboBoxBorderBottomPressed: var(--ComboBoxBorderSidePressed);
+  --ComboBoxBorderSideDisabled: var(--ButtonControlStrokeColorDefaultBrush, var(--ComboBoxControlStrokeColorDefaultBrush));
+  --ComboBoxBorderTopDisabled: var(--ComboBoxBorderSideDisabled);
+  --ComboBoxBorderBottomDisabled: var(--ComboBoxBorderSideDisabled);
+  --ComboBoxThemeMinWidth: 64px;
+  --ComboBoxBorderThemeThickness: 1px;
+  --ComboBoxTopHeaderMargin: 0px 0px 8px 0px;
+  --ComboBoxItemThemePadding: var(--ComboBoxItemPadding, 5px 11px 7px 11px);
+  --ComboBoxCornerRadius: var(--ControlCornerRadius, 4px);
+}
+
+@media (forced-colors: active) {
+  .win-combo-box, .win-combo-flyout {
+    forced-color-adjust: none;
+    --ComboBoxBorderSide: CanvasText;
+    --ComboBoxBorderTop: CanvasText;
+    --ComboBoxBorderBottom: CanvasText;
+    --ComboBoxBorderSidePointerOver: Highlight;
+    --ComboBoxBorderTopPointerOver: Highlight;
+    --ComboBoxBorderBottomPointerOver: Highlight;
+    --ComboBoxBorderSidePressed: Highlight;
+    --ComboBoxBorderTopPressed: Highlight;
+    --ComboBoxBorderBottomPressed: Highlight;
+    --ComboBoxBorderSideDisabled: GrayText;
+    --ComboBoxBorderTopDisabled: GrayText;
+    --ComboBoxBorderBottomDisabled: GrayText;
+  }
+}

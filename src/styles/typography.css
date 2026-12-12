@@ -1,0 +1,43 @@
+/* WinUI typography: effective pixels, mapped to CSS pixels. */
+:root {
+  --winui-font-small: "Segoe UI Variable Small", var(--ContentControlThemeFontFamily, "Segoe UI", system-ui, sans-serif);
+  --winui-font-text: var(--ContentControlThemeFontFamily, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif);
+  --winui-font-display: "Segoe UI Variable Display", var(--ContentControlThemeFontFamily, "Segoe UI", system-ui, sans-serif);
+  --ControlContentThemeFontSize: var(--winui-font-Body-size);
+  --winui-font-Caption-size: 12px;
+  --winui-font-Caption-line: 16px;
+  --winui-font-Caption-weight: 400;
+  --winui-font-Caption-family: var(--winui-font-small);
+  --winui-font-Body-size: 14px;
+  --winui-font-Body-line: 20px;
+  --winui-font-Body-weight: 400;
+  --winui-font-Body-family: var(--winui-font-text);
+  --winui-font-BodyStrong-size: 14px;
+  --winui-font-BodyStrong-line: 20px;
+  --winui-font-BodyStrong-weight: 600;
+  --winui-font-BodyStrong-family: var(--winui-font-text);
+  --winui-font-BodyLarge-size: 18px;
+  --winui-font-BodyLarge-line: 24px;
+  --winui-font-BodyLarge-weight: 400;
+  --winui-font-BodyLarge-family: var(--winui-font-text);
+  --winui-font-BodyLargeStrong-size: 18px;
+  --winui-font-BodyLargeStrong-line: 24px;
+  --winui-font-BodyLargeStrong-weight: 600;
+  --winui-font-BodyLargeStrong-family: var(--winui-font-text);
+  --winui-font-Subtitle-size: 20px;
+  --winui-font-Subtitle-line: 28px;
+  --winui-font-Subtitle-weight: 600;
+  --winui-font-Subtitle-family: var(--winui-font-display);
+  --winui-font-Title-size: 28px;
+  --winui-font-Title-line: 36px;
+  --winui-font-Title-weight: 600;
+  --winui-font-Title-family: var(--winui-font-display);
+  --winui-font-TitleLarge-size: 40px;
+  --winui-font-TitleLarge-line: 52px;
+  --winui-font-TitleLarge-weight: 600;
+  --winui-font-TitleLarge-family: var(--winui-font-display);
+  --winui-font-Display-size: 68px;
+  --winui-font-Display-line: 92px;
+  --winui-font-Display-weight: 600;
+  --winui-font-Display-family: var(--winui-font-display);
+}

@@ -1,0 +1,6 @@
+/* Shared by the Gallery and npm controls, including on Windows. */
+@font-face {
+  font-family: 'WinUIOnWeb Fluent Icons';
+  src: url('../assets/Fonts/WinUIOnWeb-FluentIcons.woff2') format('woff2');
+  font-display: block;
+}

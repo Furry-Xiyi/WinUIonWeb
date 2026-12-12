@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WinUI pixel rounding fixture</title>
+<style>
+body { margin:0; background:#fff; }
+#separator { color:#000; }
+#fixture { margin: 17.2px 24.3px; width:600px; }
+</style>
+<div id="app"></div>
+<script type="module">
+import { createApp, h, ref } from 'vue'
+import WinUIOnWeb, { AppBarSeparator, ListView, TableView } from '../dist-lib/index.js'
+import '../dist-lib/style.css'
+
+const enabled = ref(true)
+const rtl = ref(false)
+const rows = Array.from({ length: 50 }, (_, index) => ({ name: 'Item ' + index, value: 'Value ' + index }))
+const cols = [
+  { Header: 'Name', Binding: 'name', Width: 126.3 },
+  { Header: 'Value', Binding: 'value', Width: 109.4 },
+]
+window.setRounding = state => { enabled.value = state }
+window.setDirection = state => { rtl.value = state }
+createApp(() => h('div', { id:'fixture', dir:rtl.value ? 'rtl' : 'ltr' }, [
+  h(AppBarSeparator, { id:'separator', Height:48, UseLayoutRounding:enabled.value }),
+  h(ListView, { id:'list', Width:240, Height:120, ItemsSource:['One','Two'], SelectedIndex:0, UseLayoutRounding:enabled.value }),
+  h(TableView, { id:'table', Height:180, Columns:cols, ItemsSource:rows, UseLayoutRounding:enabled.value }),
+])).use(WinUIOnWeb).mount('#app')
+</script>
