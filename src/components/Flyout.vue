@@ -60,6 +60,7 @@ export default { Content: FlyoutContent, FlyoutPresenterStyle };
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, focusWithoutSound, useInteractionSound } from './useInteractionSound'
 import { useScopedPopupTheme } from './actualTheme'
 import { computed, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, unref, useAttrs, useSlots, watch, type CSSProperties, type PropType, type Ref, type VNode } from 'vue';
 import ScrollViewer from './ScrollViewer.vue';
@@ -88,6 +89,7 @@ const props = defineProps({
 
 const emit = defineEmits(['Opening', 'Opened', 'Closing', 'Closed', 'update:Content', 'update:Placement', 'update:ShowMode', 'update:LightDismissOverlayMode', 'update:AreOpenCloseAnimationsEnabled', 'update:ShouldConstrainToRootBounds', 'update:AllowFocusOnInteraction', 'update:AllowFocusWhenDisabled', 'update:FlyoutPresenterStyle']);
 const instance = getCurrentInstance();
+const sound = useInteractionSound()
 const attrs = useAttrs();
 const slots = useSlots();
 const resolve = (value: unknown) => resolveXamlValue(value, instance);
@@ -380,6 +382,7 @@ async function ShowAt(placementTarget?: unknown, options?: { Placement?: string;
   window.dispatchEvent(new CustomEvent('winui-flyout-opening', { detail: api }));
   showOptions.value = options ?? null;
   raise('Opening');
+  sound.play(ElementSoundKind.Show, resolvedTarget);
   changeOpen(true);
   isPositioned.value = false;
   isPresent.value = true;
@@ -416,10 +419,11 @@ function Hide(restoreFocus = true) {
   const current = presenterRef.value ? getComputedStyle(presenterRef.value) : null;
   const initial = current ? { opacity: current.opacity, transform: current.transform } : undefined;
   stopAnimations();
+  sound.play(ElementSoundKind.Hide, target.value);
   changeOpen(false);
   resizeObserver?.disconnect();
   const restore = previousFocus?.isConnected ? previousFocus : target.value;
-  if (restoreFocus && focusedInside && restore?.isConnected) restore.focus({ preventScroll: true });
+  if (restoreFocus && focusedInside && restore?.isConnected) focusWithoutSound(restore);
   void animate(false, initial).then(() => {
     if (version !== generation || isOpen.value || unmounted) return;
     stopAnimations();

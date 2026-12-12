@@ -17,6 +17,7 @@
       @click="onWrapClick"
       @keydown="onKeyDown"
       @keyup="onKeyUp"
+      @focus="sound.focus"
       @blur="onBlur">
     <div class="win-switch"
          :class="{ 'is-on': isOnValue, 'dragging': isDragging, 'is-pressed': isPressed, 'is-disabled': !IsEnabledResolved }"
@@ -32,6 +33,7 @@
   </div>
 </template>
 <script setup>
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { ref, computed, getCurrentInstance, provide, useAttrs, watch, onBeforeUnmount } from 'vue';
 import { useI18n } from './i18n/index';
 import TextBlock from './TextBlock.vue';
@@ -39,6 +41,7 @@ import { resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey }
 
 const { t } = useI18n();
 const instance = getCurrentInstance();
+const sound = useInteractionSound()
 const attrs = useAttrs();
 const props = defineProps({
   IsOn: { type: [Boolean, String], default: undefined },
@@ -123,6 +126,7 @@ const setIsOn = (value, programmatic = false) => {
   if ((!programmatic && !IsEnabledResolved.value) || value === Boolean(isOnValue.value)) return;
   internalIsOn.value = value;
   emit('update:IsOn', value);
+  if (!programmatic) sound.play(ElementSoundKind.Invoke, wrapRef.value);
   updateXamlBinding(props.IsOn, value, instance);
   emit('update:modelValue', value);
   const args = { IsOn: value };

@@ -13,7 +13,8 @@
           :name="groupName"
           :checked="selectedIndexValue === index"
           :disabled="!resolvedIsEnabled"
-          @change="select(index)" />
+          @focus="sound.focus"
+          @change="selectFromInput(index, $event)" />
         <span class="win-radio-glyph" aria-hidden="true"><span class="win-radio-check" /></span>
         <TextBlock class="win-radio-content" Foreground="inherit">{{ item.Text }}</TextBlock>
       </label>
@@ -34,6 +35,7 @@
       :checked="resolvedChecked"
       :disabled="!resolvedIsEnabled"
       :tabindex="group?.tabIndex ? group.tabIndex(groupIndex) : undefined"
+      @focus="sound.focus"
       @change="check"
       @keydown="group?.navigate?.(groupIndex, $event)" />
     <span class="win-radio-glyph" aria-hidden="true"><span class="win-radio-check" /></span>
@@ -51,6 +53,7 @@ const namedRadioGroups = new WeakMap();
 </script>
 
 <script setup>
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, provide, ref, useAttrs, watch } from 'vue';
 import TextBlock from './TextBlock.vue';
 import { resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
@@ -78,6 +81,7 @@ const emit = defineEmits(['update:IsChecked', 'Checked', 'Unchecked', 'update:mo
 
 const groupName = `win-radio-buttons-${Math.random().toString(36).slice(2)}`;
 const instance = getCurrentInstance();
+const sound = useInteractionSound()
 const attrs = useAttrs();
 const radioInput = ref(null);
 const group = inject(radioButtonsGroupKey, null);
@@ -191,6 +195,7 @@ const itemsStyle = computed(() => {
 
 const check = () => {
   if (!resolvedIsEnabled.value || resolvedChecked.value) return;
+  sound.play(ElementSoundKind.Invoke, radioInput.value);
   if (group && groupIndex !== undefined) group.select(groupIndex);
   else setChecked(true);
 };
@@ -235,6 +240,12 @@ const select = (index) => {
   };
   emit('SelectionChanged', args);
   resolveXamlHandler(attrs.SelectionChanged, instance)?.(args);
+};
+
+const selectFromInput = (index, event) => {
+  if (!resolvedIsEnabled.value || index === selectedIndexValue.value) return;
+  sound.play(ElementSoundKind.Invoke, event.currentTarget);
+  select(index);
 };
 
 provide(xamlScopeKey, { RadioButtonsHeader, RadioContent });

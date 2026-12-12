@@ -1,6 +1,6 @@
 <template>
   <div
-    ref="containerRef"
+    ref="containerRef" @focus.capture="soundFocus"
     class="win-tree-view"
     :class="{
       disabled: !isEnabled,
@@ -215,6 +215,8 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import {
   computed,
   defineComponent,

@@ -20,6 +20,7 @@
     @lostpointercapture="AnimatedGlyphInput.PointerReleased"
     @keydown="AnimatedGlyphInput.KeyDown"
     @keyup="AnimatedGlyphInput.KeyUp"
+    @focusin="sound.focus"
     @focusout="AnimatedGlyphInput.LostFocus">
     <ContentPresenter v-if="resolvedHeader" x:Name="HeaderContentPresenter" class="win-combo-header" Content="{x:Bind resolvedHeader, Mode=OneWay}" ContentTemplate="{x:Bind resolvedHeaderTemplate, Mode=OneWay}" Margin="{ThemeResource ComboBoxTopHeaderMargin}" Foreground="{ThemeResource ComboBoxHeaderForeground}" VerticalAlignment="Top" />
 
@@ -206,6 +207,7 @@ export default {
 </script>
 
 <script setup>
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { useScopedPopupTheme } from './actualTheme'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, unref, useAttrs, useSlots, watch } from 'vue';
 import { useI18n } from './i18n/index';
@@ -287,6 +289,7 @@ const props = defineProps({
 const instance = getCurrentInstance();
 const dropDownBackgroundStyle = useAcrylicBrushStyle('{ThemeResource ComboBoxDropDownBackground}', instance);
 const AnimatedGlyphInput = useAnimatedIconInput(false, state => state === 'Disabled' ? 'Normal' : state);
+const sound = useInteractionSound()
 const attrs = useAttrs();
 const rootAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([name]) => !['class', 'style', 'SelectionChanged', 'TextSubmitted', 'DropDownOpened', 'DropDownClosed', 'Loaded'].includes(name) && !name.startsWith('on'))));
 const ComboBoxScrollSettings = scrollViewerTemplateBindings(name => attrs[name], instance, {
@@ -1116,6 +1119,7 @@ const onWindowScroll = (event) => {
 
 const setOpen = async (value) => {
   if (value === isOpen.value || (value && !resolvedIsEnabled.value)) return;
+  sound.play(value ? ElementSoundKind.Show : ElementSoundKind.Hide, comboRef.value);
   isOpen.value = value;
   updateXamlBinding(props.IsDropDownOpen, value, instance);
 

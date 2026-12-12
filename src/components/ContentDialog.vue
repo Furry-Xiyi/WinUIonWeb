@@ -128,6 +128,7 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, focusWithoutSound, useInteractionSound } from './useInteractionSound'
 import { useScopedPopupTheme } from './actualTheme'
 import { xamlThemeKey } from './brushCore'
 import { resolveBrushStyle } from './AcrylicBrush'
@@ -182,6 +183,7 @@ const props = defineProps({
 
 defineEmits(['PrimaryButtonClick', 'SecondaryButtonClick', 'CloseButtonClick', 'Opened', 'Closing', 'Closed', 'Loaded'])
 const instance = getCurrentInstance()
+const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
 const pageResources = inject<Record<string, VNode> | null>(xamlResourceDictionaryKey, null)
@@ -423,7 +425,7 @@ function releaseInteraction() {
   backgroundObserver = null
   for (const [element, inert] of backgroundInert) element.inert = inert
   backgroundInert.clear()
-  if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
+  if (previousFocus?.isConnected) focusWithoutSound(previousFocus)
   if (!previousFocus || document.activeElement !== previousFocus) {
     const active = document.activeElement as HTMLElement | null
     const otherDialog = active?.closest('.content-dialog-container')
@@ -458,6 +460,7 @@ function ShowAsync(value: ContentDialogPlacement = 'Popup'): Promise<ContentDial
   const result = new Promise<ContentDialogResult>((resolve, reject) => { operation = { resolve, reject } })
   const pending = operation
   updateRootBounds()
+  sound.play(ElementSoundKind.Show, host.value)
   isShowing.value = true
   void nextTick().then(() => {
     if (operation !== pending || !isShowing.value || hideInProgress) return
@@ -508,6 +511,7 @@ async function close(result: ContentDialogResult) {
     await event.completed
     if (operation !== pending) return
     if (event.args.Cancel) { hideInProgress = false; return }
+    sound.play(ElementSoundKind.Hide, host.value)
     closingResult = result
     releaseDialog?.()
     releaseDialog = null

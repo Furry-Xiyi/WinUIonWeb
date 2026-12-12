@@ -1,3 +1,4 @@
+import { ElementSoundKind, focusWithoutSound, useInteractionSound } from './useInteractionSound'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, Teleport, unref, watch, withDirectives, type CSSProperties, type Ref } from 'vue'
 import { useAcrylicBrushStyle } from './AcrylicBrush'
 import { useScopedPopupTheme } from './actualTheme'
@@ -36,6 +37,7 @@ export default defineComponent({
     const isPresent = ref(false)
     const isPositioned = ref(false)
     const isOpening = ref(false)
+    const sound = useInteractionSound()
     const target = ref<HTMLElement | null>(null)
     const bounds = ref<PopupBounds>({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 })
     const position = ref({ left: 0, top: 0 })
@@ -207,6 +209,7 @@ export default defineComponent({
       portal.parentElement?.appendChild(portal)
       if (!props.IsSubmenu) window.dispatchEvent(new CustomEvent('winui-flyout-opening', { detail: owner().Api }))
       owner().Raise?.('Opening')
+      sound.play(ElementSoundKind.Show, element, options().ElementSoundMode)
       isOpen.value = true
       isPresent.value = true
       isPositioned.value = false
@@ -238,6 +241,7 @@ export default defineComponent({
       const current = presenter.value ? getComputedStyle(presenter.value) : null
       const initial = current ? { opacity: current.opacity, transform: current.transform, clipPath: current.clipPath } : undefined
       stopAnimations()
+      sound.play(ElementSoundKind.Hide, target.value, options().ElementSoundMode)
       isOpen.value = false
       isOpening.value = false
       resizeObserver?.disconnect()
@@ -246,7 +250,7 @@ export default defineComponent({
         && !element.closest('.is-closing, [inert], [hidden]')
       const restore = canRestore(previousFocus) ? previousFocus : target.value
       const focusedInside = presenter.value?.contains(document.activeElement) || (!props.IsSubmenu && [...rootItems].some(item => item.Element.value?.contains(document.activeElement)))
-      if (restoreFocus && focusedInside && restore?.isConnected) restore.focus({ preventScroll: true })
+      if (restoreFocus && focusedInside && restore?.isConnected) focusWithoutSound(restore)
       void animate(false, initial).then(async () => {
         if (version !== generation || isOpen.value || isUnmounted) return
         stopAnimations()

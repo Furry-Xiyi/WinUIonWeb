@@ -4,6 +4,7 @@ export default { ...tabViewItemProperties }
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, useAttrs, useSlots, watch, type PropType, type VNode } from 'vue'
 import IconSourceElement from './IconSourceElement.vue'
 import { TabViewTemplateToolTip } from './tabViewToolTip'
@@ -39,6 +40,7 @@ const props = defineProps({
 const emit = defineEmits(['CloseRequested', 'update:IsSelected'])
 const instance = getCurrentInstance()
 useAcrylicBrushTheme(instance)
+const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
 const owner = inject(tabViewItemOwnerKey, null)
@@ -159,6 +161,11 @@ const pointerDown = (event: PointerEvent) => {
   if (event.button === 0) { pressed.value = true; if (!isHoverPointer(event)) hovered.value = false; owner?.PointerDown(event, key()) }
 }
 const pointerUp = (event: PointerEvent) => { pressed.value = false; if (!isHoverPointer(event)) hovered.value = false; if (event.button === 1 && closable.value && hovered.value) { event.preventDefault(); owner?.Close(key()) } }
+const closeByButton = () => {
+  if (!enabled.value || !closable.value) return
+  sound.play(ElementSoundKind.Invoke, closeButtonRef.value)
+  owner?.Close(key())
+}
 const keyDown = (event: KeyboardEvent) => { if (!enabled.value) return; if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select() }; owner?.KeyDown(event, key()) }
 const contextMenu = async (event: MouseEvent) => {
   const flyout = contextFlyout.value ?? property('ContextFlyout') as { ShowAt?: (target: unknown, options?: unknown) => unknown } | null
@@ -178,7 +185,7 @@ defineExpose(publicApi)
     :style="[attrs.style, rootStyle]" role="tab" :tabindex="enabled && property('IsTabStop') !== false ? owner?.TabIndex(key()) ?? 0 : -1"
     :aria-selected="selected" :aria-disabled="!enabled" :aria-controls="owner?.PanelId(key())" :accesskey="tabViewText(property('AccessKey')) || undefined"
     :draggable="enabled && owner?.CanDrag()" data-part="LayoutRoot" :data-visual-state="visualState" :data-drag-state="owner?.Dragging(key()) ? owner?.IsNativeDrag() ? 'Dragging' : 'Reordering' : 'NotDragging'"
-    @click="select" @keydown="keyDown" @focus="owner?.SetFocused(key())" @contextmenu="contextMenu" @pointerenter="hovered = isHoverPointer($event)" @pointerleave="hovered = false; pressed = false"
+    @click="select" @keydown="keyDown" @focus="sound.focus($event); owner?.SetFocused(key())" @contextmenu="contextMenu" @pointerenter="hovered = isHoverPointer($event)" @pointerleave="hovered = false; pressed = false"
     @pointerdown="pointerDown" @pointerup="pointerUp" @pointercancel="pressed = false" @lostpointercapture="pressed = false"
     @auxclick.prevent @dragstart="owner?.DragStart($event, key())" @dragend="owner?.DragEnd($event)">
     <div class="win-tab-view-bottom-border-line" data-part="BottomBorderLine"></div>
@@ -191,7 +198,7 @@ defineExpose(publicApi)
       <div v-if="hasIcon" class="win-tab-view-icon-box" data-part="IconBox"><IconOutlet /></div>
       <div class="win-tab-view-header-content" data-part="ContentPresenter"><span class="win-tab-view-header-value"><HeaderOutlet /></span><span class="win-tab-view-header-measure" aria-hidden="true">{{ tabViewText(property('Header')) }}</span></div>
       <button v-if="closable" ref="closeButtonRef" class="win-tab-view-close-button" :class="{ 'is-visible': showClose }" type="button" data-part="CloseButton" tabindex="-1" :disabled="!enabled" :aria-label="closeName"
-        @pointerdown.stop @click.stop="owner?.Close(key())"><span class="win-tab-view-glyph">&#xE711;</span></button>
+        @pointerdown.stop @click.stop="closeByButton"><span class="win-tab-view-glyph">&#xE711;</span></button>
     </div>
     <ContextFlyoutOutlet />
     <ToolTipDeclarationOutlet v-if="hasAuthorToolTip" />

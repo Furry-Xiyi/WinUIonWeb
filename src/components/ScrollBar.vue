@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" v-bind="forwardedAttrs" class="win-scrollbar scrollbar" :class="[vertical ? 'scrollbar-vertical' : 'scrollbar-horizontal', { expanded: expanded, dragging: dragging, 'no-auto-hide': noAutoHide, 'no-indicator': indicator === 'None', 'touch-indicator': indicator === 'TouchIndicator', 'touch-dragging': dragging && isTouchCapture, 'touch-collapsing': touchCollapsing, disabled: !enabled }]" :style="layoutStyle" role="scrollbar" :aria-orientation="vertical ? 'vertical' : 'horizontal'" :aria-valuemin="minimum" :aria-valuemax="maximum" :aria-valuenow="value" :aria-disabled="!enabled" :data-indicator-state="indicator" :data-conscious-state="expanded ? 'Expanded' : 'Collapsed'" @pointerdown.self="startTouch" @pointerenter="enter" @pointermove="activity" @pointerleave="leave" @wheel="wheel">
+  <div ref="root" v-bind="forwardedAttrs" class="win-scrollbar scrollbar" @focus.capture="soundFocus" :class="[vertical ? 'scrollbar-vertical' : 'scrollbar-horizontal', { expanded: expanded, dragging: dragging, 'no-auto-hide': noAutoHide, 'no-indicator': indicator === 'None', 'touch-indicator': indicator === 'TouchIndicator', 'touch-dragging': dragging && isTouchCapture, 'touch-collapsing': touchCollapsing, disabled: !enabled }]" :style="layoutStyle" role="scrollbar" :aria-orientation="vertical ? 'vertical' : 'horizontal'" :aria-valuemin="minimum" :aria-valuemax="maximum" :aria-valuenow="value" :aria-disabled="!enabled" :data-indicator-state="indicator" :data-conscious-state="expanded ? 'Expanded' : 'Collapsed'" @pointerdown.self="startTouch" @pointerenter="enter" @pointermove="activity" @pointerleave="leave" @wheel="wheel">
     <div class="scrollbar-mouse-root">
       <div class="scrollbar-track" :style="trackBackgroundStyle" v-acrylic-brush.host-backdrop="trackBackgroundStyle" @pointerdown="startTrack" />
       <button class="scrollbar-button decrease" :class="{ 'is-pressed': pressed === -1 }" type="button" tabindex="-1" aria-hidden="true" :disabled="!enabled" @pointerdown="startArrow(-1, $event)">
@@ -14,6 +14,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, provide, ref, useAttrs, watch } from 'vue'
 import FontIcon from './FontIcon.vue'
 import { boolValue } from './layout'

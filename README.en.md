@@ -1,6 +1,6 @@
 # WinUI on Web
 
-[简体中文](README.md) · English
+[简体中文](https://github.com/Furry-Xiyi/WinUIonWeb#readme) · English
 
 WinUI on Web is a Vue 3 component library that brings WinUI-style visuals and common interactions to the browser. Use the components directly, or build examples with the library’s theme resources and supported XAML syntax.
 
@@ -39,6 +39,8 @@ To register components globally, load the stylesheet in your entry point and cal
 - The library covers navigation, forms, lists, layout, and popups, alongside light and dark theme resources, icons, and common interaction animations. See the [public API reference](docs/public-api.md).
 - `winuionweb/runtime` implements a subset of XAML syntax, and `winuionweb/api` provides portable APIs. It is not WinUI or the Windows Runtime and does not run arbitrary WinUI XAML, C#, or WinRT calls.
 - Browser features depend on browser support and user permissions. Native windows, system backdrops, and taskbar badges require the appropriate desktop host; see the [window adapter](docs/multiple-window-host-adapter.md) and [backdrop adapter](docs/system-backdrop-host-adapter.md).
+
+Use `ElementSoundPlayer` to enable control sounds across your app. See [control interaction sound](https://github.com/Furry-Xiyi/WinUIonWeb/blob/master/docs/public-api.md#control-interaction-sound) for supported interactions and opt-out settings.
 
 ## Building locally
 

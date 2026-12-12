@@ -1,7 +1,7 @@
 <template>
   <div ref="rootRef" v-bind="rootAttrs" class="win-selector-bar" :class="attrs.class"
     :style="[attrs.style, rootStyle]" v-acrylic-brush="rootStyle" :dir="flowDirection === 'RightToLeft' ? 'rtl' : 'ltr'"
-    :aria-disabled="!isEnabled || undefined" @focusin="onGotFocus">
+    :aria-disabled="!isEnabled || undefined" @focusin="soundFocus($event); onGotFocus($event)">
     <ItemsOutlet />
   </div>
 </template>
@@ -12,6 +12,8 @@ export default { Items: SelectorBarItems }
 </script>
 
 <script setup>
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { Comment, Fragment, Text, computed, defineComponent, getCurrentInstance, h, markRaw, ref, shallowReactive, toRaw, useAttrs, useSlots, watch } from 'vue'
 import ItemsView from './ItemsView.vue'

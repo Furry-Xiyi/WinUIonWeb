@@ -57,7 +57,7 @@
             :style="fieldStyle"
             :aria-label="automationName"
             @input="onInput"
-            @focus="onFocus"
+            @focus="sound.focus($event); onFocus()"
             @blur="onBlur"
             @keydown="onKeydown"
             @keyup="onKeyup"
@@ -93,7 +93,7 @@
             :style="fieldStyle"
             :aria-label="automationName"
             @input="onInput"
-            @focus="onFocus"
+            @focus="sound.focus($event); onFocus()"
             @blur="onBlur"
             @keydown="onKeydown"
             @keyup="onKeyup"
@@ -160,6 +160,7 @@ export default { Background: brushProperty('TextBox', 'Background'), Header: Tex
 </script>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
 import { cloneVNode, computed, defineComponent, Fragment, h, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, useAttrs, useSlots, watch } from 'vue';
 import type { CSSProperties } from 'vue';
 import { textCommandFlyout } from './textCommandFlyout';
@@ -182,6 +183,7 @@ defineOptions({ inheritAttrs: false });
 
 const { t } = useI18n();
 const instance = getCurrentInstance();
+const sound = useInteractionSound()
 const attrs = useAttrs();
 const slots = useSlots();
 const propertyNodes = (name: string) => {

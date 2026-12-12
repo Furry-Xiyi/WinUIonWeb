@@ -1,6 +1,6 @@
 <template>
   <div
-    ref="rootRef"
+    ref="rootRef" @focus.capture="soundFocus"
     class="win-items-view"
     :class="prepareRender()"
     :style="rootStyle"
@@ -47,6 +47,8 @@ export default {
 </script>
 
 <script setup>
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, toRaw, useAttrs, useSlots, watch } from 'vue';
 import ScrollView from './ScrollView.vue';
 import TextBlock from './TextBlock.vue';

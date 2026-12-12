@@ -2,7 +2,7 @@
   <!-- 对应官方 Microsoft.UI.Xaml.Controls.AutoSuggestBox（ref/microsoft-ui-xaml-main/controls/dev/AutoSuggestBox） -->
   <div
     ref="rootRef"
-    class="win-auto-suggest-box"
+    class="win-auto-suggest-box" @focus.capture="soundFocus"
     :class="{ 'is-suggestion-open-down': isOpen && openDirection === 'down', 'is-suggestion-open-up': isOpen && openDirection === 'up' }"
     :style="rootStyle">
     <div v-if="resolvedHeader || propertyNodes.Header.length" class="win-asb-header">
@@ -88,6 +88,8 @@ export default { QueryIcon: AutoSuggestBoxQueryIcon, Header: AutoSuggestBoxHeade
 </script>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { xamlThemeKey } from './brushCore'
 import { useScopedPopupTheme } from './actualTheme'
 import { computed, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, proxyRefs, ref, useAttrs, useSlots, watch, watchPostEffect } from 'vue';

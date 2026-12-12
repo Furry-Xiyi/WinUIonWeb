@@ -104,6 +104,7 @@ export default {
 
 <script setup lang="ts">
 // @ts-nocheck The public XAML property casing is intentionally preserved.
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import {
   cloneVNode,
   computed,
@@ -157,6 +158,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['SelectionChanged', 'update:SelectedIndex', 'update:SelectedItem'])
+const sound = useInteractionSound()
 const attrs = useAttrs()
 // Keep framework layout markers and x:Name on the actual FlipView host.
 // StackPanel and Grid arrange these attributes on the control's root;
@@ -406,11 +408,12 @@ const invokeUnnormalizedHandler = (name, sender, args) => {
   if (handler) handler(sender, args)
 }
 
-const setSelectedIndex = (index, { focus = false } = {}) => {
+const setSelectedIndex = (index, { focus = false, playSound = true } = {}) => {
   if (!isEnabled.value || !items.value.length) return false
   const bounded = clampIndex(index)
   const oldIndex = selectedIndex.value
   if (bounded === oldIndex) return false
+  if (playSound) sound.play(bounded > oldIndex ? ElementSoundKind.MoveNext : ElementSoundKind.MovePrevious, rootRef.value)
   const oldItem = items.value[oldIndex]
   const nextItem = items.value[bounded]
   currentIndex.value = bounded
@@ -705,7 +708,7 @@ onBeforeUnmount(() => {
 
 const exposedSelectedIndex = computed({
   get: () => selectedIndex.value,
-  set: (value) => setSelectedIndex(value)
+  set: (value) => setSelectedIndex(value, { playSound: false })
 })
 defineExpose({
   SelectedIndex: exposedSelectedIndex,

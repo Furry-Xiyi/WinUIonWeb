@@ -74,6 +74,7 @@ export const ButtonKeyboardAccelerators = defineComponent({ name: 'Button.Keyboa
 export default { Flyout: ButtonFlyout, Content: ButtonContent, ContentTemplate: buttonContentProperty('Button', 'ContentTemplate'), ContentTransitions: buttonContentProperty('Button', 'ContentTransitions'), Resources: buttonContentProperty('Button', 'Resources'), KeyboardAccelerators: ButtonKeyboardAccelerators, Background: brushProperty('Button', 'Background') }
 </script>
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { Comment, computed, Fragment, getCurrentInstance, inject, isVNode, onBeforeUnmount, onMounted, provide, proxyRefs, ref, shallowRef, Text, useAttrs, useSlots, watch, type CSSProperties, type PropType, type StyleValue, type VNode } from 'vue';
 import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
 import ContentPresenter from './ContentPresenter.vue';
@@ -133,6 +134,7 @@ const props = defineProps({
 
 const emit = defineEmits(['Click', 'GotFocus', 'LostFocus', 'KeyDown', 'KeyUp', 'ContextRequested', 'PointerEntered', 'PointerExited', 'PointerMoved', 'PointerPressed', 'PointerReleased', 'PointerCanceled', 'PointerCaptureLost']);
 
+const sound = useInteractionSound()
 const attrs = useAttrs();
 const instance = getCurrentInstance();
 const slots = useSlots();
@@ -436,6 +438,7 @@ const buttonStyle = computed(() => {
 
 const onClick = (_event: MouseEvent | KeyboardEvent) => {
   if (isDisabled.value || isCollapsed.value) return;
+  sound.play(ElementSoundKind.Invoke, buttonRef.value);
   const sender = publicApi;
   const args = { OriginalSource: sender, OriginalEvent: _event, Handled: false };
   // Vue folds Click and click into the same listener key but warns on the
@@ -514,6 +517,7 @@ const onWindowBlur = () => { clearPressed(); suppressClick = false; iconInput.Re
 onMounted(() => { document.addEventListener('keydown', onAccelerator); window.addEventListener('blur', onWindowBlur); });
 onBeforeUnmount(() => { document.removeEventListener('keydown', onAccelerator); window.removeEventListener('blur', onWindowBlur); });
 const onGotFocus = (event: FocusEvent) => {
+  sound.focus(event);
   const sender = publicApi;
   const args = { OriginalSource: sender, OriginalEvent: event, Handled: false };
   emit('GotFocus', sender, args);

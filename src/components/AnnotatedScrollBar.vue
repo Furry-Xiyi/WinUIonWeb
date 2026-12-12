@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, shallowReactive, watch } from 'vue'
 import Border from './Border.vue'
 import ContentPresenter from './ContentPresenter.vue'
@@ -153,7 +155,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <div class="win-annotated-scroll-bar" :style="style" :data-can-scroll="enabled">
+  <div class="win-annotated-scroll-bar" @focus.capture="soundFocus" :style="style" :data-can-scroll="enabled">
     <RepeatButton class="win-annotated-scroll-arrow" Width="16" Height="16" MinWidth="16" MinHeight="16" Padding="0"
       :IsEnabled="enabled && values.Offset > values.Minimum" :IsTabStop="false" :aria-label="ScrollUpLabel || 'Scroll up'" @Click="step(-1)">
       <FontIcon Glyph="&#xEDDB;" FontSize="8" />

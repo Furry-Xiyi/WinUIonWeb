@@ -1,5 +1,5 @@
 <template>
-  <div ref="rootRef" v-bind="rootAttrs()" class="win-number-box" :class="{ 'is-disabled': !resolvedIsEnabled, 'is-inline': resolvedSpinButtonPlacementMode === 'Inline', 'is-compact': resolvedSpinButtonPlacementMode === 'Compact' }" :style="[attrs.style, rootStyle]" @keyup="onKeyup" @wheel="onWheel">
+  <div ref="rootRef" v-bind="rootAttrs()" class="win-number-box" @focus.capture="soundFocus" :class="{ 'is-disabled': !resolvedIsEnabled, 'is-inline': resolvedSpinButtonPlacementMode === 'Inline', 'is-compact': resolvedSpinButtonPlacementMode === 'Compact' }" :style="[attrs.style, rootStyle]" @keyup="onKeyup" @wheel="onWheel">
     <div class="win-number-shell">
       <TextBox
         class="win-number-textbox"
@@ -44,6 +44,8 @@ export default { HeaderTemplate: NumberBoxHeaderTemplate };
 </script>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { xamlThemeKey } from './brushCore'
 import { useScopedPopupTheme } from './actualTheme'
 import { computed, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, proxyRefs, ref, useAttrs, useSlots, watch, watchPostEffect } from 'vue';

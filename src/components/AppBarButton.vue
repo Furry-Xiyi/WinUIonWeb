@@ -9,7 +9,7 @@
     :data-application-view-state="applicationViewState" :data-visual-state="commonState" :data-label-position="value('LabelPosition')"
     @click="onClick" @pointerenter="onPointerEnter" @pointerleave="onPointerLeave" @pointerdown="onPointerDown"
     @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel" @lostpointercapture="onCaptureLost"
-    @keydown="onButtonKeyDown" @keyup="onButtonKeyUp" @focus="onFocus" @blur="onBlur">
+    @keydown="onButtonKeyDown" @keyup="onButtonKeyUp" @focus="sound.focus($event); onFocus($event)" @blur="onBlur">
     <span class="appbar-button-inner-border" aria-hidden="true"></span>
     <span class="appbar-button-content-root">
       <span v-if="toggleContext" class="appbar-toggle-check-glyph" aria-hidden="true">&#xE73E;</span>
@@ -38,6 +38,7 @@ export default { Flyout: AppBarButtonFlyout, Icon: AppBarButtonIcon, Content: Ap
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { resolveBrushStyle, useAcrylicBrushTheme } from './AcrylicBrush'
 import { cloneVNode, Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, onBeforeUnmount, onMounted, provide, ref, shallowReactive, Text, unref, useAttrs, useSlots, watch, type CSSProperties, type PropType, type VNode } from 'vue'
@@ -76,6 +77,7 @@ const props = defineProps({
   'AutomationProperties.Name': { type: String, default: '' }, 'ToolTipService.ToolTip': { type: null as unknown as PropType<unknown>, default: undefined as unknown }
 })
 const emit = defineEmits(['Click', 'PointerEntered', 'PointerExited', 'PointerPressed', 'PointerReleased', 'PointerMoved', 'PointerCanceled', 'PointerCaptureLost', 'KeyDown', 'KeyUp', 'GotFocus', 'LostFocus', 'update:Label', 'update:Icon', 'update:Content', 'update:Command', 'update:CommandParameter', 'update:Flyout', 'update:IsCompact', 'update:LabelPosition', 'update:DynamicOverflowOrder', 'update:IsEnabled', 'update:IsTabStop', 'update:Visibility', 'update:AllowFocusOnInteraction', 'update:AllowFocusWhenDisabled', 'update:KeyboardAccelerators', 'update:KeyboardAcceleratorTextOverride', 'update:KeyboardAcceleratorPlacementMode', 'update:Background', 'update:Foreground', 'update:BorderBrush', 'update:BorderThickness', 'update:CornerRadius', 'update:Padding', 'update:Margin', 'update:Width', 'update:Height', 'update:MinWidth', 'update:MinHeight', 'update:MaxWidth', 'update:MaxHeight', 'update:FontFamily', 'update:FontWeight', 'update:FontSize', 'update:HorizontalAlignment', 'update:VerticalAlignment', 'update:HorizontalContentAlignment', 'update:VerticalContentAlignment', 'update:FlowDirection', 'update:Style', 'update:AutomationProperties.Name', 'update:ToolTipService.ToolTip'])
+const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
 const instance = getCurrentInstance()
@@ -265,6 +267,7 @@ const dispatchInput = (name: InputEventName, event: Event) => {
 }
 const invoke = (event: MouseEvent) => {
   if (!enabled.value || !visible.value) return
+  sound.play(ElementSoundKind.Invoke, buttonRef.value)
   toggleContext?.toggle(event)
   const args = routedArgs(event)
   raise('Click', args)

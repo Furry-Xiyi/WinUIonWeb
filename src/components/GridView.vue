@@ -1,6 +1,6 @@
 <template>
   <div
-    ref="containerRef"
+    ref="containerRef" @focus.capture="soundFocus"
     class="win-grid-view"
     :class="{ disabled: !isEnabled, 'drag-over': isExternalDragOver }"
     :style="rootStyle"
@@ -143,6 +143,8 @@ export default {
 
 <script setup lang="ts">
 // @ts-nocheck Legacy JavaScript implementation; public casing is preserved for WinUI compatibility.
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, toRaw, useAttrs, useSlots, watch } from 'vue';
 import { scrollViewerTemplateBindings } from './scrollViewerTemplateBindings'
 import ScrollViewer from './ScrollViewer.vue';
@@ -804,17 +806,38 @@ const selectFromKeyboard = (index, event) => {
   emitSelection(next, event.currentTarget);
 };
 
+const pageNavigationIndex = (origin, direction) => {
+  const viewport = origin.closest('.win-grid-scroll-viewer .win-scroll-viewer-viewport');
+  if (!viewport) return -1;
+  const items = Array.from(viewport.querySelectorAll<HTMLElement>('.win-grid-item'))
+    .filter(item => item.closest('.win-scroll-viewer-viewport') === viewport);
+  const bounds = origin.getBoundingClientRect();
+  const destinationTop = bounds.top + direction * viewport.clientHeight;
+  let best = items.indexOf(origin);
+  let distance = Infinity;
+  items.forEach((item, index) => {
+    const rect = item.getBoundingClientRect();
+    if ((rect.top - bounds.top) * direction <= 1) return;
+    const score = Math.abs(rect.top - destinationTop) * (viewport.clientWidth + 1)
+      + Math.abs(rect.left - bounds.left);
+    if (score < distance) { best = index; distance = score; }
+  });
+  return best;
+};
+
 const onItemKeyDown = (event, item, index) => {
-  if (!isEnabled.value) return;
+  if (!isEnabled.value || event.defaultPrevented || event.target !== event.currentTarget) return;
   const key = event.key;
   if (key === 'Enter' || key === ' ') {
     event.preventDefault();
     onItemClick(event, item, index);
     return;
   }
-  if (!['Home', 'End', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
+  const paging = key === 'PageUp' || key === 'PageDown';
+  if (!paging && !['Home', 'End', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
   event.preventDefault();
-  const nextIndex = navigationIndex(index, key);
+  event.stopPropagation();
+  const nextIndex = paging ? pageNavigationIndex(event.currentTarget, key === 'PageUp' ? -1 : 1) : navigationIndex(index, key);
   if (nextIndex < 0) return;
   focusedIndex.value = nextIndex;
   if (selectionMode.value === 'Single' || selectionMode.value === 'Extended') selectFromKeyboard(nextIndex, event);

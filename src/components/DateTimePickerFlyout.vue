@@ -41,6 +41,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElementSoundKind, focusWithoutSound, useInteractionSound } from './useInteractionSound'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import Button from './Button.vue'
 import ColumnDefinition from './ColumnDefinition.vue'
@@ -74,6 +75,7 @@ const props = defineProps({
   LightDismissOverlayMode: { type: String, default: 'Auto' }
 })
 const emit = defineEmits(['Closed', 'SelectionChanged'])
+const sound = useInteractionSound()
 const instance = getCurrentInstance()
 const { t } = useI18n()
 const presenterRef = ref<HTMLElement | null>(null)
@@ -180,6 +182,7 @@ const disconnect = () => {
 const close = async (accepted: boolean, restoreFocus = true) => {
   if (!isOpen.value) return
   if (accepted) Flush()
+  sound.play(ElementSoundKind.Hide, anchor)
   isOpen.value = false
   const token = ++revision
   disconnect()
@@ -196,7 +199,7 @@ const close = async (accepted: boolean, restoreFocus = true) => {
   if (disposed || token !== revision) return
   stopAnimation()
   visible.value = false
-  if (restoreFocus && anchor?.isConnected && !anchor.hasAttribute('disabled')) anchor.focus({ preventScroll: true })
+  if (restoreFocus && anchor?.isConnected && !anchor.hasAttribute('disabled')) focusWithoutSound(anchor)
 }
 const Hide = () => close(false)
 const OnAccept = () => close(true)
@@ -227,6 +230,7 @@ const OnKeyDown = (event: KeyboardEvent) => {
 const ShowAt = async (target: HTMLElement) => {
   if (disposed || isOpen.value) return
   const token = ++revision
+  sound.play(ElementSoundKind.Show, target)
   anchor = target
   visible.value = true
   isOpen.value = true

@@ -110,7 +110,7 @@ const raise = (name: 'Opening' | 'Opened' | 'Closing' | 'Closed', args: Record<s
   for (const listener of Array.isArray(listeners) ? listeners : listeners ? [listeners] : []) if (typeof listener === 'function') listener(api, args)
   resolveXamlHandler(attrs[name], instance)?.(api, args)
 }
-const owner = { Api: api, Hide, Raise: raise, Options: () => ({ ...Object.fromEntries(Object.keys(props).filter(name => !['Items', 'MenuFlyoutPresenterStyle'].includes(name)).map(name => [name, value(name as keyof typeof props)])), PresenterStyle: style.value }) }
+const owner = { Api: api, Hide, Raise: raise, Options: () => ({ ElementSoundMode: resolveXamlValue(attrs.ElementSoundMode, instance), ...Object.fromEntries(Object.keys(props).filter(name => !['Items', 'MenuFlyoutPresenterStyle'].includes(name)).map(name => [name, value(name as keyof typeof props)])), PresenterStyle: style.value }) }
 const onButtonClick = () => { void ShowAt(buttonAnchor?.value) }
 if (buttonAnchor) watch(buttonAnchor, (next, previous) => { previous?.removeEventListener('click', onButtonClick); next?.addEventListener('click', onButtonClick) }, { immediate: true })
 onMounted(() => { if (buttonController) buttonController.value = api })

@@ -2,7 +2,7 @@
   <div
     ref="root"
     v-bind="attrs"
-    class="win-swipe-control"
+    class="win-swipe-control" @focus.capture="soundFocus"
     data-part="RootGrid"
     :class="{ interacting, open, 'threshold-reached': thresholdReached }"
     :style="rootStyle"
@@ -54,6 +54,8 @@ export default { ...swipeControlProperties }
 </script>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import {
   cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode,
   nextTick, onBeforeUnmount, onMounted, provide, ref, toRaw, unref, useAttrs, useSlots, watch,

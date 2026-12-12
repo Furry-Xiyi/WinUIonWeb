@@ -16,7 +16,7 @@
       <div v-for="(item, index) in items" :key="itemKey(item, index)" class="win-list-box-item"
         :class="{ selected: isSelected(item, index) }" role="option" :aria-selected="isSelected(item, index)"
         :aria-disabled="!isEnabled" :tabindex="isEnabled ? (isSelected(item, index) ? 0 : -1) : -1"
-        @click="select(index)" @keydown="onItemKeyDown($event, index)">
+        @focus="sound.focus" @click="invoke(index, $event)" @keydown="onItemKeyDown($event, index)">
         <ItemContent :Item="item" />
       </div>
     </div>
@@ -29,6 +29,7 @@ export default { ItemTemplate: CollectionItemTemplate };
 </script>
 
 <script setup>
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, provide, ref, toRaw, useAttrs, useSlots, watch } from 'vue';
 import ScrollViewer from './ScrollViewer.vue';
 import TextBlock from './TextBlock.vue';
@@ -45,6 +46,7 @@ const props = defineProps({
   Padding: { type: [String, Number], default: 0 }, Width: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' }
 });
 const emit = defineEmits(['SelectionChanged', 'update:SelectedIndex', 'update:SelectedItem', 'update:SelectedItems']);
+const sound = useInteractionSound()
 const attrs = useAttrs(), slots = useSlots(), instance = getCurrentInstance(), inheritedScope = inject(xamlScopeKey, {});
 const ScrollSettings = scrollViewerTemplateBindings(name => attrs[name], instance);
 const isEnabled = computed(() => { const value = resolveXamlValue(props.IsEnabled, instance); return value !== false && value !== 'False'; });
@@ -84,9 +86,14 @@ const select = index => {
   if (isMultiple.value) { const next = [...selectedItems.value], found = next.findIndex(selected => same(selected, item)); if (found >= 0) next.splice(found, 1); else next.push(item); localItems.value = next; updateXamlBinding(props.SelectedItems, next, instance); emit('update:SelectedItems', next); raise({ AddedItems: found < 0 ? [item] : [], RemovedItems: found >= 0 ? [item] : [], SelectedItems: next }); return; }
   const previous = items.value[localIndex.value]; localIndex.value = index; updateXamlBinding(props.SelectedIndex, index, instance); updateXamlBinding(props.SelectedItem, item, instance); emit('update:SelectedIndex', index); emit('update:SelectedItem', item); raise({ AddedItems: index < 0 ? [] : [item], RemovedItems: previous == null ? [] : [previous], SelectedIndex: index, SelectedItem: item });
 };
+const invoke = (index, event) => {
+  if (!isEnabled.value || mode.value === 'None') return;
+  sound.play(ElementSoundKind.Invoke, event.currentTarget);
+  select(index);
+};
 const onItemKeyDown = (event, index) => {
   if (!isEnabled.value) return;
-  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(index); return; }
+  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); invoke(index, event); return; }
   const next = event.key === 'ArrowDown' ? Math.min(items.value.length - 1, index + 1) : event.key === 'ArrowUp' ? Math.max(0, index - 1) : event.key === 'Home' ? 0 : event.key === 'End' ? items.value.length - 1 : -1;
   if (next < 0) return;
   event.preventDefault();

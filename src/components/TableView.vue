@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { h, nextTick, toRaw, computed, ref, shallowRef, watch, getCurrentInstance, type FunctionalComponent } from 'vue'
 import { TableViewSource } from './TableViewSource'
 import TextBox from './TextBox.vue'
@@ -102,30 +104,47 @@ function expand(item:TableItem, open:boolean, recursive=false) {
   expanded.value = next
 }
 function onRowKey(event:KeyboardEvent,item:TableItem) {
-  if (editing.value) return
+  if (editing.value || event.defaultPrevented || event.altKey || event.metaKey) return
   if (event.key===' ' && props.SelectionMode!=='None' && !hierarchy.value.groups.has(item)) {
     event.preventDefault()
     select(item)
     return
   }
-  if (event.key==='ArrowDown' || event.key==='ArrowUp') {
+  if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(event.key)) {
+    const target = event.target as HTMLElement
+    const current = target.closest<HTMLElement>('[aria-rowindex]')
+    const grid = current?.closest<HTMLElement>('.tv')
+    const viewport = viewer.value?.scrollViewerRef
+    const column = Array.from(current?.children ?? []).indexOf(target)
+    if (!current || !grid || !viewport || column < 0 || !target.matches('[role=gridcell]')) return
     event.preventDefault()
     event.stopPropagation()
-    const target = event.target as HTMLElement
-    const current = target.closest('[aria-rowindex]')
-    const next = event.key==='ArrowDown' ? current?.nextElementSibling : current?.previousElementSibling
-    const column = Array.from(current?.children ?? []).indexOf(target.closest('[role=gridcell]')!)
-    const cell = next?.querySelectorAll<HTMLElement>('[role=gridcell]')[column] ?? next?.querySelector<HTMLElement>('[role=gridcell]')
-    if (cell) {
-      cell.focus({preventScroll:true})
-      const viewport=viewer.value?.scrollViewerRef
-      if (viewport) {
-        const bounds=viewport.getBoundingClientRect()
-        const rect=cell.getBoundingClientRect()
-        if (rect.top<bounds.top+minimum.value) viewport.scrollTop+=rect.top-bounds.top-minimum.value
-        else if (rect.bottom>bounds.bottom) viewport.scrollTop+=rect.bottom-bounds.bottom
-      }
+    const index = Number(current.getAttribute('aria-rowindex')) - 2
+    const direction = ['ArrowDown', 'PageDown', 'End'].includes(event.key) ? 1 : -1
+    let next = index + direction
+    if (event.key === 'Home') next = 0
+    if (event.key === 'End') next = rows.value.length - 1
+    if (event.key.startsWith('Page')) {
+      const page = Math.max(1, viewport.clientHeight - minimum.value)
+      const goal = offsets.value[index]! + direction * page
+      while (next > 0 && next < rows.value.length - 1 && (offsets.value[next]! - goal) * direction < 0) next += direction
     }
+    next = Math.max(0, Math.min(rows.value.length - 1, next))
+    if (offsets.value[next]! < viewport.scrollTop) viewport.scrollTop = offsets.value[next]!
+    else if (offsets.value[next + 1]! > viewport.scrollTop + viewport.clientHeight - minimum.value) {
+      viewport.scrollTop = offsets.value[next + 1]! - viewport.clientHeight + minimum.value
+    }
+    updateOffsets()
+    const nextItem = rows.value[next]
+    if (nextItem && !hierarchy.value.groups.has(nextItem) && !event.ctrlKey && !event.metaKey && props.SelectionMode !== 'None') {
+      select(nextItem)
+    }
+    void nextTick(() => {
+      const row = grid.querySelector(`:scope [aria-rowindex="${next + 2}"]`)
+      const cell = row?.querySelectorAll<HTMLElement>(':scope > [role=gridcell]')[column]
+        ?? row?.querySelector<HTMLElement>(':scope > [role=gridcell]')
+      cell?.focus({preventScroll:true})
+    })
     return
   }
   if (!source.value?.hierarchical || !['ArrowLeft','ArrowRight','*'].includes(event.key)) return
@@ -294,7 +313,7 @@ defineExpose({ExpandAllRows, CollapseAllRows, ExpandAllGroups, CollapseAllGroups
     CornerRadius="4" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
     :Height="Height" :MaxWidth="MaxWidth" :style="{width:'100%',marginRight:'auto'}" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
     VerticalScrollBarVisibility="Auto" @ViewChanged="updateOffsets">
-    <div class="tv" :role="source?.hierarchical?'treegrid':'grid'" :aria-rowcount="rows.length+1" :aria-colcount="Columns.length"
+    <div class="tv" @focus.capture="soundFocus" :role="source?.hierarchical?'treegrid':'grid'" :aria-rowcount="rows.length+1" :aria-colcount="Columns.length"
       :class="[GridLinesVisibility,Density,{ 'pixel-aligned': useLayoutRounding }]" :style="{'--tracks':tracks,'--indicator-left':horizontalOffset+2+'px','--header-height':minimum+'px',width:sizes.reduce((a,b)=>a+b,0)+'px'}">
       <div class="tv-header" role="row">
         <div v-for="(column,i) in Columns" :key="i" role="columnheader" v-pixel-snap="headerPixelSnap" tabindex="0" :style="frozen(column,i)"

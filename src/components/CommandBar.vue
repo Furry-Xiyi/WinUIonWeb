@@ -8,7 +8,7 @@
           <div ref="contentRoot" class="commandbar-content-control"><ContentOutlet /></div>
           <div ref="primaryRoot" class="commandbar-primary-items-control"></div>
         </div>
-        <button v-if="showMore" ref="moreButton" class="commandbar-more-button commandbar-overflow-button" type="button" :disabled="!isEnabled" :aria-label="moreLabel" v-bind="{ 'ToolTipService.ToolTip': moreLabel }" :aria-expanded="isOpen" aria-haspopup="menu" @click="setOpen(!isOpen)">
+        <button v-if="showMore" ref="moreButton" class="commandbar-more-button commandbar-overflow-button" type="button" :disabled="!isEnabled" :aria-label="moreLabel" v-bind="{ 'ToolTipService.ToolTip': moreLabel }" :aria-expanded="isOpen" aria-haspopup="menu" @focus="sound.focus" @click="setOpen(!isOpen)">
           <span class="commandbar-ellipsis-content"><span class="commandbar-ellipsis-icon" aria-hidden="true">&#xE712;</span></span>
         </button>
         <div v-if="!showMore" class="commandbar-more-column" aria-hidden="true"></div>
@@ -39,6 +39,7 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { useScopedPopupTheme } from './actualTheme'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, unref, useAttrs, useSlots, watch, type CSSProperties, type Ref, type VNode } from 'vue';
 import { CommandPortal, commandChildren, commandCollection, commandHasIcon, flattenCommandNodes, isAppBarCommand, isCommandSeparator, isCommandToggle } from './commandBarRuntime';
@@ -64,6 +65,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['Opening', 'Opened', 'Closing', 'Closed', 'DynamicOverflowItemsChanging', 'update:IsOpen', 'update:IsSticky', 'update:IsEnabled', 'update:IsDynamicOverflowEnabled', 'update:DefaultLabelPosition', 'update:ClosedDisplayMode', 'update:OverflowButtonVisibility', 'update:PrimaryCommands', 'update:SecondaryCommands', 'update:Content', 'update:Background', 'update:Foreground', 'update:Padding', 'update:CornerRadius', 'update:HorizontalAlignment']);
 const instance = getCurrentInstance();
+const sound = useInteractionSound()
 const attrs = useAttrs();
 const slots = useSlots();
 const { t } = useI18n();
@@ -297,6 +299,7 @@ async function setOpen(next: boolean) {
     if (flyoutContainsNode(secondaryInputRegion, document.activeElement) || hasOpenDescendantFlyout(primaryInputRegion)) moreButton.value?.focus({ preventScroll: true });
     hideDescendantFlyouts(primaryInputRegion); hideDescendantFlyouts(secondaryInputRegion);
   }
+  sound.play(next ? ElementSoundKind.Show : ElementSoundKind.Hide, moreButton.value ?? root.value);
   stopAnimations(); isOpen.value = next; overrides.IsOpen = next;
   updateXamlBinding(props.IsOpen, next, instance); emit('update:IsOpen', next);
   if (next) {

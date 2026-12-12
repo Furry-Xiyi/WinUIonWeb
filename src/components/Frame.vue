@@ -8,6 +8,7 @@ export default { ContentTransitions: FrameContentTransitions }
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, isVNode, markRaw, nextTick, onBeforeUnmount, onErrorCaptured, provide, ref, shallowReactive, shallowRef, Suspense, useAttrs, useSlots, watch, type Component, type PropType, type VNode } from 'vue'
 import { frameworkLayoutStyle } from './frameworkLayout'
@@ -29,6 +30,7 @@ const props = defineProps({
   HorizontalAlignment: { type: String, default: 'Stretch' }, VerticalAlignment: { type: String, default: 'Stretch' },
   Visibility: { type: String, default: 'Visible' }, Opacity: { type: [String, Number], default: 1 }
 })
+const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
 const instance = getCurrentInstance()
@@ -275,8 +277,11 @@ const goBack = (transitionInfo?: unknown) => {
   if (entry && transitionInfo != null && currentEntry.value) {
     currentEntry.value = { ...currentEntry.value, NavigationTransitionInfo: transitionInfo }
   }
-  return entry ? commitNavigation(entry, 'Back', navigationStackEnabled.value,
-    transitionInfo ?? currentEntry.value?.NavigationTransitionInfo ?? null) : false
+  if (!entry) return false
+  const navigated = commitNavigation(entry, 'Back', navigationStackEnabled.value,
+    transitionInfo ?? currentEntry.value?.NavigationTransitionInfo ?? null)
+  if (navigated) sound.play(ElementSoundKind.GoBack, frameElement.value)
+  return navigated
 }
 const goForward = () => {
   const entry = forwardStack.value.at(-1)

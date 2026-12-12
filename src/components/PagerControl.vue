@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import Border from './Border.vue'
 import Button from './Button.vue'
@@ -128,7 +130,7 @@ function keyDown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div ref="root" :style="layout" class="win-pager-control" role="navigation" :data-display-mode="mode"
+  <div ref="root" :style="layout" @focus.capture="soundFocus" class="win-pager-control" role="navigation" :data-display-mode="mode"
     :aria-label="String($attrs['AutomationProperties.Name'] ?? $attrs['aria-label'] ?? tr('Page selector', '页码选择器'))"
     :data-automation-id="$attrs['AutomationProperties.AutomationId']" @keydown="keyDown">
     <StackPanel Orientation="Horizontal" class="pager-nav pager-nav-start">

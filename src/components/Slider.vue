@@ -1,5 +1,5 @@
 <template>
-  <div ref="rootRef" v-bind="forwardedAttrs" class="win-slider-root" :class="[attrs.class, themeClass, { 'is-disabled': !isEnabled }]" :style="rootStyle">
+  <div ref="rootRef" v-bind="forwardedAttrs" class="win-slider-root" @focus.capture="soundFocus" :class="[attrs.class, themeClass, { 'is-disabled': !isEnabled }]" :style="rootStyle">
     <Grid class="win-slider-layout" Padding="{x:Bind SliderTemplate.Padding, Mode=OneWay}">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
@@ -60,6 +60,8 @@ export default { Header: SliderHeaderProperty };
 </script>
 
 <script setup>
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, unref, useAttrs, useSlots, watch } from 'vue';
 import Grid from './Grid.vue';
 import RowDefinition from './RowDefinition.vue';

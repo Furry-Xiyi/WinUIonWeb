@@ -44,7 +44,7 @@
         </div>
       </div>
       <div class="win-settings-card-content">
-        <slot></slot>
+        <slot name="Content"><slot></slot></slot>
       </div>
       <span
         v-if="IsClickEnabled && IsActionIconVisible"
@@ -276,6 +276,23 @@ const handleClick = (e) => {
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
+  }
+
+  /* Match CommunityToolkit's RightAlignedCompactToggleSwitchStyle without changing standalone switches. */
+  .win-settings-card-content > .win-switch-root {
+    min-width: 0;
+    align-items: flex-end;
+  }
+
+  .win-settings-card-content > .win-switch-root > .win-switch-wrap {
+    min-height: 36px;
+    justify-content: flex-end;
+  }
+
+  .win-settings-card-content > .win-switch-root > .win-switch-wrap > .win-switch-label {
+    order: -1;
+    min-width: 0;
+    text-align: end;
   }
 
   .win-settings-card-action-icon {

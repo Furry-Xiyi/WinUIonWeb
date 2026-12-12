@@ -1,6 +1,6 @@
 <template>
   <nav
-    ref="rootRef"
+    ref="rootRef" @focus.capture="soundFocus"
     v-bind="rootAttrs"
     :class="['win-breadcrumb-bar', attrs.class]"
     :style="[attrs.style, rootStyle]"
@@ -34,6 +34,8 @@ export default { ItemTemplate: CollectionItemTemplate }
 </script>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, proxyRefs, ref, shallowReactive, shallowRef, unref, useAttrs, useSlots, watch, type VNode } from 'vue'
 import BreadcrumbBarItem from './BreadcrumbBarItem.vue'
 import Flyout from './Flyout.vue'

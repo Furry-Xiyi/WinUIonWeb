@@ -1,5 +1,5 @@
 <template>
-  <div class="win-color-picker" :class="{ 'cp-has-preview': IsColorPreviewVisible, 'cp-no-preview': !IsColorPreviewVisible }">
+  <div class="win-color-picker" @focus.capture="soundFocus" :class="{ 'cp-has-preview': IsColorPreviewVisible, 'cp-no-preview': !IsColorPreviewVisible }">
     <div class="cp-spectrum-grid">
       <div class="cp-spectrum-area" :class="{ 'cp-ring': isRing }">
         <canvas ref="spectrumCanvas" class="cp-spectrum"
@@ -80,6 +80,8 @@
 </template>
 
 <script setup>
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { computed as ButtonContentComputed, unref as ButtonContentUnref } from 'vue';
 import FontIcon from './/FontIcon.vue';
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, getCurrentInstance, provide, useAttrs } from 'vue';

@@ -1,7 +1,7 @@
 <template>
   <div
     ref="rootRef"
-    class="win-item-container"
+    class="win-item-container" @focus.capture="soundFocus"
     :class="stateClasses"
     :style="rootStyle"
     :tabindex="tabIndex"
@@ -38,6 +38,8 @@
 </template>
 
 <script setup>
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { computed, getCurrentInstance, inject, ref } from 'vue';
 import CheckBox from './CheckBox.vue';
 import { itemContainerControllerKey, itemsViewItemContextKey } from './ItemsViewState';

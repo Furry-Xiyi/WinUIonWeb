@@ -6,7 +6,7 @@
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
       <ContentPresenter v-if="hasHeader" class="picker-header" Grid.Row="0"><HeaderContent /></ContentPresenter>
-      <Button ref="buttonRef" class="picker-button" Grid.Row="1" Style="{StaticResource TimePickerFlyoutButtonStyle}" Padding="0" MinHeight="{ThemeResource TextControlThemeMinHeight}" MinWidth="0" BorderBrush="{x:Bind PickerBorderBrush}" BorderThickness="{x:Bind PickerBorderThickness}" CornerRadius="{x:Bind PickerCornerRadius}" HorizontalAlignment="Stretch" VerticalAlignment="Top" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsEnabled="{x:Bind PickerEnabled}" AutomationProperties.Name="{x:Bind PickerAutomationName}" Click="OnFlyoutButtonClick">
+      <Button :ElementSoundMode="attrs.ElementSoundMode" ref="buttonRef" class="picker-button" Grid.Row="1" Style="{StaticResource TimePickerFlyoutButtonStyle}" Padding="0" MinHeight="{ThemeResource TextControlThemeMinHeight}" MinWidth="0" BorderBrush="{x:Bind PickerBorderBrush}" BorderThickness="{x:Bind PickerBorderThickness}" CornerRadius="{x:Bind PickerCornerRadius}" HorizontalAlignment="Stretch" VerticalAlignment="Top" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsEnabled="{x:Bind PickerEnabled}" AutomationProperties.Name="{x:Bind PickerAutomationName}" Click="OnFlyoutButtonClick">
         <Grid class="picker-button-grid" :style="columnStyle">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -23,7 +23,7 @@
         </Grid>
       </Button>
     </Grid>
-    <DateTimePickerFlyout ref="flyoutRef" Kind="TimePicker" Columns="{x:Bind PickerColumns}" RequestedTheme="{x:Bind PickerTheme}" LightDismissOverlayMode="{x:Bind PickerOverlayMode}" Closed="OnFlyoutClosed" SelectionChanged="OnFlyoutSelectionChanged" />
+    <DateTimePickerFlyout :ElementSoundMode="attrs.ElementSoundMode" ref="flyoutRef" Kind="TimePicker" Columns="{x:Bind PickerColumns}" RequestedTheme="{x:Bind PickerTheme}" LightDismissOverlayMode="{x:Bind PickerOverlayMode}" Closed="OnFlyoutClosed" SelectionChanged="OnFlyoutSelectionChanged" />
   </div>
 </template>
 

@@ -141,6 +141,8 @@ export default { components: { 'animatedvisuals:AnimatedBackVisualSource': anima
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
+const sound = useInteractionSound()
 import { cloneVNode, Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, proxyRefs, ref, shallowRef, Text, useAttrs, useSlots, watch, type ComponentPublicInstance, type CSSProperties, type PropType, type VNode } from 'vue';
 import Grid from './Grid.vue';
 import Button from './Button.vue';
@@ -293,13 +295,18 @@ const ContentVerticalAlignment = computed(() => isCompact.value ? 'Stretch' : re
 const ContentMargin = computed(() => isCompact.value ? resource('TitleBarCompactContentMargin') : 0);
 const requestBack = () => {
   if (!IsEnabled.value || !IsBackButtonEnabled.value || !IsBackButtonVisible.value) return;
+  sound.play(ElementSoundKind.GoBack, rootRef.value);
   emit('BackRequested', publicApi, null);
   if (!instance?.vnode.props?.onBackRequested) resolveXamlHandler(attrs.BackRequested, instance)?.(publicApi, null);
 };
 const requestPaneToggle = () => {
   if (!IsEnabled.value || !IsPaneToggleButtonVisible.value) return;
+  const wasOpen = IsPaneOpen.value;
   emit('PaneToggleRequested', publicApi, null);
   if (!instance?.vnode.props?.onPaneToggleRequested) resolveXamlHandler(attrs.PaneToggleRequested, instance)?.(publicApi, null);
+  void nextTick(() => {
+    if (IsPaneOpen.value !== wasOpen) sound.playAfterInvoke(wasOpen ? ElementSoundKind.Hide : ElementSoundKind.Show, rootRef.value);
+  });
 };
 provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), Title, Subtitle, IconSource, HeaderInset, IsEnabled, IsPaneOpen, BackButtonEnabled, BackLabel, PaneLabel, ContentAlignment, ContentVerticalAlignment, ContentMargin, requestBack, requestPaneToggle });
 

@@ -17,7 +17,7 @@
       <Border class="picker-background" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" MinHeight="32" />
       <TextBlock class="picker-date-text" Grid.Row="1" Grid.Column="1" Text="{x:Bind PickerText}" Padding="12,0,0,2" VerticalAlignment="Center" />
       <FontIcon class="picker-calendar-glyph" Grid.Row="1" Grid.Column="2" Glyph="&#xE787;" FontSize="12" />
-      <button ref="buttonRef" class="picker-hit-target" type="button" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" />
+      <button @focus="sound.focus" ref="buttonRef" class="picker-hit-target" type="button" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" />
       <ContentPresenter v-if="hasDescription" class="picker-description" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2">
         <DescriptionContent />
       </ContentPresenter>
@@ -57,6 +57,7 @@ export default { Header: property('Header'), HeaderTemplate: property('HeaderTem
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, focusWithoutSound, useInteractionSound } from './useInteractionSound'
 import { computed, getCurrentInstance, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, Teleport, unref, useAttrs, useSlots, watch, withDirectives, type VNode } from 'vue'
 import Border from './Border.vue'
 import CalendarView from './CalendarView.vue'
@@ -111,6 +112,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:Date', 'update:IsCalendarOpen', 'DateChanged', 'Opened', 'Closed', 'CalendarViewDayItemChanging'])
 const instance = getCurrentInstance()
+const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
 const { t, locale } = useI18n()
@@ -256,6 +258,7 @@ const updatePosition = () => {
 const closeCalendar = async (restoreFocus = true) => {
   if (!open.value || closing.value) return
   const version = ++transitionVersion
+  sound.play(ElementSoundKind.Hide, buttonRef.value)
   syncOpen(false)
   closing.value = true
   cancelAnimation()
@@ -272,7 +275,7 @@ const closeCalendar = async (restoreFocus = true) => {
   await nextTick()
   if (disposed || version !== transitionVersion) return
   raise('Closed')
-  if (restoreFocus && enabled.value) buttonRef.value?.focus({ preventScroll: true })
+  if (restoreFocus && enabled.value) focusWithoutSound(buttonRef.value)
 }
 const showCalendar = async () => {
   if (!enabled.value || (open.value && !closing.value)) return
@@ -281,6 +284,7 @@ const showCalendar = async () => {
   cancelAnimation()
   closing.value = false
   positioned.value = false
+  sound.play(ElementSoundKind.Show, buttonRef.value)
   syncOpen(true)
   visible.value = true
   await nextTick()

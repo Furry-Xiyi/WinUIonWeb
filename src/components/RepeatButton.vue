@@ -35,6 +35,7 @@ export default { Content: RepeatButtonContent, ContentTemplate: buttonContentPro
 </style>
 
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, provide, proxyRefs, ref, useAttrs, useSlots, watch } from 'vue'
 import Button from './Button.vue'
 import { boolValue } from './layout'
@@ -50,6 +51,7 @@ const props = defineProps({
   Delay: { type: [Number, String], default: 500 }, Interval: { type: [Number, String], default: 33 }, ClickMode: { type: String, default: 'Press' }
 })
 const emit = defineEmits(['Click'])
+const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
 const instance = getCurrentInstance()
@@ -89,6 +91,7 @@ let lastEvent: Event | undefined
 function raiseClick(_sender?: unknown, args?: { OriginalEvent?: Event }) {
   if (!IsEnabled.value) return
   if (args?.OriginalEvent) lastEvent = args.OriginalEvent
+  if (!args) sound.play(ElementSoundKind.Invoke, button.value?.Element ?? null)
   const eventArgs = { OriginalSource: api, OriginalEvent: lastEvent, Handled: false }
   emit('Click', api, eventArgs)
   resolveXamlHandler(attrs.Click, instance)?.(api, eventArgs)

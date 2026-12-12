@@ -1,6 +1,6 @@
 <template>
   <TextBox
-    class="win-password-box"
+    class="win-password-box" @focus.capture="soundFocus"
     Header="{x:Bind PasswordTemplate.Header, Mode=OneWay}"
     HeaderTemplate="{x:Bind PasswordTemplate.HeaderTemplate, Mode=OneWay}"
     Description="{x:Bind PasswordTemplate.Description, Mode=OneWay}"
@@ -41,6 +41,8 @@ export default { Header: PasswordBoxHeader, HeaderTemplate: PasswordBoxHeaderTem
 </script>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, useAttrs, useSlots, watch } from 'vue';
 import TextBox from './TextBox.vue';
 import { useI18n } from './i18n/index';

@@ -13,6 +13,7 @@
     :disabled="NavigateUri ? undefined : !IsEnabled"
     :aria-disabled="!IsEnabled || undefined"
     :tabindex="!IsEnabled || !IsTabStop ? -1 : undefined"
+    @focus="sound.focus"
     @click="onClick"
     @pointerdown="onPointerDown"
     @pointerenter="onPointerEntered"
@@ -38,6 +39,7 @@ export default { Content: HyperlinkButtonContent, ContentTemplate: buttonContent
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { computed, Fragment, getCurrentInstance, h, inject, isVNode, onBeforeUnmount, onMounted, provide, proxyRefs, ref, Text, useAttrs, useSlots, watch, type VNode } from 'vue'
 import ContentPresenter from './ContentPresenter.vue'
 import { alignment, boolValue, cssLength, xamlThickness } from './layout'
@@ -61,6 +63,7 @@ const props = defineProps({
   UseSystemFocusVisuals: { type: [Boolean, String], default: true }, FocusVisualMargin: { type: [String, Number], default: -3 }
 })
 const emit = defineEmits(['Click'])
+const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
 const instance = getCurrentInstance()
@@ -147,6 +150,7 @@ defineExpose(publicApi)
 function onClick(event: MouseEvent) {
   if (!IsEnabled.value) { event.preventDefault(); event.stopPropagation(); return }
   if (event.detail > 0 && (suppressPointerClick || ClickMode.value === 'Hover')) { suppressPointerClick = false; event.preventDefault(); return }
+  sound.play(ElementSoundKind.Invoke, root.value)
   const args = { OriginalSource: publicApi, OriginalEvent: event, Handled: false }
   emit('Click', publicApi, args)
   resolveXamlHandler(attrs.Click, instance)?.(publicApi, args)

@@ -33,4 +33,4 @@ export { createAcrylicMaterialStyle } from './components/AcrylicBrush'
 
 export { getDesktopAcrylicBrushProfile, type SystemBackdropBrushProfile } from './components/systemBackdropBrush'
 
-export * from './components/ElementSoundPlayer'
+export { ElementSoundKind, ElementSoundMode, ElementSoundPlayer, ElementSoundPlayerState, ElementSpatialAudioMode } from './components/ElementSoundPlayer'

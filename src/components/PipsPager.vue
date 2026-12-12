@@ -1,5 +1,5 @@
 <template>
-  <div ref="rootRef" v-bind="forwardedAttrs" class="win-pips-pager" :class="[orientationClass, { 'is-disabled': !isEnabled }]" :style="rootStyle" v-acrylic-brush="rootStyle" :dir="flowDirection" role="group" :aria-label="pagerLabel" :aria-disabled="!isEnabled" @pointerenter="OnPointerEntered" @pointerleave="OnPointerExited" @pointercancel="OnPointerCanceled" @pointerdown="OnPointerPressed" @focusin="OnGotFocus" @focusout="OnLostFocus" @keydown="OnKeyDown">
+  <div ref="rootRef" v-bind="forwardedAttrs" class="win-pips-pager" :class="[orientationClass, { 'is-disabled': !isEnabled }]" :style="rootStyle" v-acrylic-brush="rootStyle" :dir="flowDirection" role="group" :aria-label="pagerLabel" :aria-disabled="!isEnabled" @pointerenter="OnPointerEntered" @pointerleave="OnPointerExited" @pointercancel="OnPointerCanceled" @pointerdown="OnPointerPressed" @focusin="soundFocus($event); OnGotFocus()" @focusout="OnLostFocus" @keydown="OnKeyDown">
     <StackPanel class="pips-root-panel" Orientation="{x:Bind orientation, Mode=OneWay}">
       <Button class="navigation-button previous-page-button" Style="{StaticResource SubtleButtonStyle}" Visibility="{x:Bind previousVisibility, Mode=OneWay}" IsEnabled="{x:Bind previousEnabled, Mode=OneWay}" Width="{x:Bind previousStyle.Width, Mode=OneWay}" Height="{x:Bind previousStyle.Height, Mode=OneWay}" Padding="0" MinWidth="0" MinHeight="0" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{x:Bind previousStyle.Background, Mode=OneWay}" :TemplateStateBackgrounds="previousBackgroundStates" Foreground="{x:Bind previousStyle.Foreground, Mode=OneWay}" BorderBrush="{x:Bind previousStyle.BorderBrush, Mode=OneWay}" BorderThickness="{x:Bind previousStyle.BorderThickness, Mode=OneWay}" CornerRadius="{x:Bind previousStyle.CornerRadius, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind previousLabel, Mode=OneWay}" AutomationProperties.Name="{x:Bind previousLabel, Mode=OneWay}" Click="OnPreviousButtonClicked" :class="{ hidden: !previousVisible }" aria-hidden="{x:Bind previousHidden, Mode=OneWay}">
         <Border class="navigation-scale-host"><FontIcon class="navigation-glyph" Glyph="{x:Bind previousStyle.Content, Mode=OneWay}" FontFamily="{x:Bind previousStyle.FontFamily, Mode=OneWay}" FontSize="{x:Bind previousStyle.FontSize, Mode=OneWay}" /></Border>
@@ -24,6 +24,8 @@
 </template>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { resolveBrushStyle } from './AcrylicBrush'
 import { computed, defineComponent, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, proxyRefs, ref, shallowRef, useAttrs, watch, type CSSProperties } from 'vue'

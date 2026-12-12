@@ -1,3 +1,4 @@
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { Comment, defineComponent, Fragment, getCurrentInstance, h, onBeforeUnmount, ref, type ComponentInternalInstance, type ComponentObjectPropsOptions, type CSSProperties, type VNode } from 'vue'
 import { cssLength, xamlThickness } from './layout'
 import { cssColor, isSolidColorBrush } from './brushCore'
@@ -113,11 +114,14 @@ export const InlineUIContainer = defineComponent({
 // Linked containers clone only the measured document fragment. Reattach the
 // inline event callbacks so a Hyperlink keeps its original XAML sender.
 const inlineRegistry = globalThis as typeof globalThis & { [key: symbol]: Map<string, (event: MouseEvent) => void> }
+const hyperlinkFocusCallbacks = new Map<string, (event: FocusEvent) => void>()
 const hyperlinkCallbacks = inlineRegistry[Symbol.for('WinUIonWeb.TextInlineInteractions')] ??= new Map<string, (event: MouseEvent) => void>()
 export const restoreInlineInteractions = (root: ParentNode) => {
   root.querySelectorAll<HTMLElement>('[data-text-inline-id]').forEach(element => {
     const callback = hyperlinkCallbacks.get(element.dataset.textInlineId ?? '')
     if (callback) element.addEventListener('click', callback)
+    const focus = hyperlinkFocusCallbacks.get(element.dataset.textInlineId ?? '')
+    if (focus) element.addEventListener('focus', focus)
   })
 }
 export const Hyperlink = defineComponent({
@@ -129,9 +133,11 @@ export const Hyperlink = defineComponent({
     const instance = getCurrentInstance()
     const element = ref<HTMLElement | null>(null)
     const key = `hyperlink-${instance?.uid}`
+    const sound = useInteractionSound()
     const sender = { Element: element, get NavigateUri() { return resolveXamlValue(props.NavigateUri, instance) } }
     expose(sender)
     const click = (event: MouseEvent) => {
+      sound.play(ElementSoundKind.Invoke, event.currentTarget as HTMLElement | null)
       if (!sender.NavigateUri) event.preventDefault()
       const args = { OriginalSource: event.target, Handled: false }
       resolveXamlHandler(props.Click, instance)?.(sender, args)
@@ -140,10 +146,11 @@ export const Hyperlink = defineComponent({
       if (args.Handled) event.preventDefault()
     }
     hyperlinkCallbacks.set(key, click)
-    onBeforeUnmount(() => hyperlinkCallbacks.delete(key))
+    hyperlinkFocusCallbacks.set(key, sound.focus)
+    onBeforeUnmount(() => { hyperlinkCallbacks.delete(key); hyperlinkFocusCallbacks.delete(key) })
     return () => h('a', {
       ref: element, href: String(sender.NavigateUri || '#'), class: 'win-text-hyperlink', 'data-text-inline-id': key,
-      onClick: click, style: [inlineStyle(props, instance), { textDecorationLine: resolveXamlValue(props.UnderlineStyle, instance) === 'None' ? 'none' : 'underline' }]
+      onClick: click, onFocus: sound.focus, style: [inlineStyle(props, instance), { textDecorationLine: resolveXamlValue(props.UnderlineStyle, instance) === 'None' ? 'none' : 'underline' }]
     }, normalizeXamlNodes(textContentNodes(slots.default?.() ?? [], 'Inlines'), instance))
   }
 })

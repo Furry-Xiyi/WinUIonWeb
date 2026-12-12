@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="win-calendar-view" v-bind="rootAttrs">
+  <div ref="root" class="win-calendar-view" @focus.capture="soundFocus" v-bind="rootAttrs">
     <div class="calendar-header">
       <button type="button" class="calendar-header-button" data-cmd="header" v-bind="headerAttrs"><span>{{ headerText }}</span></button>
       <button type="button" class="calendar-nav-button" data-cmd="previous" v-bind="previousAttrs">&#xEDDB;</button>
@@ -27,6 +27,8 @@
 </template>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type ButtonHTMLAttributes } from 'vue';
 import ScrollViewer from './ScrollViewer.vue';
 import { animateCalendarViewTransition } from './calendarViewTransition';

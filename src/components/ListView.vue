@@ -1,16 +1,17 @@
 <template>
   <div
-    ref="containerRef"
+    ref="containerRef" @focus.capture="soundFocus"
     class="win-list-view"
     :class="{ disabled: !resolvedIsEnabled }"
     :style="rootStyle"
     v-acrylic-brush="backgroundStyle"
     :role="selectionMode === 'None' ? 'list' : 'listbox'"
     :aria-disabled="!resolvedIsEnabled"
-    @keydown="onSemanticKeyDown"
+    @keydown="onListKeyDown"
     :aria-multiselectable="selectionMode === 'None' ? undefined : selectionMode === 'Multiple' || selectionMode === 'Extended'">
     <ScrollViewer
       class="win-list-viewport"
+      :IsTabStop="false"
       :class="{ 'items-bottom-host': itemsPanelBottom }"
       VerticalScrollMode="{x:Bind ScrollSettings.VerticalScrollMode, Mode=OneWay}"
       VerticalScrollBarVisibility="{x:Bind ScrollSettings.VerticalScrollBarVisibility, Mode=OneWay}"
@@ -46,7 +47,8 @@
                  :class="itemClasses(item)"
                  :style="itemContainerStyle"
                  :draggable="false"
-                 :tabindex="resolvedIsEnabled && (selectionMode !== 'None' || semanticView.SemanticZoomOwner.value) ? 0 : -1"
+                 :tabindex="rowTabIndex(groupItemKeys.get(group)?.[idx])"
+                 @focus="focusedRowKey = groupItemKeys.get(group)?.[idx]"
                  :role="selectionMode === 'None' ? 'listitem' : 'option'"
                  :aria-selected="selectionMode === 'None' ? undefined : isSelected(item)"
                  @click="onItemClick($event, item)"
@@ -93,7 +95,8 @@
                :class="itemClasses(item, idx)"
                :style="[itemContainerStyle, getItemStyle(idx)]"
                :draggable="false"
-               :tabindex="resolvedIsEnabled && (selectionMode !== 'None' || semanticView.SemanticZoomOwner.value) ? 0 : -1"
+               :tabindex="rowTabIndex(itemKeys[idx])"
+               @focus="focusedRowKey = itemKeys[idx]"
                :role="selectionMode === 'None' ? 'listitem' : 'option'"
                :aria-selected="selectionMode === 'None' ? undefined : isSelected(item)"
                @click="onItemClick($event, item)"
@@ -156,6 +159,8 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { createSemanticZoomView } from './semanticZoomView';
 import { cloneVNode, computed, getCurrentInstance, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, toRaw, useAttrs, useSlots, watch, type VNode } from 'vue';
 import type { CSSProperties } from 'vue';
@@ -643,18 +648,62 @@ const messageLayout = computed(() => (
 
 const containerRef = ref<HTMLElement>();
 const semanticView = createSemanticZoomView(containerRef, () => isGrouped.value ? items.value.flatMap(group => getGroupItems(group)) : internalItems.value, () => items.value, false);
-const onSemanticKeyDown = (event: KeyboardEvent) => {
-  if (!resolvedIsEnabled.value || !semanticView.SemanticZoomOwner.value || !semanticView.IsActiveView.value) return;
-  const navigationKeys = ['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'];
-  if (!navigationKeys.includes(event.key)) return;
-  const rows = Array.from(containerRef.value?.querySelectorAll<HTMLElement>('.win-list-item') ?? []);
-  const index = Math.max(0, rows.findIndex(row => row.contains(document.activeElement)));
-  const pageSize = Math.max(1, Math.floor((containerRef.value?.clientHeight ?? 0) / (rows[index]?.offsetHeight || 40)));
-  const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1
-    : index + (event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : event.key === 'PageUp' ? -pageSize : pageSize);
-  rows[Math.max(0, Math.min(rows.length - 1, next))]?.focus({ preventScroll: true });
-  semanticView.MakeVisible({ Item: internalItems.value[Math.max(0, Math.min(rows.length - 1, next))], Bounds: { X: 0, Y: 0, Width: 0, Height: 0 } });
-  event.preventDefault(); event.stopPropagation();
+const focusedRowKey = ref<symbol>();
+const tabStopRowKey = computed(() => {
+  const keys = isGrouped.value
+    ? items.value.flatMap(group => groupItemKeys.value.get(group) ?? [])
+    : itemKeys.value;
+  if (focusedRowKey.value && keys.includes(focusedRowKey.value)) return focusedRowKey.value;
+  const firstSelected = flatItems.value.findIndex(item => isSelected(item));
+  return keys[Math.max(0, firstSelected)];
+});
+const rowTabIndex = (key: symbol | undefined) => {
+  if (!resolvedIsEnabled.value || (selectionMode.value === 'None' && !semanticView.SemanticZoomOwner.value)) return -1;
+  return key && key === tabStopRowKey.value ? 0 : -1;
+};
+const onListKeyDown = (event: KeyboardEvent) => {
+  if (!resolvedIsEnabled.value || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+  const semanticOwner = semanticView.SemanticZoomOwner.value;
+  if (semanticOwner && !semanticView.IsActiveView.value) return;
+  const root = containerRef.value;
+  const current = event.target;
+  if (!(current instanceof HTMLElement) || !current.classList.contains('win-list-item')
+      || current.closest('.win-list-view') !== root) return;
+  const viewport = current.closest<HTMLElement>('.win-scroll-viewer-viewport');
+  if (!root || !viewport) return;
+  const rows = Array.from(root.querySelectorAll<HTMLElement>('.win-list-item'))
+    .filter(row => row.closest('.win-list-view') === root && row.getClientRects().length > 0);
+  const index = rows.indexOf(current);
+  if (index < 0) return;
+  const pageSize = Math.max(1, Math.floor(viewport.clientHeight / (current.offsetHeight || 40)));
+  let next: number;
+  switch (event.key) {
+    case 'ArrowUp': next = index - 1; break;
+    case 'ArrowDown': next = index + 1; break;
+    case 'Home': next = 0; break;
+    case 'End': next = rows.length - 1; break;
+    case 'PageUp': next = index - pageSize; break;
+    case 'PageDown': next = index + pageSize; break;
+    case 'ArrowLeft':
+    case 'ArrowRight': next = index; break; // A vertical list has no adjacent column.
+    default: return;
+  }
+  // Own the keys even at the ends; otherwise Chromium scrolls the outer page.
+  event.preventDefault();
+  event.stopPropagation();
+  const nextIndex = Math.max(0, Math.min(rows.length - 1, next));
+  if (nextIndex === index) return;
+  const row = rows[nextIndex];
+  row.focus({ preventScroll: true });
+  if (semanticOwner) {
+    semanticView.MakeVisible({ Item: flatItems.value[nextIndex], Bounds: { X: 0, Y: 0, Width: 0, Height: 0 } });
+    return;
+  }
+  const port = viewport.getBoundingClientRect();
+  const bounds = row.getBoundingClientRect();
+  const scale = port.height / Math.max(1, viewport.clientHeight);
+  if (bounds.top < port.top) viewport.scrollTop += (bounds.top - port.top) / Math.max(.001, scale);
+  else if (bounds.bottom > port.bottom) viewport.scrollTop += (bounds.bottom - port.bottom) / Math.max(.001, scale);
 };
 const listViewApi = {
   ...semanticView,

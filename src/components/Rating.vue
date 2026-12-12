@@ -12,7 +12,7 @@
     :aria-disabled="!isEnabled"
     :aria-label="automationName"
     :tabindex="isEnabled ? 0 : -1"
-    @keydown="onKeyDown">
+    @focus="sound.focus" @keydown="onKeyDown">
     <div class="win-rating-caption-stack">
       <div
         ref="itemsRef"
@@ -56,6 +56,7 @@
 </template>
 
 <script setup>
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { computed, getCurrentInstance, provide, ref, useAttrs, watch } from 'vue';
 import TextBlock from './TextBlock.vue';
 import { resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
@@ -78,6 +79,7 @@ const props = defineProps({
   disabled: { type: Boolean, default: false }
 });
 const instance = getCurrentInstance();
+const sound = useInteractionSound()
 const attrs = useAttrs();
 const rootRef = ref(null);
 const captionOverride = ref(undefined);
@@ -216,6 +218,7 @@ const commitRating = (newRating, originatedFromMouse = false) => {
   }
 
   if (nextValue !== oldValue) {
+    sound.play(originatedFromMouse ? ElementSoundKind.Invoke : ElementSoundKind.Focus, rootRef.value);
     internalValue.value = nextValue;
     updateXamlBinding(props.Value, nextValue, instance);
     emit('update:Value', nextValue);

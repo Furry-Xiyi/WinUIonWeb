@@ -1,7 +1,7 @@
 <template>
   <TextBox
     v-bind="forwardedAttrs"
-    class="win-rich-edit-box"
+    class="win-rich-edit-box" @focus.capture="soundFocus"
     Header="{x:Bind RichInput.Header, Mode=OneWay}"
     HeaderTemplate="{x:Bind RichInputHeaderTemplate, Mode=OneWay}"
     Description="{x:Bind RichInput.Description, Mode=OneWay}"
@@ -49,6 +49,8 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, useAttrs, useSlots, watch } from 'vue';
 import type { CSSProperties, VNode } from 'vue';
 import CommandBarFlyout from './CommandBarFlyout.vue';

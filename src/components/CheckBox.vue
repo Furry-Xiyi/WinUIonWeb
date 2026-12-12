@@ -9,6 +9,7 @@
     :aria-checked="ariaChecked"
     :aria-disabled="isDisabled"
     v-bind="forwardedAttrs"
+    @focus="sound.focus"
     @click="toggle"
     @pointerenter="iconInput.PointerEntered"
     @pointerleave="iconInput.PointerExited"
@@ -32,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { computed, getCurrentInstance, inject, provide, ref, useAttrs, watch } from 'vue';
 import { resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
 import AnimatedIcon from './AnimatedIcon.vue';
@@ -46,6 +48,7 @@ const props = defineProps({
   Margin: { type: String, default: '' }
 });
 const instance = getCurrentInstance();
+const sound = useInteractionSound()
 const attrs = useAttrs();
 const forwardedAttrs = computed(() => {
   const { class: _class, style: _style, Click: _click, onClick: _onClick, onPointerdown: _onPointerdown, ...rest } = attrs;
@@ -154,6 +157,7 @@ defineExpose(publicApi);
 
 const toggle = (originalEvent?: MouseEvent | KeyboardEvent) => {
   if (isDisabled.value || (originalEvent instanceof KeyboardEvent && originalEvent.repeat)) return;
+  sound.play(ElementSoundKind.Invoke, checkboxElement.value);
   if (isThreeState.value) {
     if (currentValue.value === false) emitState(true, originalEvent);
     else if (currentValue.value === true) emitState(null, originalEvent);

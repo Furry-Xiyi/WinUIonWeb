@@ -1,7 +1,7 @@
 <template>
   <div ref="rootRef" v-bind="rootAttrs" class="win-pivot" :class="[attrs.class, requestedTheme ? `theme-${requestedTheme}` : '', { 'is-locked': locked, 'is-disabled': !enabled, 'win-theme-scope': requestedTheme }]"
     :style="[attrs.style, rootStyle]" v-acrylic-brush="rootStyle" :dir="flowDirection" :data-theme="requestedTheme" :aria-disabled="enabled ? undefined : 'true'"
-    @keydown="onKeyDown" @focusin="onFocusChanged" @focusout="onFocusChanged" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp"
+    @keydown="onKeyDown" @focusin="soundFocus($event); onFocusChanged($event)" @focusout="onFocusChanged" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp"
     @pointercancel="cancelGesture" @lostpointercapture="onLostPointerCapture">
     <div class="win-pivot-root-element" data-part="RootElement">
       <div v-if="hasTitle" class="win-pivot-title-content-control" data-part="TitleContentControl"><TitleOutlet /></div>
@@ -59,6 +59,8 @@ export default { ...pivotProperties }
 </script>
 
 <script setup lang="ts">
+import { useInteractionSound } from './useInteractionSound'
+const soundFocus = useInteractionSound().focus
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, useAttrs, useSlots, watch, type ComponentPublicInstance, type PropType, type VNode } from 'vue'
 import PivotItem from './PivotItem.vue'

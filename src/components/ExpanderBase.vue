@@ -12,6 +12,7 @@
     <div
       ref="headerRef"
       class="win-expander-header"
+      @focus="sound.focus"
       @click="onHeaderClick"
       @keydown="onHeaderKeyDown"
       @pointerenter="AnimatedGlyphInput.PointerEntered"
@@ -74,6 +75,7 @@
 </template>
 
 <script setup>
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue';
 import AnimatedIcon from './AnimatedIcon.vue';
 import { useAnimatedIconInput } from './animatedIconInput';
@@ -111,6 +113,7 @@ const props = defineProps({
 const emit = defineEmits(['update:IsExpanded', 'Expanding', 'Collapsed']);
 
 const slots = useSlots();
+const sound = useInteractionSound()
 const instance = getCurrentInstance();
 const xamlBoolean = value => value === true || String(value).toLowerCase() === 'true';
 const resolvedIsExpanded = computed(() => xamlBoolean(resolveXamlValue(props.IsExpanded, instance)));
@@ -344,7 +347,11 @@ const setIsExpanded = (value) => {
   emit('update:IsExpanded', nextValue);
   updateXamlBinding(props.IsExpanded, nextValue, instance);
 };
-const toggleExpanded = () => { if (isEnabled.value) setIsExpanded(!isExpandedState.value); };
+const toggleExpanded = () => {
+  if (!isEnabled.value) return;
+  sound.play(ElementSoundKind.Invoke, headerRef.value);
+  setIsExpanded(!isExpandedState.value);
+};
 defineExpose({
   get IsExpanded() { return isExpandedState.value; },
   set IsExpanded(value) { setIsExpanded(value); }

@@ -4,6 +4,7 @@ export default { ...tabViewProperties }
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, triggerRef, useAttrs, useSlots, watch, type PropType, type VNode } from 'vue'
 import TabViewItem from './TabViewItem.vue'
@@ -43,6 +44,7 @@ const props = defineProps({
 const emit = defineEmits(['Loaded', 'SelectionChanged', 'TabCloseRequested', 'TabDroppedOutside', 'AddTabButtonClick', 'TabItemsChanged', 'TabDragStarting', 'TabDragCompleted', 'TabStripDragOver', 'TabStripDrop', 'TabTearOutWindowRequested', 'TabTearOutRequested', 'ExternalTornOutTabsDropping', 'ExternalTornOutTabsDropped', 'update:SelectedIndex', 'update:SelectedItem'])
 const instance = getCurrentInstance()
 useAcrylicBrushTheme(instance)
+const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
 const { t } = useI18n()
@@ -211,6 +213,7 @@ const add = () => {
   const command = property('AddTabButtonCommand') as { CanExecute?: (parameter: unknown) => boolean; Execute?: (parameter: unknown) => unknown } | null
   const parameter = property('AddTabButtonCommandParameter')
   if (command && command.CanExecute?.(parameter) === false) return
+  sound.play(ElementSoundKind.Invoke, addButtonRef.value)
   command?.Execute?.(parameter); raise('AddTabButtonClick', {})
 }
 const commandEnabled = computed(() => { const command = property('AddTabButtonCommand') as { CanExecute?: (parameter: unknown) => boolean } | null; return enabled.value && command?.CanExecute?.(property('AddTabButtonCommandParameter')) !== false })
@@ -724,7 +727,7 @@ defineExpose(publicApi)
         </div>
         <div v-if="overflow" class="win-tab-view-scroll-button-container is-increase"><button ref="scrollIncreaseButtonRef" class="win-tab-view-scroll-button" type="button" tabindex="-1" :disabled="!enabled || scrollOffset >= scrollMaximum - 1" :aria-label="t('TabViewScrollIncreaseButtonTooltip')" data-part="ScrollIncreaseButton" @pointerdown="beginScrollRepeat($event, 1)" @pointerup="endScrollRepeat" @pointercancel="endScrollRepeat" @lostpointercapture="endScrollRepeat" @click="scrollClick(1)"><FontIcon class="win-tab-view-glyph" Glyph="&#xEDDA;" MirroredWhenRightToLeft="True" FontSize="{ThemeResource TabViewItemScrollButonFontSize}" FontFamily="{ThemeResource SymbolThemeFontFamily}" /></button></div>
       </div>
-      <div v-if="property('IsAddTabButtonVisible') !== false" ref="addContainerRef" class="win-tab-view-add-container"><button ref="addButtonRef" class="win-tab-view-add-button" type="button" data-part="AddButton" :disabled="!commandEnabled" :aria-label="t('TabViewAddButtonName')" @click="add"><span class="win-tab-view-glyph">&#xE710;</span></button></div>
+      <div v-if="property('IsAddTabButtonVisible') !== false" ref="addContainerRef" class="win-tab-view-add-container"><button ref="addButtonRef" class="win-tab-view-add-button" type="button" data-part="AddButton" :disabled="!commandEnabled" :aria-label="t('TabViewAddButtonName')" @focus="sound.focus" @click="add"><span class="win-tab-view-glyph">&#xE710;</span></button></div>
       <div ref="footerRef" class="win-tab-view-right-content-presenter" data-part="RightContentPresenter"><div ref="footerContentRef" class="win-tab-view-right-content-content"><FooterOutlet /></div></div>
     </div>
     <div ref="contentRef" class="win-tab-view-content-presenter" data-part="TabContentPresenter" :id="panelId(selectedKey)" role="tabpanel" :style="contentStyle"><ContentOutlet /></div>

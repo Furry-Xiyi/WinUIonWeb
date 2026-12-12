@@ -75,6 +75,7 @@ export default {
 };
 </script>
 <script setup>
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { ref, reactive, computed, defineComponent, Fragment, h, getCurrentInstance, onMounted, onBeforeUnmount, watch, nextTick, useSlots, useAttrs, toRaw, inject, provide, isVNode, markRaw, shallowReactive } from 'vue';
 import Flyout from './Flyout.vue';
 import ScrollViewer from './ScrollViewer.vue';
@@ -102,6 +103,7 @@ import {
 
 const { t } = useI18n();
 const slots = useSlots();
+const sound = useInteractionSound()
 const attrs = useAttrs();
 const commandIconInput = useAnimatedIconInput();
 const itemIconInput = useAnimatedIconInput();
@@ -1058,6 +1060,7 @@ const clearCommittedItemPress = () => {
 };
 
 const invokeNavigationItem = (element, event, action) => {
+  if (!element.classList.contains('is-disabled') && !element.matches(':disabled, [aria-disabled="true"]')) sound.play(ElementSoundKind.Invoke, element);
   const previousPress = invocationPress;
   invocationPress = { element, value: getValueForElement(element), pointerType: event.pointerType ?? 'mouse' };
   try { return action(); }
@@ -1186,18 +1189,24 @@ const commitNavigationValue = (value, { invoked = true, isSettings = false, coll
   if (!isSettings && normalizedItem.isEnabled === false) return false;
   const RecommendedNavigationTransitionInfo = createRecommendedNavigationTransitionInfo(value, isSettings);
 
+  const invoke = () => {
+    if (!invoked) return;
+    emit('ItemInvoked', {
+      InvokedItem: normalizedItem?.container?.Content ?? item.Content,
+      IsSettingsInvoked: isSettings,
+      InvokedItemContainer: normalizedItem?.container ?? item,
+      RecommendedNavigationTransitionInfo
+    });
+  };
+  // Expanding or collapsing an item that does not navigate must not start a
+  // selection transaction: its completion would reveal the selected child.
+  if (!isSettings && normalizedItem.selectsOnInvoked === false) {
+    invoke();
+    return false;
+  }
   const shouldCollapsePane = collapsePane && (isSettings || !normalizedItem?.hasChildren);
   return dispatchNavigationSelection(value, () => {
-    if (invoked) {
-      emit('ItemInvoked', {
-        InvokedItem: normalizedItem?.container?.Content ?? item.Content,
-        IsSettingsInvoked: isSettings,
-        InvokedItemContainer: normalizedItem?.container ?? item,
-        RecommendedNavigationTransitionInfo
-      });
-    }
-
-    if (!isSettings && normalizedItem.selectsOnInvoked === false) return false;
+    invoke();
     if (selectedValue.value === value) return true;
 
     internalSelectedItem.value = item;
@@ -1501,7 +1510,7 @@ const onNavigationKeydown = (event) => {
     event.preventDefault();
     if (flyoutOpen.value) closeFlyout();
     else if (moreFlyoutOpen.value) closeMoreFlyout();
-    else ClosePane();
+    else setPaneFromInput(true);
     return;
   }
   const target = event.target?.closest?.('.win-nav-item');
@@ -1517,7 +1526,7 @@ const onNavigationKeydown = (event) => {
     event.preventDefault();
     if (flyoutOpen.value) closeFlyout();
     else if (moreFlyoutOpen.value) closeMoreFlyout();
-    else if (isLeftOverlayMode.value && !isCompact.value) ClosePane();
+    else if (isLeftOverlayMode.value && !isCompact.value) setPaneFromInput(true);
     return;
   }
   const forward = horizontal ? 'ArrowRight' : 'ArrowDown';
@@ -1531,10 +1540,10 @@ const onNavigationKeydown = (event) => {
   if (!horizontal && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
     event.preventDefault();
     if (event.key === 'ArrowRight' && item?.hasChildren) {
-      if (!groupExpanded[value]) Expand(item.container);
+      if (!groupExpanded[value]) setGroupFromInput(item, true, !isClosedCompact.value);
       else nextTick(() => itemRefs[item.children?.find(child => child.isEnabled)?.value]?.focus({ preventScroll: true }));
     } else if (event.key === 'ArrowLeft') {
-      if (item?.hasChildren && groupExpanded[value]) Collapse(item.container);
+      if (item?.hasChildren && groupExpanded[value]) setGroupFromInput(item, false, !isClosedCompact.value);
       else itemRefs[findParentGroup(value)?.value]?.focus({ preventScroll: true });
     }
     return;
@@ -1564,6 +1573,7 @@ const onNavigationPointerDown = () => {
 };
 
 const onNavigationFocusIn = (event) => {
+  if (event.target?.matches?.('.win-nav-item, .win-nav-back-button, .win-nav-hamburger')) sound.focus(event);
   if (officialProps.SelectionFollowsFocus !== 'Enabled') return;
   const target = event.target?.closest?.('.win-nav-item');
   if (!target || target.classList.contains('is-disabled')) return;
@@ -1708,30 +1718,34 @@ const onMoreChildClick = (group, child) => {
   selectNavigationValue(child.value, true);
 };
 
+const setGroupFromInput = (item, expanded, play = true) => {
+  const wasExpanded = Boolean(groupExpanded[item.value]);
+  if (expanded) Expand(item.container ?? item.source); else Collapse(item.container ?? item.source);
+  if (play && Boolean(groupExpanded[item.value]) !== wasExpanded) {
+    sound.play(expanded ? ElementSoundKind.Show : ElementSoundKind.Hide, itemRefs[item.value] ?? navRef.value);
+  }
+};
+
 const onMoreGroupHeaderClick = (item) => {
   if (!item.isEnabled) return;
   if (item.selectsOnInvoked) selectNavigationValue(item.value, false, { collapsePane: false });
   else commitNavigationValue(item.value);
-  if (groupExpanded[item.value]) Collapse(item.container); else Expand(item.container);
+  setGroupFromInput(item, !groupExpanded[item.value]);
 };
 
 const onMoreGroupChevronClick = (item) => {
   if (!item.isEnabled) return;
-  if (groupExpanded[item.value]) Collapse(item.source); else Expand(item.source);
+  setGroupFromInput(item, !groupExpanded[item.value]);
 };
 
 const toggleLeftGroup = (item) => {
   const wasExpanded = groupExpanded[item.value];
   const selectedChild = isChildOfGroup(item);
 
-  if (wasExpanded) {
-    manuallyCollapsedGroups[item.value] = true;
-    Collapse(item.source);
-  } else {
-    delete manuallyCollapsedGroups[item.value];
-    Expand(item.source);
-  }
+  setGroupFromInput(item, !wasExpanded);
   nextTick(() => measureGroup(item.value));
+  // Move the existing selection indicator as the selected row hides or reappears.
+  // The selected item itself does not change.
   if (selectedChild) {
     nextTick(() => {
       measureGroup(item.value);
@@ -1873,8 +1887,9 @@ const goBack = () => {
   if (canGoBack.value) emit('BackRequested', {});
 };
 
-const onBackClick = () => {
+const onBackClick = (event) => {
   if (!canGoBack.value) return;
+  sound.play(ElementSoundKind.GoBack, event.currentTarget);
   goBack();
 };
 
@@ -1883,14 +1898,18 @@ const selectSettings = () => {
   commitNavigationValue(settingsValue.value, { isSettings: true, collapsePane: true });
 };
 
-const toggleCompact = () => {
+const setPaneFromInput = (compact, target = navRef.value, fromHamburger = false) => {
+  if (compact === isCompact.value || !setCompact(compact)) return false;
+  const kind = compact ? ElementSoundKind.Hide : ElementSoundKind.Show;
+  if (fromHamburger) sound.playAfterInvoke(kind, target);
+  else sound.play(kind, target);
+  return true;
+};
+
+const toggleCompact = (event) => {
   if (officialProps.IsEnabled === false) return;
-  if (isCompact.value) {
-    wasForceClosed = false;
-    OpenPane();
-  } else {
-    wasForceClosed = true;
-    ClosePane();
+  if (setPaneFromInput(!isCompact.value, event?.currentTarget ?? navRef.value, true)) {
+    wasForceClosed = isCompact.value;
   }
 };
 
@@ -1976,10 +1995,10 @@ const setCompact = (compact, emitUpdate = true) => {
 const OpenPane = (emitUpdate = true) => setCompact(false, emitUpdate);
 const ClosePane = (emitUpdate = true) => setCompact(true, emitUpdate);
 
-const onPaneSearchButtonClick = () => {
+const onPaneSearchButtonClick = (event) => {
   if (!isClosedCompact.value) return;
+  if (!setPaneFromInput(false, event?.currentTarget ?? navRef.value)) return;
   wasForceClosed = false;
-  OpenPane();
   nextTick(() => {
     requestAnimationFrame(() => {
       const presenter = paneAutoSuggestPresenterRef.value;
@@ -2044,7 +2063,7 @@ const onDocumentPointerDown = (event) => {
   // 标题栏的展开/收起按钮（TitleBar.PaneToggleRequested）属于面板切换控件，
   // 不应被当成“点击外部关闭面板”处理，否则关闭后按钮 click 又会把它重新打开。
   if (target?.closest?.('[data-nav-pane-toggle]')) return;
-  ClosePane();
+  setPaneFromInput(true);
 };
 
 const onHamburgerDown = commandIconInput.PointerPressed;

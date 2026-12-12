@@ -1,3 +1,4 @@
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, proxyRefs, ref, shallowReactive, watch, type PropType, type VNode } from 'vue'
 import FontIcon from './FontIcon.vue'
 import SymbolIcon from './SymbolIcon.vue'
@@ -55,6 +56,7 @@ const createItem = (kind: string) => Object.assign(defineComponent({
   inheritAttrs: false, props: commonProperties,
   emits: ['Click', 'Checked', 'Unchecked', ...Object.keys(commonProperties).map(name => `update:${name}`)],
   setup(props, { attrs, slots, emit, expose }) {
+    const sound = useInteractionSound()
     const instance = getCurrentInstance()
     const context = inject(menuFlyoutPresenterContextKey, null)
     const inheritedScope = inject<Record<string, any>>(xamlScopeKey, {})
@@ -150,6 +152,7 @@ const createItem = (kind: string) => Object.assign(defineComponent({
     const invoke = (event?: Event) => {
       if (!enabled.value || !visible.value) return
       if (hasSubmenu && !isSplit) { void openSubmenu(event instanceof KeyboardEvent); return }
+      sound.play(ElementSoundKind.Invoke, element.value)
       if (isToggle) setChecked(!checked.value)
       if (isRadio) { setChecked(true); selectRadioGroup() }
       const args = { OriginalSource: api, Handled: false }
@@ -294,7 +297,7 @@ const createItem = (kind: string) => Object.assign(defineComponent({
         onPointerleave: pointerLeave,
         onPointerdown: pointerDown, onPointerup: () => { pressed.value = false; pointerId = null; pointerOrigin = null }, onPointercancel: pointerCancel,
         onLostpointercapture: () => { if (pointerId !== null) pointerCancel() },
-        onClick: isSplit ? undefined : click, onKeydown: isSplit ? undefined : keyDown, onKeyup: isSplit ? undefined : keyUp, onBlur: () => { keyboardPressed = null; pressed.value = false }
+        onClick: isSplit ? undefined : click, onKeydown: isSplit ? undefined : keyDown, onKeyup: isSplit ? undefined : keyUp, onFocusin: sound.focus, onBlur: () => { keyboardPressed = null; pressed.value = false }
       }, isSplit ? [
         h('button', { class: 'win-menu-flyout-split-primary', type: 'button', tabindex: -1, disabled: !enabled.value, 'aria-label': text.value,
           onClick: (event: MouseEvent) => click(event), onKeydown: (event: KeyboardEvent) => keyDown(event), onKeyup: keyUp,
@@ -321,6 +324,7 @@ export const MenuFlyoutSeparator = defineComponent({
   name: 'MenuFlyoutSeparator', __menuFlyoutItem: true, __menuFlyoutItemKind: 'MenuFlyoutSeparator', inheritAttrs: false,
   props: { Background: { type: String, default: '' }, Padding: { type: [String, Number], default: '-4,1,-4,1' }, Margin: { type: [String, Number], default: '' }, Visibility: { type: String, default: 'Visible' } },
   setup(props, { attrs, expose }) {
+    const sound = useInteractionSound()
     const instance = getCurrentInstance()
     const context = inject(menuFlyoutPresenterContextKey, null)
     const element = ref<HTMLElement | null>(null)

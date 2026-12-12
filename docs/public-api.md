@@ -107,12 +107,24 @@ button.addEventListener('click', () => {
 `Play` returns a promise indicating whether audio started; call it from a
 trusted user gesture so browser autoplay policies allow it. Sound is opt-in
 on the web. `SpatialAudioMode = ElementSpatialAudioMode.On` uses the Web
-Audio HRTF panner, not the Windows spatial sound setting. Turning it on
-does not add sounds automatically to existing controls. Use explicit
-`Play` calls in controls where sound is appropriate.
+Audio HRTF panner, not the Windows spatial sound setting. Built-in cues follow control actions such as button invocation, keyboard focus, flyout opening and closing, and FlipView paging. Set `ElementSoundMode="Off"` or `ElementSoundMode="FocusOnly"` to override automatic cues for a control. For an explicit preview on a button, set its automatic mode to `Off` to avoid a duplicate cue.
+
+### Automatic cue mapping
+
+| Control family | Cues |
+| --- | --- |
+| Button and wrappers, links, AppBar actions, check/radio/toggle switches, ListBox activation, menu commands, NavigationView commands, Expander header, TabView add/close | Invoke on actual action. Keyboard focus also uses Focus. |
+| ComboBox, Flyout/MenuFlyout, ContentDialog, CommandBar, DatePicker/TimePicker and CalendarDatePicker | Show/Hide on popup transitions. Explicit navigation pane or inline group expansion/collapse also uses Show/Hide; responsive changes are silent. When a button triggers the transition, the transition cue wins over Invoke. |
+| FlipView, Frame and navigation back commands | MoveNext/MovePrevious on a user page change, and GoBack on back navigation. |
+| Rating | Invoke for a committed pointer selection; Focus for a committed keyboard adjustment. |
+| Editable fields, sliders, calendar grid, collection/table/tree navigation, pager/pivot/selector/breadcrumb headers, scroll controls | Focus from keyboard-visible control focus. Some template commands also inherit Invoke from Button. Editing, scrolling, tracking, drag, and intermediate selection are not given a synthetic click cue. |
+| TeachingTip, InfoBar, TabView selection, generic Popup, shapes, layout, progress, media/ink/capture surfaces, generated template parts | No separate global pointer cue. Explicit buttons/flyouts within a control retain their normal cues. OS chrome/audio and content-specific effects are separate. |
+
+The Web Audio implementation respects autoplay activation. On desktop/web,
+`SpatialAudioMode.Auto` stays non-spatial, as in the WinUI repository's non-Xbox
+path. Explicit `On` uses a positioned HRTF source. It is not an OS audio setting.
 
 ## DPI-aware layout rounding
 
 `AppBarSeparator`, `ListView`, and `TableView` accept `UseLayoutRounding` (default: `True`).
 The web implementation snaps the command-bar separator, list selection marker, and table grid lines to the device-pixel grid. It preserves layout sizes, grid tracks, pointer targets, and the existing animation transforms. Use `UseLayoutRounding="False"` in XAML or `:UseLayoutRounding="false"` in Vue to keep ordinary CSS rendering. This is not yet a general inherited property on every element.
-

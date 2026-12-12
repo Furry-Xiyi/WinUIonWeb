@@ -1,7 +1,7 @@
 <template>
   <div ref="root" v-bind="hostAttrs" class="win-split-button" :class="[attrs.class, { 'is-open': isOpen, 'is-disabled': !IsEnabled, 'keyboard-pressed': keyPressed, 'system-focus': boolValue(resolve(props.UseSystemFocusVisuals)), 'win-theme-scope': RequestedTheme === 'Light' || RequestedTheme === 'Dark', 'theme-light': RequestedTheme === 'Light', 'theme-dark': RequestedTheme === 'Dark' }]" :style="hostStyle"
     role="button" :tabindex="IsEnabled && IsTabStop ? 0 : -1" :aria-disabled="!IsEnabled || undefined" :aria-expanded="isOpen"
-    @keydown="onKeyDown" @keyup="onKeyUp" @blur="clearKey">
+    @focus="sound.focus" @keydown="onKeyDown" @keyup="onKeyUp" @blur="clearKey">
     <Grid class="win-split-root-grid" Background="Transparent" CornerRadius="{x:Bind CornerRadius}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" MinWidth="35" />
@@ -11,7 +11,7 @@
       <Grid class="win-split-primary-background" Grid.ColumnSpan="2" Background="{x:Bind PrimaryBackground}" />
       <Grid class="win-split-divider" Grid.Column="1" Background="{x:Bind DividerBackground}" />
       <Grid class="win-split-secondary-background" Grid.Column="2" Background="{x:Bind SecondaryBackground}" />
-      <Button ref="primaryButton" class="win-split-main-button" Grid.Column="0"
+      <Button ElementSoundMode="Off" ref="primaryButton" class="win-split-main-button" Grid.Column="0"
         IsEnabled="{x:Bind IsEnabled}" IsTabStop="False" Background="Transparent" BorderBrush="Transparent" BorderThickness="0"
         Foreground="{x:Bind PrimaryForeground}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
         HorizontalContentAlignment="{x:Bind HorizontalContentAlignment}" VerticalContentAlignment="{x:Bind VerticalContentAlignment}"
@@ -20,7 +20,7 @@
         Click="OnPrimaryClick" PointerEntered="OnPrimaryEntered" PointerExited="OnPrimaryExited" PointerMoved="OnPrimaryMoved" PointerPressed="OnPrimaryPressed" PointerReleased="OnPrimaryReleased" PointerCanceled="OnPrimaryReleased" PointerCaptureLost="OnPrimaryReleased">
         <MainOutlet />
       </Button>
-      <Button ref="secondaryButton" class="win-split-secondary-button" Grid.Column="2"
+      <Button ElementSoundMode="Off" ref="secondaryButton" class="win-split-secondary-button" Grid.Column="2"
         IsEnabled="{x:Bind IsEnabled}" IsTabStop="False" Background="Transparent" BorderBrush="Transparent" BorderThickness="0"
         Foreground="{x:Bind SecondaryForeground}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
         Padding="0,0,12,0" Click="OnSecondaryClick" PointerEntered="OnSecondaryEntered" PointerExited="OnSecondaryExited" PointerMoved="OnSecondaryMoved" PointerPressed="OnSecondaryPressed" PointerReleased="OnSecondaryReleased" PointerCanceled="OnSecondaryReleased" PointerCaptureLost="OnSecondaryReleased">
@@ -48,6 +48,7 @@ export default { Flyout: SplitButtonFlyout, Content: SplitButtonContent, Content
 </script>
 
 <script setup lang="ts">
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { cloneVNode, Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, onBeforeUnmount, onMounted, provide, proxyRefs, ref, shallowRef, Text, useAttrs, useSlots, watch, type VNode } from 'vue'
 import Grid from './Grid.vue'
 import Button from './Button.vue'
@@ -74,6 +75,7 @@ const props = defineProps({
   Visibility: { type: String, default: 'Visible' }, RequestedTheme: { type: String, default: 'Default' }
 })
 const emit = defineEmits(['Click'])
+const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
 const instance = getCurrentInstance()
@@ -183,6 +185,7 @@ const api = proxyRefs({ IsEnabled, RequestedTheme, ContentTemplate, ContentTrans
 defineExpose(api)
 function invoke(event?: Event) {
   if (!IsEnabled.value) return
+  sound.play(ElementSoundKind.Invoke, root.value)
   internalChecked?.Invoke(event)
   const args = { OriginalSource: api, OriginalEvent: event }
   emit('Click', api, args)
