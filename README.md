@@ -36,9 +36,9 @@ import 'winuionweb/style.css'
 
 ## 支持范围
 
-- 库包含导航、表单、列表、布局、弹出层等控件，以及明暗主题资源、图标和常见交互动画。具体支持项见 [公开 API](docs/public-api.md)。
+- 库包含导航、表单、列表、布局、弹出层等控件，以及明暗主题资源、图标和常见交互动画。具体支持项见 [公开 API](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/docs/public-api.md)。
 - `winuionweb/runtime` 提供部分 XAML 语法的运行时，`winuionweb/api` 提供可移植的 API。它不是 WinUI 或 Windows Runtime，不能直接运行任意 WinUI XAML、C# 或 WinRT 调用。
-- 浏览器功能受浏览器和用户权限限制。原生窗口、系统背景、任务栏徽章等桌面能力需要相应的宿主适配；见[窗口适配](docs/multiple-window-host-adapter.md)和[系统背景适配](docs/system-backdrop-host-adapter.md)。
+- 浏览器功能受浏览器和用户权限限制。原生窗口、系统背景、任务栏徽章等桌面能力需要相应的宿主适配；见[窗口适配](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/docs/multiple-window-host-adapter.md)和[系统背景适配](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/docs/system-backdrop-host-adapter.md)。
 
 要在应用中启用控件操作音，可使用 `ElementSoundPlayer`。支持的交互与静音选项见[控件声音](https://github.com/Furry-Xiyi/WinUIonWeb/blob/master/docs/public-api.md#control-interaction-sound)。
 
@@ -56,4 +56,4 @@ npm pack
 
 ## 许可证
 
-本项目采用 [MIT 许可证](LICENSE)。第三方代码和素材保留各自的许可与署名，见[第三方声明](THIRD_PARTY_NOTICES.md)。本项目与 Microsoft 无隶属关系。
+本项目采用 [MIT 许可证](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/LICENSE)。第三方代码和素材保留各自的许可与署名，见[第三方声明](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/THIRD_PARTY_NOTICES.md)。本项目与 Microsoft 无隶属关系。

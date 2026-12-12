@@ -5,8 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Furry-Xiyi/WinUIonWeb.git",
-    "directory": "WinUIonWeb"
+    "url": "git+https://github.com/Furry-Xiyi/WinUIonWeb.git"
   },
   "homepage": "https://furry-xiyi.github.io/WinUIonWeb-Gallery/",
   "keywords": [

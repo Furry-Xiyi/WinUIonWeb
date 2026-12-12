@@ -36,9 +36,9 @@ To register components globally, load the stylesheet in your entry point and cal
 
 ## What is supported
 
-- The library covers navigation, forms, lists, layout, and popups, alongside light and dark theme resources, icons, and common interaction animations. See the [public API reference](docs/public-api.md).
+- The library covers navigation, forms, lists, layout, and popups, alongside light and dark theme resources, icons, and common interaction animations. See the [public API reference](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/docs/public-api.md).
 - `winuionweb/runtime` implements a subset of XAML syntax, and `winuionweb/api` provides portable APIs. It is not WinUI or the Windows Runtime and does not run arbitrary WinUI XAML, C#, or WinRT calls.
-- Browser features depend on browser support and user permissions. Native windows, system backdrops, and taskbar badges require the appropriate desktop host; see the [window adapter](docs/multiple-window-host-adapter.md) and [backdrop adapter](docs/system-backdrop-host-adapter.md).
+- Browser features depend on browser support and user permissions. Native windows, system backdrops, and taskbar badges require the appropriate desktop host; see the [window adapter](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/docs/multiple-window-host-adapter.md) and [backdrop adapter](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/docs/system-backdrop-host-adapter.md).
 
 Use `ElementSoundPlayer` to enable control sounds across your app. See [control interaction sound](https://github.com/Furry-Xiyi/WinUIonWeb/blob/master/docs/public-api.md#control-interaction-sound) for supported interactions and opt-out settings.
 
@@ -56,4 +56,4 @@ npm pack
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE). Third-party code and assets retain their own licenses and attributions; see the [third-party notices](THIRD_PARTY_NOTICES.md). This is an independent project and is not affiliated with Microsoft.
+This project is licensed under the [MIT License](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/LICENSE). Third-party code and assets retain their own licenses and attributions; see the [third-party notices](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/THIRD_PARTY_NOTICES.md). This is an independent project and is not affiliated with Microsoft.
