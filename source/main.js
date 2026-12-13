@@ -1,5 +1,7 @@
 import { createApp, h, onMounted, ref } from 'vue'
 import { Button, ContentDialog, StackPanel, TextBlock } from 'winuionweb'
+import { xamlThemeKey } from 'winuionweb/runtime'
+import { connectSystemAccentColorHost, createBrowserSystemAccentColorHostAdapter } from 'winuionweb/system-accent-color'
 import 'winuionweb/style.css'
 import './migration.css'
 
@@ -12,13 +14,21 @@ document.documentElement.lang = chinese ? 'zh-CN' : 'en'
 document.title = copy.title + ' | WinUI on Web'
 
 const themePreference = matchMedia('(prefers-color-scheme: dark)')
-const theme = ref(themePreference.matches ? 'Dark' : 'Light')
+const theme = ref(themePreference.matches ? 'dark' : 'light')
 function applyTheme() {
-  theme.value = themePreference.matches ? 'Dark' : 'Light'
-  document.documentElement.dataset.theme = theme.value.toLowerCase()
+  theme.value = themePreference.matches ? 'dark' : 'light'
+  const root = document.documentElement
+  root.classList.toggle('theme-light', theme.value === 'light')
+  root.classList.toggle('theme-dark', theme.value === 'dark')
+  root.style.colorScheme = theme.value
 }
 themePreference.addEventListener('change', applyTheme)
 applyTheme()
+
+const disconnectAccent = connectSystemAccentColorHost(createBrowserSystemAccentColorHostAdapter())
+window.addEventListener('pagehide', event => {
+  if (!event.persisted) disconnectAccent()
+})
 
 function openGallery() {
   location.assign(destination)
@@ -40,11 +50,11 @@ createApp({
       h(ContentDialog, {
         ref: dialog,
         Title: copy.title,
-        RequestedTheme: theme.value,
+        RequestedTheme: theme.value === 'dark' ? 'Dark' : 'Light',
         PrimaryButtonText: copy.open,
         DefaultButton: 'Primary',
         onPrimaryButtonClick: openGallery,
       }, { default: () => h(TextBlock, { Text: copy.message, TextWrapping: 'Wrap' }) }),
     ]
   },
-}).mount('#app')
+}).provide(xamlThemeKey, theme).provide('winuiTheme', theme).mount('#app')
