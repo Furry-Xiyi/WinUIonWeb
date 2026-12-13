@@ -25,3 +25,13 @@ scripts/fluent-icon-size-adjustments.json 只保存缩放比例，依据旧版 S
 The Gallery catalog and generated JSON files live in the sibling WinUIonWebGallery checkout. For a different layout, give its Iconography sample directory as the optional second argument to the generator.
 
 Aliases keep their original WinUI private-use codepoints. Use the Fluent upstream stem, optionally followed by :filled or :regular:mirror or :regular:rotate-90. Only use a transform when it preserves the icon meaning (for example, a right-half star or a vertical battery). Unmatched Windows-only icons remain unavailable rather than reusing unrelated artwork. No Windows font outlines are compiled or redistributed. Run scripts/check-fluent-icon-compatibility.py with the same Python interpreter to validate the result.
+
+要核对实际 WOFF2 的码位表与 Gallery 目录，可运行 `python scripts/audit-fluent-codepoints.py --output Fluent-Codepoint-Audit.md`。结果将未核实对应的码位单独列出，并保留已映射字形的 Fluent 原名。
+
+### Layered symbols and optical variants
+
+Use `stem@20` or `stem@20:filled` only after verifying the upstream optical size. Reviewed candidates include [SymbolIconManager's MIT mapping](https://github.com/robloo/SymbolIconManager/blob/8bf48d1ce7f1dd5ff2e1ed48410a62e6cabeacce/Source/IconManager.IconSets/Mappings/SegoeFluent.json) (Copyright (c) 2021-2026 robloo); that table is a reference, not a substitute for comparing the shapes and directional variants. No third-party replacement font is bundled.
+
+`scripts/fluent-icon-authored.json` contains original compatibility drawings (MIT), including ink fill fragments and their outlines. Layer partners share an advance, origin, scale, and SVG viewBox. The Gallery indexes SVG data by WinUI codepoint, not the upstream glyph name: the same Fluent name can be used at different sizes or origins. Never substitute a complete filled icon for an isolated color layer.
+
+[JFLib's WinUI codepoints](https://github.com/JFLibrary/JFLib/blob/e5088232ff60e3c8a885b47c971ef9193f2657ca/tools/icons.txt) and [Fluent glyph choices](https://github.com/JFLibrary/JFLib/blob/e5088232ff60e3c8a885b47c971ef9193f2657ca/tools/icons_fluent.txt) are a second reference, matched by their semantic identifiers. We verify against Windows glyphs before adopting their choices (for example, use a plain magnifier for Zoom, but keep the individual checkbox dash and ink color layers).

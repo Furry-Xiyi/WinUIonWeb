@@ -10,6 +10,7 @@ import { RichTextBlockBlocks, RichTextBlockTextHighlighters } from './TextInline
 export default { Blocks:RichTextBlockBlocks, TextHighlighters:RichTextBlockTextHighlighters };
 </script>
 <script setup lang="ts">
+import { contextRequestPoint } from './pointerInput'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, nextTick, onBeforeUnmount, onMounted, onUpdated, reactive, ref, useAttrs, useSlots, watch } from 'vue';
 import { alignment, cssLength, xamlThickness } from './layout';
 import { normalizeXamlNodes, resolveXamlValue } from './xamlRuntime';
@@ -119,9 +120,8 @@ const onContextMenu = (event: MouseEvent) => {
   if(args.Handled) { event.preventDefault(); return; }
   event.preventDefault();
   const target = event.currentTarget as HTMLElement;
-  const position = { X:event.clientX-target.getBoundingClientRect().left, Y:event.clientY-target.getBoundingClientRect().top };
   const flyout = resolve('SelectionFlyout') as any;
-  void (flyout?.ShowAt ? flyout : contextMenuRef.value)?.ShowAt?.(target,{ Position:position });
+  void (flyout?.ShowAt ? flyout : contextMenuRef.value)?.ShowAt?.(target,{ ContextPoint: contextRequestPoint(event, target) });
 };
 const api = {
   Element: element, TextHighlighters: textHighlighterCollection, get HasOverflowContent() { return hasOverflowContent.value; }, get IsTextTrimmed() { return isTextTrimmed.value; },

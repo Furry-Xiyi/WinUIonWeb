@@ -1,4 +1,11 @@
 .win-theme-shadow-visual { pointer-events: none; }
+.win-theme-shadow-visual::before {
+  content: var(--win-theme-shadow-content, none);
+  position: absolute;
+  inset: var(--win-theme-shadow-inset);
+  border-radius: var(--win-theme-shadow-radius);
+  box-shadow: var(--win-theme-shadow-layers);
+}
 @media (forced-colors: active) {
   .win-theme-shadow-visual { display: none !important; }
 }

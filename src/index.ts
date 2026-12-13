@@ -1,6 +1,7 @@
 import type { App } from 'vue'
 import { registerWinUIComponents } from './components/register'
 import { installPointerInput } from './components/pointerInput'
+import { installDefaultContextMenu } from './components/defaultContextMenu'
 import { createI18n, i18nKey, type I18n } from './components/i18n'
 import './styles/theme.css'
 import './styles/accentText.css'
@@ -13,6 +14,7 @@ import './styles/icons.css'
 
 // Named component imports need the same input policy as the global plugin.
 installPointerInput()
+installDefaultContextMenu()
 
 export interface WinUIOnWebOptions {
   locale?: string
@@ -171,7 +173,7 @@ export { CategoryAxis, LinearAxis, DateTimeAxis, LineSeries, AreaSeries, BarSeri
 export type { ChartAxis, ChartSeries, ChartSample, ChartData, ChartAxes, ChartValue, ChartMarker, ChartDash, GridLines } from './components/chartParts'
 export { default as InkCanvas } from './components/InkCanvas.vue'
 export { default as InkToolbar } from './components/InkToolbar.vue'
-export { InkToolbarBallpointPenButton, InkToolbarPencilButton, InkToolbarHighlighterButton, InkToolbarEraserButton, InkToolbarChildren } from './components/inkToolbarTools'
+export { InkToolbarBallpointPenButton, InkToolbarFountainPenButton, InkToolbarPencilButton, InkToolbarHighlighterButton, InkToolbarEraserButton, InkToolbarChildren } from './components/inkToolbarTools'
 export type { InkToolbarTool, InkToolSettings } from './components/inkToolbarTools'
 
 

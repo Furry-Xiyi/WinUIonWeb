@@ -45,7 +45,7 @@ import WrapPanel from './WrapPanel.vue'
 import Chart from './Chart.vue'
 import InkCanvas from './InkCanvas.vue'
 import InkToolbar from './InkToolbar.vue'
-import { InkToolbarBallpointPenButton, InkToolbarPencilButton, InkToolbarHighlighterButton, InkToolbarEraserButton, InkToolbarChildren } from './inkToolbarTools'
+import { InkToolbarBallpointPenButton, InkToolbarFountainPenButton, InkToolbarPencilButton, InkToolbarHighlighterButton, InkToolbarEraserButton, InkToolbarChildren } from './inkToolbarTools'
 import { CategoryAxis, LinearAxis, DateTimeAxis, LineSeries, AreaSeries, BarSeries, Samples, ChartDataProperty, ChartAxesProperty } from './chartParts'
 import VariableSizedWrapGrid, { VariableSizedWrapGridResources } from './VariableSizedWrapGrid.vue'
 import { CollectionItems, CollectionResources, ItemsWrapGrid } from './CollectionProperties'
@@ -213,7 +213,7 @@ export function registerWinUIComponents(app: App): void {
   app.component('InkToolbar.Children', InkToolbarChildren)
   app.component('Chart.Data', ChartDataProperty)
   app.component('Chart.Axes', ChartAxesProperty)
-  for (const [name, component] of Object.entries({PagerControl, LayoutPanel, AnnotatedScrollBar, WrapPanel, Chart, InkCanvas, InkToolbar, InkToolbarBallpointPenButton, InkToolbarPencilButton, InkToolbarHighlighterButton, InkToolbarEraserButton, CategoryAxis, LinearAxis, DateTimeAxis, LineSeries, AreaSeries, BarSeries, Samples})) {
+  for (const [name, component] of Object.entries({PagerControl, LayoutPanel, AnnotatedScrollBar, WrapPanel, Chart, InkCanvas, InkToolbar, InkToolbarBallpointPenButton, InkToolbarFountainPenButton, InkToolbarPencilButton, InkToolbarHighlighterButton, InkToolbarEraserButton, CategoryAxis, LinearAxis, DateTimeAxis, LineSeries, AreaSeries, BarSeries, Samples})) {
     app.component(name, component)
   }
   app.component('Canvas', Canvas)

@@ -128,3 +128,8 @@ path. Explicit `On` uses a positioned HRTF source. It is not an OS audio setting
 
 `AppBarSeparator`, `ListView`, and `TableView` accept `UseLayoutRounding` (default: `True`).
 The web implementation snaps the command-bar separator, list selection marker, and table grid lines to the device-pixel grid. It preserves layout sizes, grid tracks, pointer targets, and the existing animation transforms. Use `UseLayoutRounding="False"` in XAML or `:UseLayoutRounding="false"` in Vue to keep ordinary CSS rendering. This is not yet a general inherited property on every element.
+
+### InkToolbar 钢笔 / Fountain pen
+
+从 `winuionweb` 导入 `InkToolbarFountainPenButton` 并放入 `InkToolbar` 插槽即可启用。`ActiveTool="FountainPen"` 可默认选中钢笔；现有默认工具列表不变。
+Import `InkToolbarFountainPenButton` from `winuionweb` and add it to the `InkToolbar` slot. Set `ActiveTool="FountainPen"` to select it initially. Existing default toolbars do not add it automatically.

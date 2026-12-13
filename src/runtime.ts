@@ -159,3 +159,4 @@ export type { UISettingsHostAdapter, UISettingsMaterialPolicy } from './componen
 
 export * from './components/easingFunctions'
 export * from './components/connectedAnimation'
+export { contextRequestPoint } from './components/pointerInput'

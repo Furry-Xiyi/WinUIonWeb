@@ -173,7 +173,7 @@ import ScrollViewer from './ScrollViewer.vue';
 import { scrollViewerTemplateBindings } from './scrollViewerTemplateBindings';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
 import { vAcrylicBrush } from './acrylicBrushVisual';
-import { isHoverPointer } from './pointerInput';
+import { contextRequestPoint, isContextHoldRelease, isHoverPointer } from './pointerInput';
 import { useBrushProperty } from './brushProperties';
 import { getVNodeChildren } from './CollectionProperties';
 import ContentPresenter from './ContentPresenter.vue';
@@ -381,7 +381,6 @@ const isHovered = ref(false);
 const localText = ref(resolvedText.value);
 const undoStack = ref<string[]>([]);
 const redoStack = ref<string[]>([]);
-const clipboardText = ref('');
 const contextMenuOpen = ref(false);
 const contextMenuRef = ref<any>(null);
 const flyoutKind = ref<'Context' | 'Selection'>('Context');
@@ -511,7 +510,7 @@ const contextMenuItems = computed<TextBoxMenuItem[]>(() => {
   const hasSelection = contextSelection.value.length > 0;
   const hasText = currentText.value.length > 0;
   const canEdit = !props.IsReadOnly && props.IsEnabled;
-  const canPaste = canEdit && clipboardText.value.length > 0;
+  const canPaste = canEdit && typeof globalThis.navigator?.clipboard?.readText === 'function';
 
   if (hasSelection) {
     if (canEdit) items.push({ Text: t('text.cut'), Icon: '\uE8C6', Value: 'cut' });
@@ -914,14 +913,12 @@ const onContextMenu = async (event: MouseEvent) => {
   flyoutKind.value = 'Context';
   const custom = customContextFlyout.value ?? props.ContextFlyout;
   if (custom?.ShowAt && fieldRef.value) {
-    const bounds = fieldRef.value.getBoundingClientRect();
-    void custom.ShowAt(fieldRef.value, { Position: { X: event.clientX - bounds.left, Y: event.clientY - bounds.top } });
+    void custom.ShowAt(fieldRef.value, { ContextPoint: contextRequestPoint(event, fieldRef.value) });
     return;
   }
   const request = ++contextRequest;
   contextMenuOpen.value = false;
   contextSelection.value = readSelection();
-  clipboardText.value = await readClipboardText();
   if (request !== contextRequest || !fieldRef.value?.isConnected || isDisabled.value || document.activeElement !== fieldRef.value) return;
 
   if (!contextMenuItems.value.length) return;
@@ -942,11 +939,11 @@ const onContextMenu = async (event: MouseEvent) => {
   contextMenuOpen.value = true;
   await nextTick();
   const target = fieldRef.value;
-  if (target) void contextMenuRef.value?.ShowAt?.(target, { Position: { X: event.clientX - target.getBoundingClientRect().left, Y: event.clientY - target.getBoundingClientRect().top } });
+  if (target) void contextMenuRef.value?.ShowAt?.(target, { ContextPoint: contextRequestPoint(event, target) });
 };
 
 const onSelectionPointerUp = async (event: PointerEvent) => {
-  if (event.button !== 0 || !['touch', 'pen'].includes(event.pointerType) || isComposing.value || isDisabled.value || props.SelectionFlyout === null) return;
+  if (isContextHoldRelease(event) || event.button !== 0 || !['touch', 'pen'].includes(event.pointerType) || isComposing.value || isDisabled.value || props.SelectionFlyout === null) return;
   contextSelection.value = readSelection();
   if (!contextSelection.value.length || !fieldRef.value) return;
   flyoutKind.value = 'Selection';
@@ -954,7 +951,6 @@ const onSelectionPointerUp = async (event: PointerEvent) => {
   if (custom?.ShowAt) { void custom.ShowAt(fieldRef.value, { ShowMode: 'Transient' }); return; }
   const request = ++contextRequest;
   const selected = { ...contextSelection.value };
-  clipboardText.value = await readClipboardText();
   await nextTick();
   const current = readSelection();
   if (request !== contextRequest || !fieldRef.value?.isConnected || document.activeElement !== fieldRef.value
@@ -1150,7 +1146,7 @@ const pasteFromClipboard = async () => {
   dispatch('Paste', args);
   if (args.Handled || props.IsReadOnly || isDisabled.value) return;
   const text = await readClipboardText();
-  if (text !== undefined) replaceSelectedText(text);
+  if (text) replaceSelectedText(text);
 };
 
 const copyContextSelectionToClipboard = () => {

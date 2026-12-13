@@ -9,6 +9,7 @@ import StackPanel from './StackPanel.vue';
 import WrapPanel from './WrapPanel.vue';
 import Flyout from './Flyout.vue';
 import FontIcon from './FontIcon.vue';
+import Grid from './Grid.vue';
 import { inkToolbarKey, type InkToolbarTool } from './inkToolbarTools';
 
 defineOptions({ inheritAttrs: false });
@@ -17,7 +18,9 @@ const attrs = useAttrs();
 const owner = inject(inkToolbarKey);
 const anchor = ref<InstanceType<typeof Button>>();
 const flyout = ref<InstanceType<typeof Flyout>>();
-const glyphs = {BallpointPen:'\uE76D', Pencil:'\uF67B', Highlighter:'\uE7E6', Eraser:'\uE75C'};
+const glyphs = {BallpointPen:'\uE76D', FountainPen:'\uEDFB', Pencil:'\uED63', Highlighter:'\uE7E6', Eraser:'\uE75C'};
+const colorGlyphs: Partial<Record<InkToolbarTool, string>> = { Highlighter:'\uE891', BallpointPen:'\uE88F', FountainPen:'\uF0C7', Pencil:'\uF0C6' };
+const colorGlyph = computed(() => colorGlyphs[props.ToolKind]);
 const title = computed(() => String(attrs['AutomationProperties.Name'] ?? owner?.label(props.ToolKind) ?? props.ToolKind));
 const current = computed(() => owner?.setting(props.ToolKind));
 const colors = computed(() => props.ToolKind === 'Highlighter' ? highlighterPalette : penPalette);
@@ -40,9 +43,12 @@ function invoke() {
       :class="{ active: owner.active() === ToolKind }" :Background="owner.active() === ToolKind ? '{ThemeResource SubtleFillColorSecondaryBrush}' : undefined"
       v-bind="{ 'ToolTipService.ToolTip': title }" :aria-label="title" :aria-pressed="owner.active() === ToolKind"
       :aria-expanded="owner.active() === ToolKind ? expanded : undefined" @Click="invoke">
-      <FontIcon :Glyph="glyphs[ToolKind]" :FontSize="16" />
-      <Border v-if="ToolKind !== 'Eraser' && current?.color !== '#000000'" class="ink-tool-color" Width="8" Height="2"
-        CornerRadius="1" :Background="current?.color" />
+      <Grid v-if="colorGlyph" class="ink-tool-layered-glyph" :class="{ 'ink-tool-pencil-glyph': ToolKind === 'Pencil' }"
+        Width="16" Height="16" IsHitTestVisible="False" aria-hidden="true">
+        <FontIcon class="ink-tool-glyph-color" :Glyph="colorGlyph" :FontSize="16" :Foreground="current?.color" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <FontIcon class="ink-tool-glyph-outline" :Glyph="glyphs[ToolKind]" :FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Grid>
+      <FontIcon v-else :Glyph="glyphs[ToolKind]" :FontSize="16" />
       <FontIcon v-if="owner.active() === ToolKind" :Glyph="arrow" :FontSize="8" class="ink-tool-arrow"
         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
     </Button>
@@ -74,7 +80,10 @@ function invoke() {
 .ink-tool-wrap { display: inline-flex; }
 .ink-tool-button { position: relative; }
 .ink-tool-button.active { background: var(--SubtleFillColorSecondaryBrush); }
-.ink-tool-color { position: absolute; inset: 13px auto auto calc(50% - 4px); pointer-events: none; }
+.ink-tool-layered-glyph { pointer-events: none; isolation: isolate; }
+/* Scale the matched pencil layers together without changing the button layout. */
+.ink-tool-pencil-glyph { transform: translateY(-0.5px) scale(1.25); }
+.ink-tool-glyph-outline { z-index: 1; }
 .ink-tool-arrow { position: absolute; bottom: 1px; left: calc(50% - 4px); pointer-events: none; }
 .ink-tool-palette { box-sizing: border-box; }
 .ink-tool-swatch { box-sizing: border-box; background: transparent; border-color: transparent; }

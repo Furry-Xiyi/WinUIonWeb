@@ -1,4 +1,5 @@
 export default {
+  "InkToolbarFountainPenName": "钢笔",
   "TabViewAddButtonName": "添加新标签页",
   "TabViewAddButtonTooltip": "添加新标签页",
   "TabViewCloseButtonName": "关闭标签页",
@@ -93,6 +94,9 @@ export default {
   "text.restore": "还原",
   "text.close-overflow-menu": "关闭溢出菜单",
   "text.command-bar": "命令栏",
+  'context.copy-link': '复制链接',
+  'context.copy-image-link': '复制图片链接',
+  'context.copy-page-link': '复制页面链接',
   "text.copy": "复制",
   "text.cut": "剪切",
   "text.g": "G",

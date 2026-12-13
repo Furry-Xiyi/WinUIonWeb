@@ -39,7 +39,7 @@ import { computed, defineComponent, getCurrentInstance, inject, isVNode, nextTic
 import { CommandPortal, commandChildren, commandCollection, commandHasIcon, flattenCommandNodes, isAppBarCommand, isCommandSeparator, isCommandToggle } from './commandBarRuntime';
 import type { CommandBarContext } from './appBarRuntime';
 import { resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlControlIdentityKey } from './xamlRuntime';
-import { fitPopupPosition, popupBoundsFor, popupPlacementPosition, resolvePopupElement } from './popupRuntime';
+import { contextPopupPosition, type ContextPoint, fitPopupPosition, popupBoundsFor, popupPlacementPosition, resolvePopupElement } from './popupRuntime';
 import { flyoutContainsNode, hasOpenDescendantFlyout, hideDescendantFlyouts, isDescendantFlyoutOpening, nestedFlyoutLayers, registerFlyoutInputRegion, type FlyoutInputRegion } from './flyoutInput';
 import { useI18n } from './i18n';
 import './commandBarResources.css';
@@ -88,7 +88,7 @@ const suppressShadow = ref(false);
 const moreButtonLabel = computed(() => t(expanded.value ? 'text.see-less' : 'text.see-more'));
 const moreButtonAttributes = computed(() => ({ 'ToolTipService.ToolTip': moreButtonLabel.value }));
 const available = ref({ width: 0, height: 0 });
-type ShowOptions = { Placement?: string; ShowMode?: string; Position?: { X?: number; Y?: number; x?: number; y?: number } };
+type ShowOptions = { Placement?: string; ShowMode?: string; ContextPoint?: ContextPoint; Position?: { X?: number; Y?: number; x?: number; y?: number } };
 const options = ref<ShowOptions | null>(null); const actualPlacement = ref('Top');
 const buttonAnchor = inject<Ref<HTMLElement | null> | null>('buttonFlyoutAnchor', null);
 const buttonController = inject<Ref<Record<string, unknown> | null> | null>('buttonFlyoutController', null);
@@ -259,12 +259,14 @@ const updatePosition = async () => {
   if (calculateOverflow()) { await nextTick(); if (unmounted || version !== positionGeneration || !isPresent.value || flyout.value !== presenter || target.value !== placementTarget) return; mountCommands(); }
   const requested = options.value?.Placement || String(value('Placement')); const rect = placementTarget.getBoundingClientRect();
   const size = { width: presenter.offsetWidth, height: presenter.offsetHeight };
-  const result = popupPlacementPosition(rect, size, requested, bounds, 4, getComputedStyle(placementTarget).direction === 'rtl');
+  const contextPoint = options.value?.ContextPoint;
+  const result = contextPoint ? contextPopupPosition(contextPoint, size, bounds)
+    : popupPlacementPosition(rect, size, requested, bounds, 4, getComputedStyle(placementTarget).direction === 'rtl');
   actualPlacement.value = result.placement;
-  const point = options.value?.Position;
+  const point = contextPoint ? undefined : options.value?.Position;
   position.value = point ? fitPopupPosition({ left: rect.left + Number(point.X ?? point.x ?? 0), top: rect.top + Number(point.Y ?? point.y ?? 0) }, size, bounds) : { left: result.left, top: result.top };
   const primaryHeight = primaryRoot.value?.offsetHeight || 0; const secondaryHeight = overflowRoot.value?.offsetHeight || 0;
-  expandsUp.value = actualPlacement.value.startsWith('Top') || (bounds.bottom - position.value.top - primaryHeight < secondaryHeight && position.value.top >= secondaryHeight);
+  expandsUp.value = actualPlacement.value.startsWith('Top') || (!contextPoint && bounds.bottom - position.value.top - primaryHeight < secondaryHeight && position.value.top >= secondaryHeight);
   positioned.value = true;
 };
 const focusable = (root: HTMLElement | null) => Array.from(root?.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex]:not([tabindex="-1"])') ?? []).filter(element => element.getClientRects().length > 0);

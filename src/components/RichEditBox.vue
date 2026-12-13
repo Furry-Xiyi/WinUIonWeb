@@ -49,6 +49,7 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { contextRequestPoint } from './pointerInput'
 import { useInteractionSound } from './useInteractionSound'
 const soundFocus = useInteractionSound().focus
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, useAttrs, useSlots, watch } from 'vue';
@@ -368,8 +369,13 @@ const TextCommandFlyoutOutlet = defineComponent({
 watch([commandBarOpen, commandBarAnchor], async () => {
   await nextTick();
   if (!commandBarOpen.value || !editorRef.value || !commandBarAnchor.value) { commandBarFlyout.value?.Hide(); return; }
-  const targetRect = editorRef.value.getBoundingClientRect(); const point = commandBarAnchor.value;
-  await commandBarFlyout.value?.ShowAt(editorRef.value, { ShowMode: currentFlyoutKind.value === 'Selection' ? 'Transient' : 'Standard', Position: { X: point.left - targetRect.left, Y: (currentFlyoutKind.value === 'Selection' ? point.top : point.bottom) - targetRect.top } });
+  const point = commandBarAnchor.value;
+  if (currentFlyoutKind.value === 'Context') {
+    await commandBarFlyout.value?.ShowAt(editorRef.value, { ShowMode: 'Standard', ContextPoint: { X: point.left, Y: point.top } });
+    return;
+  }
+  const targetRect = editorRef.value.getBoundingClientRect();
+  await commandBarFlyout.value?.ShowAt(editorRef.value, { ShowMode: 'Transient', Position: { X: point.left - targetRect.left, Y: point.top - targetRect.top } });
 });
 
 const cssSize = (value: number | string) => value === '' ? undefined : cssLength(value);
@@ -801,22 +807,22 @@ const onContextMenu = (event: MouseEvent) => {
   const args = { Handled: false, CursorLeft: event.clientX, CursorTop: event.clientY };
   dispatch('ContextMenuOpening', args);
   if (args.Handled) { event.preventDefault(); return; }
-  if (props.ContextFlyout === null) return;
+  if (props.ContextFlyout === null || !editorRef.value) return;
   event.preventDefault();
+  const { X, Y } = contextRequestPoint(event, editorRef.value);
   saveSelection();
   if (hasCustomContextFlyout.value && editorRef.value) {
     const controller = customContextController.value || resolveXamlValue(props.ContextFlyout, instance) as typeof customContextController.value;
-    const targetRect = editorRef.value.getBoundingClientRect();
-    void controller?.ShowAt?.(editorRef.value, { ShowMode: 'Standard', Position: { X: event.clientX - targetRect.left, Y: event.clientY - targetRect.top } });
+    void controller?.ShowAt?.(editorRef.value, { ShowMode: 'Standard', ContextPoint: { X, Y } });
     return;
   }
   commandBarAnchor.value = {
-    x: event.clientX,
-    y: event.clientY,
-    top: event.clientY,
-    bottom: event.clientY,
-    left: event.clientX,
-    right: event.clientX,
+    x: X,
+    y: Y,
+    top: Y,
+    bottom: Y,
+    left: X,
+    right: X,
     width: 0,
     height: 0
   };

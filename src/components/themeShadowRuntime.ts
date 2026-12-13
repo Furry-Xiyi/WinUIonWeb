@@ -1,4 +1,5 @@
 import { shallowRef, unref, type CSSProperties } from 'vue'
+import './themeShadowVisual.css'
 
 export interface ThemeShadowReceivers extends Iterable<unknown> {
   readonly Count: number
@@ -179,12 +180,37 @@ export const shadowCornerRadius = (value: unknown): number => {
   return Math.max(0, ...values.filter(Number.isFinite))
 }
 
+const needsBoxShadow = () => {
+  const ua = globalThis.navigator?.userAgent ?? ''
+  if (/\b(?:iPad|iPhone|iPod)\b/.test(ua)) return true
+  return /\bAppleWebKit\//.test(ua) && !/\b(?:Chrome|Chromium|HeadlessChrome)\//.test(ua)
+}
+
 // CreateDropShadowVisual uses a one-pixel inset caster and a hollow nine-grid.
 export const themeShadowVisualStyle = (recipe: ThemeShadowRecipe, cornerRadius: number): CSSProperties => {
   if (recipe.DirectionalOpacity === 0) return { display: 'none' }
   const radius = Math.max(0, cornerRadius)
   const casterSize = Math.max(64, Math.round(radius * 2))
   const { Left: left, Top: top, Right: right, Bottom: bottom } = recipe.Insets
+  const bounds: CSSProperties = {
+    position: 'absolute', pointerEvents: 'none', boxSizing: 'border-box',
+    left: `${-left}px`, top: `${-top}px`,
+    width: `calc(100% + ${left + right}px)`, height: `calc(100% + ${top + bottom}px)`
+  }
+  if (needsBoxShadow()) {
+    // Avoid image masks and filters in WebKit, keeping the same outer bounds
+    // for flyout joins. The inner box casts outward without tinting content.
+    const layer = (blur: number, y: number, alpha: number) =>
+      `0 ${y}px ${(blur + 1) * 2 / 3}px rgba(0, 0, 0, ${alpha})`
+    const layers = [layer(recipe.DirectionalBlurRadius, recipe.DirectionalYOffset, recipe.DirectionalAlpha)]
+    if (recipe.AmbientAlpha > 0) layers.push(layer(recipe.AmbientBlurRadius, recipe.AmbientYOffset, recipe.AmbientAlpha))
+    return {
+      ...bounds, '--win-theme-shadow-content': '""',
+      '--win-theme-shadow-inset': [top, right, bottom, left].map(value => `${value + 1}px`).join(' '),
+      '--win-theme-shadow-radius': `${Math.max(0, radius - 1)}px`,
+      '--win-theme-shadow-layers': layers.join(', ')
+    }
+  }
   const width = casterSize + left + right
   const height = casterSize + top + bottom
   const roundedRect = `x="${left + 1}" y="${top + 1}" width="${casterSize - 2}" height="${casterSize - 2}" rx="${radius}"`
@@ -195,9 +221,7 @@ export const themeShadowVisualStyle = (recipe: ThemeShadowRecipe, cornerRadius: 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><defs>${ambient}${directional}<mask id="h" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="white"/><rect ${roundedRect} fill="black"/></mask></defs><g mask="url(#h)">${ambient ? `<rect ${roundedRect} fill="black" fill-opacity="${recipe.AmbientAlpha}" filter="url(#a)"/>` : ''}<rect ${roundedRect} fill="black" fill-opacity="${recipe.DirectionalAlpha}" filter="url(#d)"/></g></svg>`
   const slices = [top, right, bottom, left].map(inset => inset + radius + 1)
   return {
-    position: 'absolute', pointerEvents: 'none', boxSizing: 'border-box',
-    left: `${-left}px`, top: `${-top}px`,
-    width: `calc(100% + ${left + right}px)`, height: `calc(100% + ${top + bottom}px)`,
+    ...bounds,
     borderStyle: 'solid', borderColor: 'transparent', borderWidth: slices.map(value => `${value}px`).join(' '),
     borderImageSource: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
     borderImageSlice: slices.join(' '), borderImageWidth: '1', borderImageRepeat: 'stretch'

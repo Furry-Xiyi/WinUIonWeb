@@ -39,7 +39,7 @@
         v-acrylic-brush.host-backdrop="suggestionsBackgroundStyle"
         v-theme-shadow="{ Translation: 32 }"
         :id="popupId"
-        @pointerdown.prevent
+        @pointerdown="onPopupPointerDown"
         role="listbox">
         <ScrollViewer
           class="win-asb-popup-scroll"
@@ -57,6 +57,7 @@
                 role="option"
                 :id="`${popupId}-${index}`"
                 tabindex="-1"
+                :data-suggestion-index="index"
                 :disabled="isNoResultsItem(item)"
                 :aria-selected="highlightedIndex === index"
                 @click="onSuggestionClick(index)">
@@ -88,8 +89,9 @@ export default { QueryIcon: AutoSuggestBoxQueryIcon, Header: AutoSuggestBoxHeade
 </script>
 
 <script setup lang="ts">
-import { useInteractionSound } from './useInteractionSound'
-const soundFocus = useInteractionSound().focus
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
+const sound = useInteractionSound()
+const soundFocus = sound.focus
 import { xamlThemeKey } from './brushCore'
 import { useScopedPopupTheme } from './actualTheme'
 import { computed, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, proxyRefs, ref, useAttrs, useSlots, watch, watchPostEffect } from 'vue';
@@ -109,6 +111,7 @@ import { xamlResourceDictionaryKey } from './Page.vue';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
 import { vAcrylicBrush } from './acrylicBrushVisual';
 import { vThemeShadow } from './themeShadowVisual';
+import { isContextHoldRelease } from './pointerInput';
 import { boolValue, cssLength } from './layout';
 import { collectXamlResources } from './xamlBrushResources';
 
@@ -418,12 +421,13 @@ const onFocus = () => {
   isTextBoxFocused.value = true;
 };
 
+let suggestionTouch: { id: number; x: number; y: number; option: HTMLButtonElement | null; moved: boolean } | undefined
 const onBlur = () => {
   isTextBoxFocused.value = false;
   shouldOpenForUserInput.value = false;
   isComposing.value = false;
   candidateBounds = undefined;
-  void setOpen(false);
+  if (!suggestionTouch) void setOpen(false);
 };
 
 const chooseSuggestion = (index: number, submit = false) => {
@@ -442,13 +446,48 @@ const chooseSuggestion = (index: number, submit = false) => {
   if (submit) submitQuery(item, currentText.value);
 };
 
-const onSuggestionClick = (index: number) => {
+const onSuggestionClick = (index: number, refocus = true) => {
+  if (!isOpen.value) return;
   highlightedIndex.value = index;
   chooseSuggestion(index, true);
-  anchorRef.value?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')?.focus();
+  if (refocus) anchorRef.value?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')?.focus();
 };
 
+const onPopupPointerDown = (event: PointerEvent) => {
+  if (event.pointerType === 'touch' && event.isPrimary) {
+    const option = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-suggestion-index]') ?? null;
+    suggestionTouch = { id: event.pointerId, x: event.clientX, y: event.clientY, option, moved: false };
+  }
+  // Retain input focus for mouse selection. Touch scrolling remains native.
+  if (event.pointerType !== 'touch') event.preventDefault();
+};
+
+const onPopupPointerMove = (event: PointerEvent) => {
+  if (suggestionTouch?.id === event.pointerId && Math.hypot(event.clientX - suggestionTouch.x, event.clientY - suggestionTouch.y) > 10) {
+    suggestionTouch.moved = true;
+  }
+};
+
+const onPopupPointerEnd = (event: PointerEvent) => {
+  if (suggestionTouch?.id !== event.pointerId) return;
+  const touch = suggestionTouch;
+  suggestionTouch = undefined;
+  const option = touch.option;
+  // iOS may blur the field (and start hiding the keyboard) before the click.
+  // Commit on a completed tap on the same row, not on press or on a scroll.
+  if (event.type === 'pointerup' && !isContextHoldRelease(event) && !touch.moved && option && !option.disabled
+      && Math.hypot(event.clientX - touch.x, event.clientY - touch.y) <= 10
+      && popupRef.value?.contains(option) && (option.contains(event.target as Node | null)
+        || option.contains(option.ownerDocument.elementFromPoint(event.clientX, event.clientY)))) {
+    onSuggestionClick(Number(option.dataset.suggestionIndex), false);
+  } else if (isOpen.value) {
+    updatePopupPosition();
+  }
+};
 const submitQuery = (chosenSuggestion: Suggestion | null = null, queryText = currentText.value) => {
+  const source = chosenSuggestion === null ? rootRef.value
+    : popupRef.value?.querySelector(`[data-suggestion-index="${highlightedIndex.value}"]`) ?? rootRef.value;
+  sound.play(ElementSoundKind.Invoke, source);
   shouldOpenForUserInput.value = false;
   emit('QuerySubmitted', api, { QueryText: queryText, ChosenSuggestion: chosenSuggestion });
   dispatchXamlEvent('QuerySubmitted', { QueryText: queryText, ChosenSuggestion: chosenSuggestion });
@@ -490,6 +529,7 @@ const onKeydown = (event: KeyboardEvent) => {
 
 
 const updatePopupPosition = () => {
+  if (suggestionTouch) return;
   const textBoxBorder = anchorRef.value?.querySelector<HTMLElement>('.win-textbox-border');
   const rect = textBoxBorder?.getBoundingClientRect()
     ?? anchorRef.value?.getBoundingClientRect()
@@ -600,6 +640,9 @@ watchPostEffect(() => {
 
 onMounted(() => {
   document.addEventListener('pointerdown', onDocumentPointerDown);
+  document.addEventListener('pointermove', onPopupPointerMove, { passive: true });
+  document.addEventListener('pointerup', onPopupPointerEnd);
+  document.addEventListener('pointercancel', onPopupPointerEnd);
   window.addEventListener('resize', updatePopupPosition);
   window.addEventListener('scroll', updatePopupPosition, true);
   window.visualViewport?.addEventListener('resize', updatePopupPosition);
@@ -609,6 +652,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   flyoutAnimation.cancel();
   document.removeEventListener('pointerdown', onDocumentPointerDown);
+  document.removeEventListener('pointermove', onPopupPointerMove);
+  document.removeEventListener('pointerup', onPopupPointerEnd);
+  document.removeEventListener('pointercancel', onPopupPointerEnd);
   window.removeEventListener('resize', updatePopupPosition);
   window.removeEventListener('scroll', updatePopupPosition, true);
   window.visualViewport?.removeEventListener('resize', updatePopupPosition);

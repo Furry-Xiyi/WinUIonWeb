@@ -41,6 +41,7 @@ export default { Header: PasswordBoxHeader, HeaderTemplate: PasswordBoxHeaderTem
 </script>
 
 <script setup lang="ts">
+import { contextRequestPoint, isContextHoldRelease } from './pointerInput';
 import { useInteractionSound } from './useInteractionSound'
 const soundFocus = useInteractionSound().focus
 import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, useAttrs, useSlots, watch } from 'vue';
@@ -98,7 +99,6 @@ const field = ref<HTMLInputElement | null>(null);
 const contextMenu = ref<any>(null);
 const customContext = ref<any>(null);
 const customSelection = ref<any>(null);
-const clipboard = ref('');
 const contextSelection = ref({ start: 0, end: 0 });
 const flyoutMode = ref('Standard');
 let menuRequest = 0;
@@ -114,7 +114,7 @@ const pasteFromClipboard = async () => {
   dispatch('Paste', args);
   if (args.Handled) return;
   const value = await readClipboard();
-  if (!props.IsEnabled || !field.value?.isConnected) return;
+  if (!value || !props.IsEnabled || !field.value?.isConnected) return;
   const start = contextSelection.value.start, end = contextSelection.value.end;
   replacePasswordRange(value, { value: password.value, start, end });
   field.value.focus({ preventScroll: true });
@@ -122,7 +122,7 @@ const pasteFromClipboard = async () => {
   field.value.setSelectionRange(caret, caret);
 };
 const ContextMenu = textCommandFlyout(contextMenu, () => [
-  ...(clipboard.value ? [{ Text: t('text.paste'), Value: 'paste' }] : []),
+  ...(typeof globalThis.navigator?.clipboard?.readText === 'function' ? [{ Text: t('text.paste'), Value: 'paste' }] : []),
   ...(password.value ? [{ Text: t('text.select-all'), Value: 'selectAll' }] : [])
 ], command => {
   if (command.Value === 'paste') void pasteFromClipboard();
@@ -139,20 +139,17 @@ const onContextMenu = async (event: MouseEvent) => {
   field.value.focus({ preventScroll: true });
   contextSelection.value = { start: field.value.selectionStart ?? 0, end: field.value.selectionEnd ?? 0 };
   const request = ++menuRequest;
-  clipboard.value = await readClipboard();
   if (request !== menuRequest || !field.value?.isConnected || !props.IsEnabled || document.activeElement !== field.value) return;
   const controller = customContext.value ?? props.ContextFlyout ?? contextMenu.value;
   await nextTick();
-  const bounds = field.value.getBoundingClientRect();
-  void controller?.ShowAt?.(field.value, { Position: { X: event.clientX - bounds.left, Y: event.clientY - bounds.top } });
+  void controller?.ShowAt?.(field.value, { ContextPoint: contextRequestPoint(event, field.value) });
 };
 const onSelectionPointerUp = async (event: PointerEvent) => {
-  if (event.button !== 0 || !['touch', 'pen'].includes(event.pointerType) || !props.IsEnabled || props.SelectionFlyout === null || !field.value) return;
+  if (isContextHoldRelease(event) || event.button !== 0 || !['touch', 'pen'].includes(event.pointerType) || !props.IsEnabled || props.SelectionFlyout === null || !field.value) return;
   contextSelection.value = { start: field.value.selectionStart ?? 0, end: field.value.selectionEnd ?? 0 };
   if (contextSelection.value.start === contextSelection.value.end) return;
   flyoutMode.value = 'Transient';
   const request = ++menuRequest;
-  clipboard.value = await readClipboard();
   if (request !== menuRequest || !field.value?.isConnected || document.activeElement !== field.value
     || field.value.selectionStart !== contextSelection.value.start || field.value.selectionEnd !== contextSelection.value.end) return;
   await nextTick();

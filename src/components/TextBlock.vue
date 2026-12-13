@@ -23,6 +23,7 @@ export default { Inlines:TextBlockInlines, TextHighlighters:TextBlockTextHighlig
 </script>
 
 <script setup>
+import { contextRequestPoint } from './pointerInput'
 import { Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, onBeforeUnmount, onMounted, onUpdated, reactive, ref, shallowRef, Text, useAttrs, useSlots, watch } from 'vue';
 import { typographyStyles as builtInTypography } from './typography';
 import { textCommandFlyout } from './textCommandFlyout';
@@ -421,7 +422,7 @@ const onContextMenu = (event) => {
   };
   contextMenuOpen.value = true;
   const flyout = resolveXamlValue(props.SelectionFlyout,instance);
-  void (flyout?.ShowAt ? flyout : contextMenuRef.value)?.ShowAt?.(rootRef.value, { Position: { X: event.clientX - rootRef.value.getBoundingClientRect().left, Y: event.clientY - rootRef.value.getBoundingClientRect().top } });
+  void (flyout?.ShowAt ? flyout : contextMenuRef.value)?.ShowAt?.(rootRef.value, { ContextPoint: contextRequestPoint(event, rootRef.value) });
 };
 
 const closeContextMenu = () => {

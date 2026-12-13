@@ -1,6 +1,6 @@
 import { shallowRef, watchEffect, type Directive } from 'vue'
 import { createThemeShadow, getThemeShadowRecipe, isThemeShadow, shadowCornerRadius, themeShadowVisualStyle, type ThemeShadowValue } from './themeShadowRuntime'
-import './themeShadowVisual.css'
+
 
 export interface ThemeShadowVisualOptions {
   Shadow?: ThemeShadowValue | null
@@ -99,7 +99,11 @@ export const setThemeShadowVisual = (element: HTMLElement, options: ThemeShadowV
       : shadowCornerRadius(value.CornerRadius)
     const depth = depthOf(value.Translation)
     visual.style.cssText = ''
-    Object.assign(visual.style, themeShadowVisualStyle(getThemeShadowRecipe(depth, themeOf(element, value.Theme)), radius))
+    const paint = themeShadowVisualStyle(getThemeShadowRecipe(depth, themeOf(element, value.Theme)), radius)
+    for (const [property, value] of Object.entries(paint)) {
+      if (property.startsWith('--')) visual.style.setProperty(property, String(value))
+      else Object.assign(visual.style, { [property]: value })
+    }
     visual.dataset.translationZ = String(depth)
   })
   casterHost.owners.set(owner, { options: input, dispose: () => {

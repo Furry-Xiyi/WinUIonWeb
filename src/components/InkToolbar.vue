@@ -5,6 +5,7 @@ export default { Children: InkToolbarChildren };
 <script setup lang="ts">
 import { computed, getCurrentInstance, provide, reactive, ref, watchEffect, useAttrs, onBeforeUnmount } from 'vue';
 import WrapPanel from './WrapPanel.vue';
+import { useI18n } from './i18n';
 import { resolveXamlValue, updateXamlBinding } from './xamlRuntime';
 import { InkToolbarBallpointPenButton, InkToolbarPencilButton, InkToolbarHighlighterButton, InkToolbarEraserButton, inkToolbarKey, type InkToolbarTool, type InkToolSettings } from './inkToolbarTools';
 type InkTarget = { InkPresenter?: { StrokeContainer: { Clear(): void }; UpdateDefaultDrawingAttributes(settings?: InkToolSettings): void } };
@@ -13,10 +14,12 @@ const props = withDefaults(defineProps<{ TargetInkCanvas?: InkTarget | string; A
 });
 const emit = defineEmits<{ ActiveToolChanged:[tool:InkToolbarTool]; 'update:ActiveTool':[tool:InkToolbarTool] }>();
 const self = getCurrentInstance();
+const { t } = useI18n();
 const attrs = useAttrs();
 const active = ref<InkToolbarTool>('BallpointPen');
 const settings = reactive<Record<InkToolbarTool,InkToolSettings>>({
   BallpointPen:{tool:'BallpointPen',color:'#000000',width:2},
+  FountainPen:{tool:'FountainPen',color:'#000000',width:3},
   Pencil:{tool:'Pencil',color:'#000000',width:4},
   Highlighter:{tool:'Highlighter',color:'#ffe600',width:16},
   Eraser:{tool:'Eraser',color:'#000000',width:8}
@@ -44,7 +47,7 @@ function select(value: InkToolbarTool) {
 }
 provide(inkToolbarKey,{
   active: () => active.value, select, placement: () => placement.value, setting: tool => settings[tool],
-  label: key => props.Labels?.[key] ?? standardLabels[key] ?? key,
+  label: key => props.Labels?.[key] ?? (key === 'FountainPen' ? t('InkToolbarFountainPenName') : standardLabels[key] ?? key),
   clear: () => target.value?.InkPresenter?.StrokeContainer.Clear()
 });
 defineExpose({ ActiveTool: computed({ get: () => active.value, set: select }), TargetInkCanvas: target });

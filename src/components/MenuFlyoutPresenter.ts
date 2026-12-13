@@ -6,7 +6,7 @@ import { vAcrylicBackdrop, vAcrylicBrush } from './acrylicBrushVisual'
 import { vThemeShadow } from './themeShadowVisual'
 import { xamlThemeKey } from './brushCore'
 import ScrollViewer from './ScrollViewer.vue'
-import { fitPopupPosition, popupBoundsFor, popupPlacementPosition, resolvePopupElement, type PopupBounds } from './popupRuntime'
+import { contextPopupPosition, fitPopupPosition, popupBoundsFor, popupPlacementPosition, resolvePopupElement, type PopupBounds } from './popupRuntime'
 import { cssLength, xamlThickness } from './layout'
 import { menuFlyoutPresenterContextKey, type MenuFlyoutItemController, type MenuFlyoutPresenterContext } from './menuFlyoutContext'
 import { menuBarFlyoutNavigationKey, menuBarFlyoutEnabledKey } from './menuBarContext'
@@ -74,6 +74,7 @@ export default defineComponent({
       if (props.IsSubmenu) {
         // ShowAt geometry belongs to its target, not to descendant menus.
         delete inherited.Position
+        delete inherited.ContextPoint
         delete inherited.ExclusionRect
         delete inherited.Placement
       }
@@ -159,10 +160,12 @@ export default defineComponent({
           ? rect.bottom - available.top >= size.height ? rect.bottom - size.height : available.top
           : rect.top
         located = { ...fitPopupPosition({ left, top }, size, available), placement: `${upward ? 'Top' : ''}${leftSide ? 'Left' : 'Right'}` }
+      } else if (options().ContextPoint) {
+        located = contextPopupPosition(options().ContextPoint, size, bounds.value)
       } else {
         located = popupPlacementPosition(rect, size, requested, bounds.value, 4, direction.value === 'rtl')
       }
-      const point = options().Position
+      const point = options().ContextPoint ? undefined : options().Position
       position.value = point ? fitPopupPosition({ left: rect.left + Number(point.X ?? 0), top: rect.top + Number(point.Y ?? 0) }, size, bounds.value)
         : { left: located.left, top: located.top }
       placement.value = located.placement

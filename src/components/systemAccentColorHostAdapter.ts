@@ -99,6 +99,27 @@ function isCssColor(value: string, target: HTMLElement): boolean {
   return css?.supports ? css.supports('color', value) : value.trim().length > 0
 }
 
+// These browser defaults are not evidence of a user-selected OS accent.
+const defaultBrowserAccents = new Set(['0,117,255', '0,122,255', '0,96,223'])
+
+const windowsBlueFallback = {
+  AccentColor: '#0078D4',
+  AccentColorDark1: '#005FB8',
+  AccentColorLight2: '#60CDFF',
+  LightThemeAccentColor: '#005FB8',
+  DarkThemeAccentColor: '#60CDFF',
+} satisfies SystemAccentColorPalette
+
+function browserAccentPalette(color: string | undefined, target: HTMLElement): SystemAccentColorPalette {
+  const rgb = color && parseRgb(color)
+  if (!color || (rgb && defaultBrowserAccents.has(rgb.join(',')))) return windowsBlueFallback
+
+  // Browsers expose one color, not WinRT's seven variants. Use it as the
+  // palette seed and keep the dark control fill consistent with Light2.
+  const light2 = mixColor(color, [255, 255, 255], 0.4, target)
+  return { AccentColor: color, AccentColorLight2: light2, DarkThemeAccentColor: light2 }
+}
+
 /** Read the browser's live CSS AccentColor system color when available. */
 export function createBrowserSystemAccentColorHostAdapter(owner?: Window): SystemAccentColorHostAdapter {
   const browserWindow = owner ?? (typeof window === 'undefined' ? undefined : window)
@@ -123,21 +144,23 @@ export function createBrowserSystemAccentColorHostAdapter(owner?: Window): Syste
     const next = readAccentColor()
     if (next === lastColor) return
     lastColor = next
-    const palette = next ? { AccentColor: next } : null
+    const palette = browserAccentPalette(next, browserWindow.document.documentElement)
     for (const listener of [...listeners]) listener(palette)
   }
+  const colorScheme = browserWindow.matchMedia('(prefers-color-scheme: dark)')
   const stopPolling = () => {
     if (poll !== undefined) browserWindow.clearInterval(poll)
     poll = undefined
     browserWindow.document.removeEventListener('visibilitychange', publishIfChanged)
     browserWindow.removeEventListener('focus', publishIfChanged)
     browserWindow.removeEventListener('pageshow', publishIfChanged)
+    colorScheme.removeEventListener('change', publishIfChanged)
   }
 
   return {
     Read: () => {
       lastColor = readAccentColor()
-      return lastColor ? { AccentColor: lastColor } : null
+      return browserAccentPalette(lastColor, browserWindow.document.documentElement)
     },
     Subscribe(listener) {
       listeners.add(listener)
@@ -145,9 +168,10 @@ export function createBrowserSystemAccentColorHostAdapter(owner?: Window): Syste
         browserWindow.document.addEventListener('visibilitychange', publishIfChanged)
         browserWindow.addEventListener('focus', publishIfChanged)
         browserWindow.addEventListener('pageshow', publishIfChanged)
+        colorScheme.addEventListener('change', publishIfChanged)
         poll = browserWindow.setInterval(() => {
           if (browserWindow.document.visibilityState !== 'hidden') publishIfChanged()
-        }, 1500)
+        }, 500)
       }
       return () => {
         listeners.delete(listener)
@@ -182,17 +206,17 @@ export function connectSystemAccentColorHost(
     const lightAccent = requestedLight && isCssColor(requestedLight, target) ? requestedLight : accent
     const darkAccent = requestedDark && isCssColor(requestedDark, target)
       ? requestedDark
-      : undefined
+      : mixColor(accent, [255, 255, 255], 0.3, target) ?? accent
     target.style.setProperty('--winui-system-accent-color', accent)
     target.style.setProperty('--winui-system-accent-color-light', lightAccent)
-    if (darkAccent) target.style.setProperty('--winui-system-accent-color-dark', darkAccent)
+    target.style.setProperty('--winui-system-accent-color-dark', darkAccent)
 
     const toRgbString = (value: string) => {
       const rgb = resolveRgb(value, target)
       return rgb ? `rgb(${rgb.join(', ')})` : value
     }
     const lightText = palette.LightThemeTextColor?.trim() || contrastingText(toRgbString(lightAccent))
-    const darkText = palette.DarkThemeTextColor?.trim() || (darkAccent ? contrastingText(toRgbString(darkAccent)) : undefined)
+    const darkText = palette.DarkThemeTextColor?.trim() || contrastingText(toRgbString(darkAccent))
     if (lightText && isCssColor(lightText, target)) target.style.setProperty('--winui-system-accent-text-light', lightText)
     if (darkText && isCssColor(darkText, target)) target.style.setProperty('--winui-system-accent-text-dark', darkText)
 
@@ -211,8 +235,8 @@ export function connectSystemAccentColorHost(
       // surface it makes them darker. They are not separate palette shades.
       ['--winui-system-accent-hover-light', alphaColor(lightAccent, 0.9, target)],
       ['--winui-system-accent-pressed-light', alphaColor(lightAccent, 0.8, target)],
-      ['--winui-system-accent-hover-dark', darkAccent ? alphaColor(darkAccent, 0.9, target) : undefined],
-      ['--winui-system-accent-pressed-dark', darkAccent ? alphaColor(darkAccent, 0.8, target) : undefined],
+      ['--winui-system-accent-hover-dark', alphaColor(darkAccent, 0.9, target)],
+      ['--winui-system-accent-pressed-dark', alphaColor(darkAccent, 0.8, target)],
       ['--winui-system-accent-text-secondary-light', alphaColor(lightText ?? '#FFFFFF', 0.7, target)],
       ['--winui-system-accent-text-secondary-dark', alphaColor(darkText ?? '#000000', 0.7, target)],
       ['--winui-system-accent-light-1', palette.AccentColorLight1?.trim() || mixColor(accent, [255, 255, 255], 0.2, target)],

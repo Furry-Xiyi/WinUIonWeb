@@ -550,7 +550,7 @@ html.theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scope.theme-dark 
   /* Legacy WinUI chrome brushes. generic.xaml keeps the raw color (SystemChrome*
      Color / System*Color) separate from the SystemControl*Brush that consumes it,
      so both names must resolve for a {ThemeResource} look-up to work. */
-  --SystemAccentColor: var(--winui-system-accent-color-light, var(--winui-system-accent-color, #0078d4));
+  --SystemAccentColor: var(--winui-system-accent-color, #0078d4);
   --ScrollBarTrackFill: var(--AcrylicInAppFillColorDefaultBrush);
   --ScrollBarTrackStroke: var(--AcrylicInAppFillColorDefaultBrush);
   /* ItemContainer/ItemsView, plus the CheckBox resources ItemContainer's
@@ -896,7 +896,7 @@ html.theme-dark,
   --accent-text: #000000;
   --accent-text-secondary: rgba(0, 0, 0, 0.50);
   --accent-text-fill-color-primary: #99EBFF;
-  --SystemAccentColor: var(--winui-system-accent-color-dark, var(--winui-system-accent-color, #0078d4));
+  --SystemAccentColor: var(--winui-system-accent-color, #0078d4);
   --ScrollBarTrackFill: var(--AcrylicInAppFillColorDefaultBrush);
   --ScrollBarTrackStroke: var(--AcrylicInAppFillColorDefaultBrush);
   --AccentControlElevationBorderBottomBrush: rgba(255, 255, 255, 0.0784);
@@ -1063,7 +1063,7 @@ html.theme-dark,
     --accent-pressed: var(--winui-system-accent-pressed-light, rgba(0, 103, 192, 0.80));
   --accent-aa-text: var(--winui-system-accent-text-light, #FFFFFF);
   --accent-text: var(--winui-system-accent-text-light, #FFFFFF);
-  --SystemAccentColor: var(--winui-system-accent-color-light, var(--winui-system-accent-color, #0078d4));
+  --SystemAccentColor: var(--winui-system-accent-color, #0078d4);
 }
 
 html.theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scope.theme-dark {
@@ -1072,7 +1072,7 @@ html.theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scope.theme-dark 
     --accent-pressed: var(--winui-system-accent-pressed-dark, rgba(96, 205, 255, 0.80));
   --accent-aa-text: var(--winui-system-accent-text-dark, #000000);
   --accent-text: var(--winui-system-accent-text-dark, #000000);
-  --SystemAccentColor: var(--winui-system-accent-color-dark, var(--winui-system-accent-color, #0078d4));
+  --SystemAccentColor: var(--winui-system-accent-color, #0078d4);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1082,7 +1082,7 @@ html.theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scope.theme-dark 
     --accent-pressed: var(--winui-system-accent-pressed-dark, rgba(96, 205, 255, 0.80));
     --accent-aa-text: var(--winui-system-accent-text-dark, #000000);
     --accent-text: var(--winui-system-accent-text-dark, #000000);
-    --SystemAccentColor: var(--winui-system-accent-color-dark, var(--winui-system-accent-color, #0078d4));
+    --SystemAccentColor: var(--winui-system-accent-color, #0078d4);
   }
 }
 

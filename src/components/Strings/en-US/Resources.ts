@@ -1,4 +1,5 @@
 export default {
+  "InkToolbarFountainPenName": "Fountain pen",
   "TabViewAddButtonName": "Add New Tab",
   "TabViewAddButtonTooltip": "Add new tab",
   "TabViewCloseButtonName": "Close Tab",
@@ -93,6 +94,9 @@ export default {
   "text.restore": "Restore",
   "text.close-overflow-menu": "Close overflow menu",
   "text.command-bar": "Command bar",
+  'context.copy-link': 'Copy link',
+  'context.copy-image-link': 'Copy image link',
+  'context.copy-page-link': 'Copy page link',
   "text.copy": "Copy",
   "text.cut": "Cut",
   "text.g": "G",

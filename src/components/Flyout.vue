@@ -65,7 +65,7 @@ import { useScopedPopupTheme } from './actualTheme'
 import { computed, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, unref, useAttrs, useSlots, watch, type CSSProperties, type PropType, type Ref, type VNode } from 'vue';
 import ScrollViewer from './ScrollViewer.vue';
 import { normalizeXamlNodes, resolveXamlHandler, resolveXamlResourceObject, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
-import { fitPopupPosition, popupBoundsFor, popupPlacementPosition, resolvePopupElement, type PopupBounds } from './popupRuntime';
+import { contextPopupPosition, type ContextPoint, fitPopupPosition, popupBoundsFor, popupPlacementPosition, resolvePopupElement, type PopupBounds } from './popupRuntime';
 import { cssLength, xamlThickness } from './layout';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
 import { xamlThemeKey } from './brushCore';
@@ -126,7 +126,7 @@ const portalHost = typeof document === 'undefined' ? null : document.createEleme
 if (portalHost) portalHost.className = 'flyout-portal-host';
 const teleportTarget = portalHost || 'body';
 const placement = ref('Top');
-const showOptions = ref<{ Placement?: string; ShowMode?: string; Position?: { X?: number; Y?: number; x?: number; y?: number } } | null>(null);
+const showOptions = ref<{ Placement?: string; ShowMode?: string; ContextPoint?: ContextPoint; Position?: { X?: number; Y?: number; x?: number; y?: number } } | null>(null);
 const bounds = ref<PopupBounds>({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
 const position = ref({ left: 0, top: 0 });
 const nestedLayers = ref<{ overlay: number; presenter: number } | null>(null);
@@ -350,9 +350,11 @@ const updatePosition = async () => {
   const width = element.offsetWidth;
   const height = element.offsetHeight;
   const requested = showOptions.value?.Placement || String(propertyValue('Placement') || 'Top');
-  const positioned = popupPlacementPosition(placementTarget.getBoundingClientRect(), { width, height }, requested, bounds.value, 4, getComputedStyle(placementTarget).direction === 'rtl');
-  const point = showOptions.value?.Position;
   const rect = placementTarget.getBoundingClientRect();
+  const contextPoint = showOptions.value?.ContextPoint;
+  const positioned = contextPoint ? contextPopupPosition(contextPoint, { width, height }, bounds.value)
+    : popupPlacementPosition(rect, { width, height }, requested, bounds.value, 4, getComputedStyle(placementTarget).direction === 'rtl');
+  const point = contextPoint ? undefined : showOptions.value?.Position;
   position.value = point ? fitPopupPosition({ left: rect.left + Number(point.X ?? point.x ?? 0), top: rect.top + Number(point.Y ?? point.y ?? 0) }, { width, height }, bounds.value) : { left: positioned.left, top: positioned.top };
   placement.value = positioned.placement;
   isPositioned.value = true;
@@ -360,7 +362,7 @@ const updatePosition = async () => {
 
 const focusableElements = () => Array.from(presenterRef.value?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])') ?? []).filter(element => element.getClientRects().length > 0 && !element.closest('[inert]'));
 
-async function ShowAt(placementTarget?: unknown, options?: { Placement?: string; ShowMode?: string; Position?: { X?: number; Y?: number; x?: number; y?: number } }) {
+async function ShowAt(placementTarget?: unknown, options?: { Placement?: string; ShowMode?: string; ContextPoint?: ContextPoint; Position?: { X?: number; Y?: number; x?: number; y?: number } }) {
   const resolvedTarget = resolvePopupElement(placementTarget) || buttonAnchor?.value || anchorRef.value?.parentElement || null;
   if (!resolvedTarget || unmounted) return;
   if (isOpen.value) {

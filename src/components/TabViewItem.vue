@@ -11,7 +11,7 @@ import { TabViewTemplateToolTip } from './tabViewToolTip'
 import { getToolTipServiceProperty, ToolTipServiceToolTip } from './ToolTipServiceProperties'
 import ToolTip from './ToolTip.vue'
 import { pivotTemplate } from './PivotProperties'
-import { isHoverPointer } from './pointerInput'
+import { contextRequestPoint, isHoverPointer } from './pointerInput'
 import Viewbox from './Viewbox.vue'
 import { useI18n } from './i18n/index'
 import { frameworkLayoutStyle } from './frameworkLayout'
@@ -169,8 +169,8 @@ const closeByButton = () => {
 const keyDown = (event: KeyboardEvent) => { if (!enabled.value) return; if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select() }; owner?.KeyDown(event, key()) }
 const contextMenu = async (event: MouseEvent) => {
   const flyout = contextFlyout.value ?? property('ContextFlyout') as { ShowAt?: (target: unknown, options?: unknown) => unknown } | null
-  if (!enabled.value || !flyout?.ShowAt) return
-  event.preventDefault(); await flyout.ShowAt(rootRef.value, { Position: { X: event.clientX - (rootRef.value?.getBoundingClientRect().left ?? 0), Y: event.clientY - (rootRef.value?.getBoundingClientRect().top ?? 0) } })
+  if (!enabled.value || !flyout?.ShowAt || !rootRef.value) return
+  event.preventDefault(); await flyout.ShowAt(rootRef.value, { ContextPoint: contextRequestPoint(event, rootRef.value) })
 }
 watch(enabled, next => { if (!next) { pressed.value = false; hovered.value = false } })
 watch(() => property('IsSelected'), next => { if (next === true && owner) owner.Select(key()) })

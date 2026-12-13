@@ -10,7 +10,7 @@
         <FontIcon Glyph="{x:Bind IncreaseGlyph, Mode=OneWay}" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="{ThemeResource ScrollBarButtonArrowIconFontSize}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </button>
     </div>
-    <div class="scrollbar-panning-root"><div v-show="hasPanningThumb" class="scrollbar-panning-thumb" :style="panningStyle" /></div>
+    <div class="scrollbar-panning-root"><div v-show="hasThumb" class="scrollbar-panning-thumb" :style="panningStyle" /></div>
   </div>
 </template>
 <script setup lang="ts">
@@ -59,22 +59,31 @@ let drag: { start: number; value: number; travel: number; range: number } | null
 let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null
 const noAutoHide = computed(() => !(owner.autoHide?.() ?? uiSettings.AutoHideScrollBars))
 const expanded = computed(() => enabled.value && (interacting.value && !waitingForHold.value || indicator.value === 'MouseIndicator' && (noAutoHide.value || over.value)))
-const layoutStyle = computed(() => frameworkLayoutStyle(props, instance))
+const arrowExtent = 12
+const thumbVisualInset = 3
+const layoutStyle = computed(() => ({
+  ...frameworkLayoutStyle(props, instance),
+  '--scrollbar-thumb-inset': `${thumbVisualInset}px`,
+}))
 const forwardedAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([key]) => !['Scroll', 'ValueChanged'].includes(key))))
 const DecreaseGlyph = computed(() => vertical.value ? '\uEDDB' : '\uEDD9'), IncreaseGlyph = computed(() => vertical.value ? '\uEDDC' : '\uEDDA')
 provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), DecreaseGlyph, IncreaseGlyph })
 const clamp = (v: number) => Math.max(minimum.value, Math.min(maximum.value, v))
 watch(() => [number(props.Value), minimum.value, maximum.value], ([v]) => { if (!drag) value.value = clamp(v!) }, { immediate: true })
-const trackLength = computed(() => Math.max(0, length.value - 24))
+const trackLength = computed(() => Math.max(0, length.value - 2 * arrowExtent))
 const thumbLength = computed(() => Math.min(trackLength.value, Math.max(30, viewportSize.value / Math.max(1, maximum.value - minimum.value + viewportSize.value) * trackLength.value)))
 const travel = computed(() => Math.max(0, trackLength.value - thumbLength.value))
 const hasThumb = computed(() => maximum.value > minimum.value && travel.value > 0)
 const ratio = computed(() => maximum.value > minimum.value ? (clamp(value.value) - minimum.value) / (maximum.value - minimum.value) : 0)
-const position = computed(() => 12 + ratio.value * travel.value)
+const position = computed(() => arrowExtent + ratio.value * travel.value)
 const thumbStyle = computed(() => vertical.value ? { top: `${position.value}px`, height: `${thumbLength.value}px` } : { left: `${position.value}px`, width: `${thumbLength.value}px` })
-const panningLength = computed(() => Math.min(length.value, Math.max(32, viewportSize.value / Math.max(1, maximum.value - minimum.value + viewportSize.value) * length.value)))
-const hasPanningThumb = computed(() => maximum.value > minimum.value && length.value > panningLength.value)
-const panningStyle = computed(() => vertical.value ? { top: `${ratio.value * (length.value - panningLength.value)}px`, height: `${panningLength.value}px` } : { left: `${ratio.value * (length.value - panningLength.value)}px`, width: `${panningLength.value}px` })
+// Only the thickness changes when the panning indicator replaces the thumb.
+// Use the same arrow-excluded track and the same painted endpoints.
+const panningStyle = computed(() => {
+  const start = `${position.value + thumbVisualInset}px`
+  const extent = `${Math.max(0, thumbLength.value - 2 * thumbVisualInset)}px`
+  return vertical.value ? { top: start, height: extent } : { left: start, width: extent }
+})
 const publicValue = computed({ get: () => value.value, set: next => { value.value = clamp(Number(next)); updateXamlBinding(props.Value, value.value, instance) } })
 const sender = { get Value() { return value.value }, get Minimum() { return minimum.value }, get Maximum() { return maximum.value }, get ViewportSize() { return viewportSize.value }, get Orientation() { return orientation.value } }
 function dispatch(name: 'Scroll', args: ScrollBarScrollEventArgs): void
@@ -124,6 +133,12 @@ const beginThumbDrag = (x: number, y: number) => {
   dragging.value = true
   drag = { start: vertical.value ? y : x, value: value.value, travel: travel.value, range: maximum.value - minimum.value }
 }
+const vibrateTouchHold = () => {
+  const device = root.value?.ownerDocument.defaultView?.navigator
+  // Browsers require a prior user gesture and may not expose vibration at all.
+  if (typeof device?.vibrate !== 'function' || device.userActivation?.hasBeenActive === false) return
+  try { device.vibrate(10) } catch { /* Haptics must never interrupt dragging. */ }
+}
 const startDrag = (e: PointerEvent) => {
   if (!hasThumb.value || !begin(e)) return
   if (!isTouchCapture.value) {
@@ -137,6 +152,7 @@ const startDrag = (e: PointerEvent) => {
     if (!hasThumb.value) { stop(); return }
     waitingForHold.value = false
     beginThumbDrag(x, y)
+    vibrateTouchHold()
   }, 400) }
 }
 // The thin panning indicator doesn't own pointer events. Start direct
@@ -145,14 +161,10 @@ const startTouch = (e: PointerEvent) => {
   if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return
   const rect = root.value!.getBoundingClientRect()
   const location = vertical.value ? e.clientY - rect.top : e.clientX - rect.left
-  if (location < 12) startArrow(-1, e)
-  else if (location >= length.value - 12) startArrow(1, e)
-  else {
-    const panningPosition = ratio.value * (length.value - panningLength.value)
-    if (location >= position.value && location <= position.value + thumbLength.value ||
-        indicator.value === 'TouchIndicator' && hasPanningThumb.value && location >= panningPosition && location <= panningPosition + panningLength.value) startDrag(e)
-    else startTrack(e)
-  }
+  if (location < arrowExtent) startArrow(-1, e)
+  else if (location >= length.value - arrowExtent) startArrow(1, e)
+  else if (location >= position.value && location <= position.value + thumbLength.value) startDrag(e)
+  else startTrack(e)
 }
 const move = (e: PointerEvent) => {
   if (!capture || capture.id !== e.pointerId) return
@@ -200,7 +212,7 @@ defineExpose({ Value: publicValue, Minimum: minimum, Maximum: maximum, ViewportS
 .scrollbar-vertical .scrollbar-thumb { right: 0; }
 .scrollbar-horizontal .scrollbar-thumb { bottom: 0; }
 .scrollbar-thumb-visual { position: absolute; background: transparent; opacity: 1; transition: width 167ms cubic-bezier(0,0,0,1),height 167ms cubic-bezier(0,0,0,1),transform 167ms cubic-bezier(0,0,0,1), opacity 83ms linear; }
-.scrollbar-thumb-visual::before { content: ''; position: absolute; inset: 3px; border-radius: var(--ScrollBarCornerRadius,3px); background: var(--ScrollBarPanningThumbBackground,var(--ControlStrongFillColorDefaultBrush)); }
+.scrollbar-thumb-visual::before { content: ''; position: absolute; inset: var(--scrollbar-thumb-inset, 3px); border-radius: var(--ScrollBarCornerRadius,3px); background: var(--ScrollBarPanningThumbBackground,var(--ControlStrongFillColorDefaultBrush)); }
 .scrollbar-vertical .scrollbar-thumb-visual { width: 8px; height: 100%; right: 0; }
 .scrollbar-horizontal .scrollbar-thumb-visual { width: 100%; height: 8px; bottom: 0; }
 .scrollbar-thumb:hover .scrollbar-thumb-visual::before { background: var(--ScrollBarThumbFillPointerOver,var(--ControlStrongFillColorDefaultBrush)); }

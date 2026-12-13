@@ -44,6 +44,7 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { contextRequestPoint } from './pointerInput'
 import { cloneVNode, computed, getCurrentInstance, inject, onBeforeUnmount, provide, ref, shallowRef, useSlots, watch, type VNode } from 'vue'
 import { alignment, applyGridChildren, attachedValue, cssLength, useLayoutObserver, xamlThickness } from './layout'
 import { gridDefinitionContextKey } from './layout'
@@ -162,8 +163,7 @@ const onContextMenu = (event: MouseEvent) => {
   if (!contextNodes.value.length || !root.value) return
   event.preventDefault()
   event.stopPropagation()
-  const rect = root.value.getBoundingClientRect()
-  void contextFlyoutRef.value?.ShowAt?.(root.value, { Position: { X: event.clientX - rect.left, Y: event.clientY - rect.top } })
+  void contextFlyoutRef.value?.ShowAt?.(root.value, { ContextPoint: contextRequestPoint(event, root.value) })
 }
 const closeContextMenu = () => { contextFlyoutRef.value?.Hide?.() }
 

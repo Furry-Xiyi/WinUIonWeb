@@ -159,6 +159,7 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { contextRequestPoint } from './pointerInput'
 import { useInteractionSound } from './useInteractionSound'
 const soundFocus = useInteractionSound().focus
 import { createSemanticZoomView } from './semanticZoomView';
@@ -803,8 +804,7 @@ const onItemContextRequested = async (event: MouseEvent, item: unknown, index: n
   event.preventDefault(); event.stopPropagation();
   await nextTick();
   const controller = isVNode(container.ContextFlyout) ? contextFlyoutControllers.get(key) : container.ContextFlyout;
-  const rect = container.Element.getBoundingClientRect();
-  await controller?.ShowAt?.(container.Element, { Position: { X: event.clientX - rect.left, Y: event.clientY - rect.top } });
+  await controller?.ShowAt?.(container.Element, { ContextPoint: contextRequestPoint(event, container.Element) });
 };
 onBeforeUnmount(() => itemContainers.forEach((_container, key) => disposeContainerFlyout(key)));
 // ListView's default transition collection uses AddDeleteThemeTransition:

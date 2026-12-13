@@ -8,6 +8,15 @@ export interface PopupBounds {
 }
 
 export interface PopupSize { width: number; height: number }
+export interface ContextPoint { X: number; Y: number }
+
+export const contextPopupPosition = (point: ContextPoint, size: PopupSize, available: PopupBounds) => {
+  const above = point.Y - size.height >= available.top
+  return {
+    ...fitPopupPosition({ left: point.X, top: above ? point.Y - size.height : point.Y }, size, available),
+    placement: above ? 'TopEdgeAlignedLeft' : 'BottomEdgeAlignedLeft',
+  }
+}
 
 export const resolvePopupElement = (value: unknown): HTMLElement | null => {
   if (value instanceof HTMLElement) return value

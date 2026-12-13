@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, getCurrentInstance, useAttrs } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, getCurrentInstance, useAttrs, watch } from 'vue';
 import { resolveXamlValue } from './xamlRuntime';
 import type { InkToolbarTool, InkToolSettings } from './inkToolbarTools';
+import { inkHapticsHostKey, inkHapticsStrokeId } from './inkHapticsHost';
 
 export interface InkPoint { x:number; y:number; pressure:number }
 export interface InkStroke { tool:Exclude<InkToolbarTool,'Eraser'>; color:string; width:number; points:InkPoint[] }
@@ -23,6 +24,15 @@ const labels:Record<string,number> = {touch:1, pen:2, mouse:4};
 const allowed = (type:string) => typeof devices.value === 'number' ? !!(devices.value & (labels[type] ?? 0)) : String(devices.value).toLowerCase().split(/[^a-z]+/).includes(type);
 const handlesTouch = computed(() => enabled.value && allowed('touch'));
 let pointer: number|undefined, eraseFrom: InkPoint|undefined;
+const inkHaptics = inject(inkHapticsHostKey, null);
+let feedbackStroke: number | undefined;
+function stopHaptics() {
+  const stroke = feedbackStroke;
+  feedbackStroke = undefined;
+  if (stroke !== undefined) {
+    try { inkHaptics?.End(stroke); } catch { /* Haptics must never block drawing. */ }
+  }
+}
 const size = (value:number) => Number.isFinite(value) ? Math.max(1,Math.min(100,value)) : 4;
 function point(event:PointerEvent):InkPoint {
   const box = surface.value!.getBoundingClientRect();
@@ -55,10 +65,18 @@ function down(e:PointerEvent) {
   surface.value?.setPointerCapture(e.pointerId);
   const options=settings.value ?? {tool:'BallpointPen',color:String(get(props.InkColor)),width:Number(get(props.StrokeWidth))};
   const tool=e.pointerType === 'pen' && e.button === 5 ? 'Eraser' : options.tool;
+  if (inkHaptics && e.isTrusted && e.pointerType === 'pen') {
+    feedbackStroke = inkHapticsStrokeId();
+    try { inkHaptics.Begin(feedbackStroke, tool); } catch { /* Drawing remains available. */ }
+  }
   if (tool === 'Eraser') erase(point(e)); else active.value={tool,color:options.color,width:size(options.width),points:[point(e)]};
 }
 function move(e:PointerEvent) {
   if (pointer !== e.pointerId) return;
+  if (feedbackStroke !== undefined && surface.value) {
+    const { left, right, top, bottom } = surface.value.getBoundingClientRect();
+    if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) stopHaptics();
+  }
   const events=e.getCoalescedEvents?.() ?? [];
   for (const event of events.length ? events : [e]) {
     const p=point(event);
@@ -70,6 +88,7 @@ function move(e:PointerEvent) {
 }
 function end(e?:PointerEvent,commit=true) {
   if (pointer===undefined || e && pointer!==e.pointerId) return;
+  stopHaptics();
   if (e && commit && active.value) move(e);
   const id=pointer; pointer=undefined; eraseFrom=undefined;
   const finished=active.value; active.value=undefined;
@@ -101,7 +120,7 @@ async function LoadAsync(source:string|Blob|ReadableStream<Uint8Array>) {
   if (data?.format!=='winuionweb-ink' || data.version!==1 || !Array.isArray(data.strokes) || data.strokes.length>5000) throw new TypeError('Invalid ink document');
   let total=0;
   for (const s of data.strokes) {
-    if (!['BallpointPen','Pencil','Highlighter'].includes(s?.tool) || typeof s.color!=='string' || !/^(?:#[\da-f]{3,8}|[a-z]{1,25})$/i.test(s.color) ||
+    if (!['BallpointPen','FountainPen','Pencil','Highlighter'].includes(s?.tool) || typeof s.color!=='string' || !/^(?:#[\da-f]{3,8}|[a-z]{1,25})$/i.test(s.color) ||
       size(s.width)!==s.width || !Array.isArray(s.points) || !s.points.length || (total+=s.points.length)>250000 ||
       s.points.some((p:InkPoint)=>!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.pressure) || p.pressure<0 || p.pressure>1)) throw new TypeError('Invalid ink stroke');
   }
@@ -130,11 +149,12 @@ function path(s:InkStroke) {
 }
 const displayed=computed(()=>active.value ? [...strokes.value,active.value] : strokes.value);
 defineExpose({InkPresenter,Clear,GetStrokes,SaveAsync,LoadAsync});
+watch(enabled, value => { if (!value) stopHaptics(); });
 onBeforeUnmount(()=>end(undefined,false));
 </script>
 <template>
   <svg ref="surface" class="wui-ink-canvas" :class="[attrs.class,{'wui-ink-touch':handlesTouch}]" :style="[attrs.style,{cursor:enabled?'crosshair':undefined}]"
-    :aria-label="name || undefined" role="img" @pointerdown="down" @pointermove="move" @pointerup="end($event)" @pointercancel="end($event,false)" @lostpointercapture="end($event,false)">
+    :aria-label="name || undefined" role="img" @pointerdown="down" @pointermove="move" @pointerup="end($event)" @pointercancel="end($event,false)" @lostpointercapture="end($event,false)" @pointerleave="stopHaptics">
     <path v-for="(stroke,i) in displayed" :key="i" :d="path(stroke)" :fill="stroke.tool==='Highlighter'?'none':stroke.color" :stroke="stroke.tool==='Highlighter'?stroke.color:'none'"
       :stroke-width="stroke.width" stroke-linecap="round" stroke-linejoin="round" :opacity="stroke.tool==='Highlighter'?.32:stroke.tool==='Pencil'?.68:1" />
   </svg>

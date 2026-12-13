@@ -11,7 +11,12 @@ export interface AcrylicEffectGraph {
 }
 
 export const createAcrylicEffectGraph = (parent: HTMLElement): AcrylicEffectGraph | undefined => {
-  if (!globalThis.CSS?.supports('backdrop-filter', 'url(#win-acrylic-effect-test)')) return
+  // Accepting url() in CSS does not mean the accelerated compositor applies it.
+  // Use the CSS blur + tint/luminosity layers on WebKit and mobile GPUs.
+  const view = parent.ownerDocument.defaultView
+  if (!view?.CSS.supports('backdrop-filter', 'url(#win-acrylic-effect-test)')) return
+  const userAgent = view.navigator.userAgent
+  if (!/\b(?:Chrome|Chromium|HeadlessChrome)\//.test(userAgent) || /\b(?:Android|iPhone|iPad|iPod|Mobile)\b/.test(userAgent)) return
   const document = parent.ownerDocument
   const make = <K extends keyof SVGElementTagNameMap>(name: K, attrs: Record<string, string> = {}) => {
     const element = document.createElementNS(ns, name)

@@ -14,3 +14,4 @@ export * from './windowing/applicationWindowBackdrop'
 
 export { getDesktopAcrylicBrushProfile, type SystemBackdropBrushProfile } from './components/systemBackdropBrush'
 export * from './windowing/appWindow'
+export { inkHapticsHostKey, type InkHapticsHost } from './components/inkHapticsHost'
