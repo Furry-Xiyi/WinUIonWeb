@@ -89,6 +89,7 @@ export default {
   "text.clear-formatting": "Clear formatting",
   "text.clear-text": "Clear text",
   "text.close": "Close",
+  "text.system-menu": "System menu",
   "text.minimize": "Minimize",
   "text.maximize": "Maximize",
   "text.restore": "Restore",

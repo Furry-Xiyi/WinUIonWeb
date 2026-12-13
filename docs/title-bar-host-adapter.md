@@ -46,6 +46,27 @@ wrapper. Header/content properties accept declarative UI elements and an
 assigned DOM UI element; assigned elements are restored to their previous
 parent when the property is replaced or the bar is removed.
 
+## Window icon and native system menu
+
+Provide the optional `ShowSystemMenu(icon: TitleBarRegion)` method on the
+window host, or on `window.electronAPI.windowControls` for
+`CaptionButtonsFramework="Electron"`. The control passes the icon's
+viewport-relative CSS bounds. The host converts them to screen coordinates
+and opens the OS menu. The returned boolean reports whether the host handled
+the request. Do not install a separate menu overlay or native icon hit target
+when using this API.
+
+`TitleBar.ShowSystemMenu()` uses the same visibility and occlusion checks as
+clicking the icon. It returns `false` when the icon is covered (including by a
+modal dialog), disabled, or has no supported host. Ordinary browser tabs
+do not fake a system menu.
+
+## 标题栏图标与系统菜单
+
+宿主可实现 `ShowSystemMenu(icon)`，坐标为相对视口的 CSS 像素。
+控件自身处理图标点击，也可调用 `TitleBar.ShowSystemMenu()`。
+有对话框遮挡、图标不可用或宿主不支持时返回 `false`。
+
 ## Caption buttons and Windows 11 Snap Layouts
 
 `TitleBar` draws its minimize, maximize/restore, and close buttons itself.

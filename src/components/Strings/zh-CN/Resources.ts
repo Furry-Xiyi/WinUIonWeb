@@ -89,6 +89,7 @@ export default {
   "text.clear-formatting": "清除格式",
   "text.clear-text": "清除文本",
   "text.close": "关闭",
+  "text.system-menu": "系统菜单",
   "text.minimize": "最小化",
   "text.maximize": "最大化",
   "text.restore": "还原",

@@ -65,7 +65,12 @@
 
     <div Grid.Column="4" class="win-titlebar-left-header-padding" aria-hidden="true"></div>
 
-    <Viewbox v-if="hasIcon" x:Name="PART_Icon" Grid.Column="5" class="win-titlebar-icon" MaxWidth="{ThemeResource TitleBarIconMaxWidth}" MaxHeight="{ThemeResource TitleBarIconMaxHeight}" Margin="{ThemeResource TitleBarIconMargin}" VerticalAlignment="Center">
+    <Viewbox v-if="hasIcon" :ref="registerSystemMenuIcon"
+      :data-titlebar-system-menu="canShowSystemMenu || undefined"
+      :role="canShowSystemMenu ? 'button' : undefined" :tabindex="canShowSystemMenu ? -1 : undefined"
+      :aria-haspopup="canShowSystemMenu ? 'menu' : undefined" :aria-label="canShowSystemMenu ? t('text.system-menu') : undefined"
+      @click="requestSystemMenu" @contextmenu="requestSystemMenu" @keydown.enter="requestSystemMenu" @keydown.space="requestSystemMenu"
+      x:Name="PART_Icon" Grid.Column="5" class="win-titlebar-icon" MaxWidth="{ThemeResource TitleBarIconMaxWidth}" MaxHeight="{ThemeResource TitleBarIconMaxHeight}" Margin="{ThemeResource TitleBarIconMargin}" VerticalAlignment="Center">
       <IconElementOutlet />
     </Viewbox>
 
@@ -322,6 +327,10 @@ const elementFromRef = (value: HostedElement): HTMLElement | null => {
 };
 const rootRef = ref<HTMLElement | null>(null);
 const registerRoot = (value: HostedElement) => { rootRef.value = elementFromRef(value); };
+const systemMenuIcon = ref<HTMLElement | null>(null);
+const registerSystemMenuIcon = (value: HostedElement) => { systemMenuIcon.value = elementFromRef(value); };
+const systemMenuHost = shallowRef<TitleBarWindowHost | null>(null);
+const canShowSystemMenu = computed(() => Boolean(systemMenuHost.value && IsEnabled.value));
 const iconElementRef = ref<InstanceType<typeof IconSourceElement> | null>(null);
 const contentAreaRef = ref<HTMLElement | null>(null);
 const registerContentArea = (value: HostedElement) => { contentAreaRef.value = elementFromRef(value); };
@@ -661,7 +670,7 @@ const updateDragRegions = () => {
   windowHost?.SetDragRegions?.({
     Caption: region(root),
     Passthrough: interactableElements.filter(element => element.isConnected).map(region).filter(rect => rect.Width > 0 && rect.Height > 0),
-    Icon: icon ? region(icon) : null,
+    Icon: icon && !systemMenuHost.value ? region(icon) : null,
     CaptionButtons: captionButtons,
   });
 };
@@ -691,6 +700,44 @@ const setCaptionButtonPointer = (button: TitleBarCaptionButton, state: 'normal' 
   }
   if (state !== 'normal') captionPointerState.value = { Button: button, State: state };
   else if (captionPointerState.value.Button === button) captionPointerState.value = { Button: null, State: 'normal' };
+};
+const syncSystemMenuHost = () => {
+  if (windowHost?.ShowSystemMenu) {
+    systemMenuHost.value = windowHost;
+    return;
+  }
+  // Only the window TitleBar uses the implicit Electron bridge. Inline
+  // examples may supply their own adapter but don't control the main window.
+  const root = rootRef.value;
+  const host = root && ownerWindow && props.CaptionButtonsFramework === 'Electron'
+    && root.ownerDocument.querySelector('.win-titlebar') === root
+    ? createFrameworkTitleBarWindowHost(ownerWindow, 'Electron', windowHost)
+    : null;
+  systemMenuHost.value = host?.ShowSystemMenu ? host : null;
+};
+const openSystemMenu = async (point?: { x: number; y: number }): Promise<boolean> => {
+  const icon = systemMenuIcon.value;
+  const host = systemMenuHost.value;
+  if (!canShowSystemMenu.value || !host?.ShowSystemMenu || !icon?.isConnected || icon.closest('[inert]')) return false;
+  const { left, top, width, height } = icon.getBoundingClientRect();
+  if (!width || !height) return false;
+  const hit = point ?? { x: left + width / 2, y: top + height / 2 };
+  // Apply the same occlusion rule to the imperative API as to user input.
+  if (!icon.contains(icon.ownerDocument.elementFromPoint(hit.x, hit.y))) return false;
+  try { return await host.ShowSystemMenu({ X: left, Y: top, Width: width, Height: height }); }
+  catch (error) {
+    ownerWindow?.console.error('Unable to open the system menu:', error);
+    return false;
+  }
+};
+const requestSystemMenu = (event: MouseEvent | KeyboardEvent) => {
+  if (!canShowSystemMenu.value || !event.isTrusted) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if ('repeat' in event && event.repeat) return;
+  const point = 'clientX' in event && (event.clientX !== 0 || event.clientY !== 0)
+    ? { x: event.clientX, y: event.clientY } : undefined;
+  void openSystemMenu(point);
 };
 const refreshWindowMaximized = async () => {
   if (!captionActionHost?.IsMaximized) return;
@@ -809,6 +856,7 @@ onMounted(async () => {
   contrastQuery?.addEventListener('change', contrastChanged);
   const connectedHost = connectTitleBarWindowHost(rootRef.value, hostAdapter);
   windowHost = connectedHost;
+  syncSystemMenuHost();
   captionButtonsPortaled.value = Boolean(windowHost && captionControlsVisible.value);
   updateCaptionButtonHost();
   syncPreferredHeightOption();
@@ -848,6 +896,7 @@ onMounted(async () => {
   void rootRef.value?.ownerDocument.fonts?.ready.then(scheduleCompactModeUpdate);
 });
 
+watch(() => props.CaptionButtonsFramework, syncSystemMenuHost, { flush: 'post' });
 watch([IsCaptionButtonsVisible, configuredCaptionButtonsFramework], () => {
   if (ownerWindow && windowHost) syncCaptionActionHost();
   void nextTick(() => { recomputeDragRegions(); scheduleCompactModeUpdate(); });
@@ -933,6 +982,7 @@ const publicApi = proxyRefs({
   ...Object.fromEntries((['Title', 'Subtitle', 'IconSource', 'LeftHeader', 'Content', 'RightHeader', 'IsBackButtonVisible', 'IsBackButtonEnabled', 'IsPaneToggleButtonVisible', 'IsPaneOpen', 'IsCaptionButtonsVisible', 'CaptionButtonsFramework', 'AutoRefreshDragRegions', 'PreferredHeightOption', 'FlowDirection'] as const).map(name => [name, dependencyProperty(name)])),
   ResolvedHeightOption: resolvedCaptionHeightOption,
   TemplateSettings: computed(() => ({ IconElement: hasIcon.value ? iconElementRef.value : null })),
+  ShowSystemMenu: () => openSystemMenu(),
   RecomputeDragRegions: recomputeDragRegions
 });
 defineExpose(publicApi);
@@ -1021,6 +1071,11 @@ defineExpose(publicApi);
 
   .win-titlebar-left-header-padding {
     grid-column: 5;
+  }
+
+  .win-titlebar-icon[data-titlebar-system-menu] {
+    app-region: no-drag;
+    -webkit-app-region: no-drag;
   }
 
   .win-titlebar-icon {

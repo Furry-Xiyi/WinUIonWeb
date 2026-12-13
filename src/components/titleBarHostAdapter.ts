@@ -46,6 +46,8 @@ export interface TitleBarWindowControls {
   ToggleMaximize(): void | Promise<void>
   Close(): void | Promise<void>
   IsMaximized(): boolean | Promise<boolean>
+  /** Open the native system menu below the actual window icon. */
+  ShowSystemMenu?(icon: TitleBarRegion): boolean | Promise<boolean>
   SubscribeStateChanged?(listener: () => void): (() => void) | Promise<() => void>
   /** Route a native click only when it was not also delivered to the Web control. */
   SubscribeCaptionButtonAction?(listener: (button: TitleBarCaptionButton) => void): (() => void) | Promise<() => void>
@@ -75,6 +77,7 @@ export interface TitleBarWindowHost {
   ToggleMaximize?(): void | Promise<void>
   Close?(): void | Promise<void>
   IsMaximized?(): boolean | Promise<boolean>
+  ShowSystemMenu?(icon: TitleBarRegion): boolean | Promise<boolean>
   SubscribeStateChanged?(listener: () => void): (() => void) | Promise<() => void>
   SubscribeCaptionButtonAction?(listener: (button: TitleBarCaptionButton) => void): (() => void) | Promise<() => void>
   SetCaptionButtonHitTestMode?(mode: TitleBarCaptionHitTestMode): void | Promise<void>
@@ -174,6 +177,7 @@ export function createBrowserTitleBarWindowHost(owner: Window, controlsOverride?
       ToggleMaximize: () => controls.ToggleMaximize(),
       Close: () => controls.Close(),
       IsMaximized: () => controls.IsMaximized(),
+      ...(controls.ShowSystemMenu ? { ShowSystemMenu: (icon: TitleBarRegion) => controls.ShowSystemMenu!(icon) } : {}),
       SubscribeStateChanged: (listener: () => void) => controls.SubscribeStateChanged?.(listener) ?? (() => {}),
       ...(controls.SubscribeCaptionButtonAction ? { SubscribeCaptionButtonAction: (listener: (button: TitleBarCaptionButton) => void) => controls.SubscribeCaptionButtonAction!(listener) } : {}),
       ...(controls.SetCaptionButtonHitTestMode ? { SetCaptionButtonHitTestMode: (mode: TitleBarCaptionHitTestMode) => controls.SetCaptionButtonHitTestMode!(mode) } : {}),

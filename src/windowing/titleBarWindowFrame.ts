@@ -43,6 +43,7 @@ export function connectWindowTitleBarFrame(content: HTMLElement, nativeHost?: Ti
     ...(source.ToggleMaximize ? { ToggleMaximize: () => source.ToggleMaximize!() } : {}),
     ...(source.Close ? { Close: () => source.Close!() } : {}),
     ...(source.IsMaximized ? { IsMaximized: () => source.IsMaximized!() } : {}),
+    ...(source.ShowSystemMenu ? { ShowSystemMenu: icon => source.ShowSystemMenu!(icon) } : {}),
     ...(source.SubscribeStateChanged ? { SubscribeStateChanged: listener => source.SubscribeStateChanged!(listener) } : {}),
     ...(source.SubscribeCaptionButtonAction ? { SubscribeCaptionButtonAction: listener => source.SubscribeCaptionButtonAction!(listener) } : {}),
     ...(source.SetCaptionButtonHitTestMode ? { SetCaptionButtonHitTestMode: mode => source.SetCaptionButtonHitTestMode!(mode) } : {}),
