@@ -1,0 +1,18 @@
+html, body, #app {
+  min-height: 100%;
+  margin: 0;
+}
+body {
+  color: var(--TextFillColorPrimaryBrush, CanvasText);
+  background: var(--ApplicationPageBackgroundThemeBrush, Canvas);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+#app > main {
+  box-sizing: border-box;
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px;
+  place-content: center;
+  text-align: center;
+}

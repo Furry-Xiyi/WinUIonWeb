@@ -1,0 +1,8 @@
+{
+  "name": "winuionweb-pages-moved",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "vite build --base=/WinUIonWeb/" },
+  "dependencies": { "vue": "3.5.32", "winuionweb": "2026.1213.7" },
+  "devDependencies": { "vite": "8.0.8" }
+}
