@@ -1,0 +1,21 @@
+[package]
+name = "fluent-gpui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "native/src/lib.rs"
+
+[[example]]
+name = "gallery"
+path = "native/examples/gallery.rs"
+
+[dependencies]
+gpui = "0.2.2"
+# GPUI 0.2.2 depends on xattr 0.2, which uses ENOATTR removed in libc 0.2.190.
+libc = "=0.2.189"
+roxmltree = "0.21"
+
+[profile.dev]
+debug = 0

@@ -1,3 +1,7 @@
+# FluentGPUI
+
+原生 Rust / GPUI 控件库位于 [native](native/README.md)。在仓库根目录执行 `cargo run --example gallery` 启动桌面示例。下方保留 Vue 版文档。
+
 # WinUI on Web
 
 简体中文 · [English](https://github.com/Furry-Xiyi/WinUIonWeb/blob/master/README.en.md)

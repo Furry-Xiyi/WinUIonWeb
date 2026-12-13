@@ -1,0 +1,4 @@
+<StackPanel Orientation="Horizontal" Spacing="12">
+  <TextBlock Text="XAML 示例" />
+  <Button Click="Complete">全部完成</Button>
+</StackPanel>

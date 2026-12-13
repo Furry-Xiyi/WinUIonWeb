@@ -1,0 +1,22 @@
+name: Windows GPUI
+on:
+  push:
+    branches: [port/gpui]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --lib
+      - run: cargo build --locked --release --example gallery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FluentGPUI-Windows-x64
+          path: target/release/examples/gallery.exe
+          if-no-files-found: error

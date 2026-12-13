@@ -1,3 +1,7 @@
+# FluentGPUI
+
+Run `cargo run --example gallery` from the repository root for the native Rust / GPUI sample. See [native](native/README.md) for migration coverage. The Vue documentation follows.
+
 # WinUI on Web
 
 [简体中文](https://github.com/Furry-Xiyi/WinUIonWeb#readme) · English

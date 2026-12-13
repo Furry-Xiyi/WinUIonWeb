@@ -410,3 +410,6 @@ FodyWeavers.xsd
 /.vite/
 /.tmp-cdp.mjs
 /button-cdp.png
+
+# GPUI build artifacts
+/target/
