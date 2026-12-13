@@ -5,6 +5,27 @@ import { connectSystemAccentColorHost, createBrowserSystemAccentColorHostAdapter
 import 'winuionweb/style.css'
 import './migration.css'
 
+function preventPageGesture(event) {
+  if (event.cancelable) event.preventDefault()
+}
+
+window.addEventListener('contextmenu', event => {
+  preventPageGesture(event)
+  event.stopImmediatePropagation()
+}, { capture: true })
+window.addEventListener('wheel', event => {
+  if (event.ctrlKey || event.metaKey) preventPageGesture(event)
+}, { capture: true, passive: false })
+window.addEventListener('keydown', event => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return
+  if (['+', '=', '-', '_'].includes(event.key) || ['NumpadAdd', 'NumpadSubtract'].includes(event.code)) {
+    preventPageGesture(event)
+  }
+}, { capture: true })
+for (const type of ['gesturestart', 'gesturechange']) {
+  window.addEventListener(type, preventPageGesture, { capture: true, passive: false })
+}
+
 const destination = 'https://furry-xiyi.github.io/WinUIonWeb-Gallery/'
 const chinese = (navigator.languages?.[0] || navigator.language || 'en').toLowerCase().startsWith('zh')
 const copy = chinese
