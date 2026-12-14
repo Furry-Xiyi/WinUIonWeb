@@ -96,8 +96,8 @@ const ScrollBars = computed(() => {
     IndicatorMode: indicator.value === 'TouchIndicator' ? 'TouchIndicator' : uiSettings.AutoHideScrollBars ? indicator.value === 'NoIndicator' ? 'None' : indicator.value : 'MouseIndicator'
   }
 })
-const VerticalScrollBar_Scroll = (_sender: unknown, args: ScrollBarScrollEventArgs) => { setOffsets(metrics.HorizontalOffset, args.NewValue); if (args.ScrollEventType === 'EndScroll') changeState('Idle') }
-const HorizontalScrollBar_Scroll = (_sender: unknown, args: ScrollBarScrollEventArgs) => { setOffsets(args.NewValue, metrics.VerticalOffset); if (args.ScrollEventType === 'EndScroll') changeState('Idle') }
+const VerticalScrollBar_Scroll = (_sender: unknown, args: ScrollBarScrollEventArgs) => { if (args.ScrollEventType === 'EndScroll') changeState('Idle'); else setOffsets(metrics.HorizontalOffset, args.NewValue) }
+const HorizontalScrollBar_Scroll = (_sender: unknown, args: ScrollBarScrollEventArgs) => { if (args.ScrollEventType === 'EndScroll') changeState('Idle'); else setOffsets(args.NewValue, metrics.VerticalOffset) }
 provide(scrollBarOwnerKey, {
   autoHide: () => uiSettings.AutoHideScrollBars,
   onHover: (axis, over) => { hoveredBar.value = over ? axis : ''; if (!over) showIndicator() },
@@ -176,8 +176,11 @@ const setOffsets = (horizontal: number, vertical: number) => {
   const maxHorizontal = Math.max(0, node.scrollWidth - node.clientWidth)
   const maxVertical = Math.max(0, node.scrollHeight - node.clientHeight)
   const clampEnd = (next: number, max: number) => Math.abs(max - next) < 0.5 ? max : Math.max(0, Math.min(max, next))
-  node.scrollLeft = clampEnd(Number.isFinite(horizontal) ? horizontal : metrics.HorizontalOffset, maxHorizontal)
-  node.scrollTop = clampEnd(Number.isFinite(vertical) ? vertical : metrics.VerticalOffset, maxVertical)
+  node.scrollTo({
+    left: clampEnd(Number.isFinite(horizontal) ? horizontal : metrics.HorizontalOffset, maxHorizontal),
+    top: clampEnd(Number.isFinite(vertical) ? vertical : metrics.VerticalOffset, maxVertical),
+    behavior: 'instant',
+  })
   if (syncOffsets()) { event('ViewChanged'); showIndicator() }
 }
 const chooseAnchor = () => {
@@ -449,7 +452,7 @@ onBeforeUnmount(() => { complete(true); observer?.disconnect(); mutationObserver
 <style scoped>
 .win-scroll-view { --ScrollViewScrollBarsMargin: 1px; position: relative; min-width: 0; min-height: 0; max-width: 100%; overflow: hidden; box-sizing: border-box; }
 .win-scroll-view :deep(.win-scroll-presenter) { min-width: 0; min-height: 0; overflow: auto; scrollbar-width: none; position: relative; box-sizing: border-box; }
-.win-scroll-view :deep(.win-scroll-presenter::-webkit-scrollbar) { display: none; }
+.win-scroll-view :deep(.win-scroll-presenter::-webkit-scrollbar) { display: none; width: 0; height: 0; }
 .win-scroll-view :deep(.win-scroll-presenter:focus-visible) { outline: 2px solid var(--ControlFocusBorderBrush, var(--AccentFillColorDefaultBrush)); outline-offset: -2px; }
 .win-scroll-view :deep(.scroll-surface) { position: relative; min-width: 100%; min-height: 100%; overflow: clip; }
 .win-scroll-view :deep(.scroll-content) { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; display: flex; flex-direction: column; height: max-content; box-sizing: border-box; }

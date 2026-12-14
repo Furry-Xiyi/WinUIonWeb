@@ -165,11 +165,12 @@ const scrollBarChanged = (axis: 'Vertical' | 'Horizontal', args: ScrollBarScroll
     else deferredHorizontalOffset.value = args.NewValue
     return
   }
-  if (axis === 'Vertical') port.scrollTop = args.NewValue
-  else port.scrollLeft = args.NewValue
   if (args.ScrollEventType === 'EndScroll') {
     deferredVerticalOffset.value = deferredHorizontalOffset.value = null
     finishViewChange()
+  } else {
+    // A thumb controls the offset directly, not through CSS smooth scrolling.
+    port.scrollTo({ [axis === 'Vertical' ? 'top' : 'left']: args.NewValue, behavior: 'instant' })
   }
   scrollRevision.value += 1
 }
@@ -1105,6 +1106,8 @@ onBeforeUnmount(() => {
 
 .win-scroll-viewer-viewport::-webkit-scrollbar {
   display: none;
+  width: 0;
+  height: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

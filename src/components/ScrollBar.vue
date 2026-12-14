@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" v-bind="forwardedAttrs" class="win-scrollbar scrollbar" @focus.capture="soundFocus" :class="[vertical ? 'scrollbar-vertical' : 'scrollbar-horizontal', { expanded: expanded, dragging: dragging, 'no-auto-hide': noAutoHide, 'no-indicator': indicator === 'None', 'touch-indicator': indicator === 'TouchIndicator', 'touch-dragging': dragging && isTouchCapture, 'touch-collapsing': touchCollapsing, disabled: !enabled }]" :style="layoutStyle" role="scrollbar" :aria-orientation="vertical ? 'vertical' : 'horizontal'" :aria-valuemin="minimum" :aria-valuemax="maximum" :aria-valuenow="value" :aria-disabled="!enabled" :data-indicator-state="indicator" :data-conscious-state="expanded ? 'Expanded' : 'Collapsed'" @pointerdown.self="startTouch" @pointerenter="enter" @pointermove="activity" @pointerleave="leave" @wheel="wheel">
+  <div ref="root" v-bind="forwardedAttrs" class="win-scrollbar scrollbar" @focus.capture="soundFocus" :class="[vertical ? 'scrollbar-vertical' : 'scrollbar-horizontal', { expanded: expanded, dragging: dragging, 'no-auto-hide': noAutoHide, 'no-indicator': indicator === 'None', 'touch-indicator': indicator === 'TouchIndicator', 'touch-dragging': dragging && isTouchCapture, 'touch-collapsing': touchCollapsing, disabled: !enabled }]" :style="layoutStyle" role="scrollbar" :aria-orientation="vertical ? 'vertical' : 'horizontal'" :aria-valuemin="minimum" :aria-valuemax="maximum" :aria-valuenow="value" :aria-disabled="!enabled" :data-indicator-state="indicator" :data-conscious-state="expanded ? 'Expanded' : 'Collapsed'" @touchstart="guardNativeTouch" @touchmove="guardNativeTouch" @contextmenu="guardNativeContextMenu" @pointerdown.self="startTouch" @pointerenter="enter" @pointermove="activity" @pointerleave="leave" @wheel="wheel">
     <div class="scrollbar-mouse-root">
       <div class="scrollbar-track" :style="trackBackgroundStyle" v-acrylic-brush.host-backdrop="trackBackgroundStyle" @pointerdown="startTrack" />
       <button class="scrollbar-button decrease" :class="{ 'is-pressed': pressed === -1 }" type="button" tabindex="-1" aria-hidden="true" :disabled="!enabled" @pointerdown="startArrow(-1, $event)">
@@ -56,7 +56,7 @@ const startTouchCollapse = () => {
 const trackBackgroundStyle = useAcrylicBrushStyle(() => `{ThemeResource ScrollBarTrackFill${!enabled.value ? 'Disabled' : dragging.value || interacting.value ? 'Pressed' : over.value ? 'PointerOver' : ''}}`, instance)
 let capture: { id: number; node: HTMLElement } | null = null
 let drag: { start: number; value: number; travel: number; range: number } | null = null
-let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null
+let hold: { x: number; y: number; lastX: number; lastY: number; timer: ReturnType<typeof setTimeout> } | null = null
 const noAutoHide = computed(() => !(owner.autoHide?.() ?? uiSettings.AutoHideScrollBars))
 const expanded = computed(() => enabled.value && (interacting.value && !waitingForHold.value || indicator.value === 'MouseIndicator' && (noAutoHide.value || over.value)))
 const arrowExtent = 12
@@ -104,11 +104,19 @@ let repeat: ReturnType<typeof setTimeout> | undefined, observer: ResizeObserver 
 const activity = (e: PointerEvent) => { if (enabled.value) owner.onPointerActivity?.(e.pointerType || 'mouse') }
 const enter = (e: PointerEvent) => { if (e.pointerType === 'touch') return; over.value = true; owner.onHover?.(orientation.value, true); activity(e) }
 const leave = () => { over.value = false; owner.onHover?.(orientation.value, false) }
+const guardNativeTouch = (e: TouchEvent) => {
+  // Scoped to the bar, including before the hold timer. Keep content swipes native.
+  if (enabled.value && e.cancelable) e.preventDefault()
+}
+const guardNativeContextMenu = (e: MouseEvent) => {
+  if (capture && isTouchCapture.value) { e.preventDefault(); e.stopPropagation() }
+}
 const begin = (e: PointerEvent) => {
-  if (!enabled.value || e.button !== 0 || capture) return false
+  const node = root.value
+  if (!node || !enabled.value || e.button !== 0 || capture || (e.pointerType === 'touch' && !e.isPrimary)) return false
   clearTouchCollapse()
   if (e.pointerType === 'touch') leave()
-  isTouchCapture.value = e.pointerType === 'touch'; activity(e); interacting.value = true; capture = { id: e.pointerId, node: e.currentTarget as HTMLElement }
+  isTouchCapture.value = e.pointerType === 'touch'; activity(e); interacting.value = true; capture = { id: e.pointerId, node }
   try { capture.node.setPointerCapture(e.pointerId) } catch { /* Cancellation ends the interaction below. */ }
   document.addEventListener('pointermove', move); document.addEventListener('pointerup', stop); document.addEventListener('pointercancel', stop)
   capture.node.addEventListener('lostpointercapture', stop); owner.onInteraction?.(orientation.value, true); e.preventDefault(); return true
@@ -147,11 +155,13 @@ const startDrag = (e: PointerEvent) => {
   }
   waitingForHold.value = true
   const x = e.clientX, y = e.clientY
-  hold = { x, y, timer: setTimeout(() => {
+  hold = { x, y, lastX: x, lastY: y, timer: setTimeout(() => {
+    const current = hold
     hold = null
+    if (!current || !capture) return
     if (!hasThumb.value) { stop(); return }
     waitingForHold.value = false
-    beginThumbDrag(x, y)
+    beginThumbDrag(current.lastX, current.lastY)
     vibrateTouchHold()
   }, 400) }
 }
@@ -168,7 +178,11 @@ const startTouch = (e: PointerEvent) => {
 }
 const move = (e: PointerEvent) => {
   if (!capture || capture.id !== e.pointerId) return
-  if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) { stop(e); return }
+  if (hold) {
+    if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) { stop(e); return }
+    hold.lastX = e.clientX; hold.lastY = e.clientY
+    return
+  }
   if (!drag) return
   const delta = (vertical.value ? e.clientY : e.clientX) - drag.start
   change(drag.value + delta / Math.max(1, drag.travel) * drag.range, 'ThumbTrack')
@@ -186,7 +200,8 @@ function stop(e?: PointerEvent | Event) {
   if (current) { current.node.removeEventListener('lostpointercapture', stop); try { if (current.node.hasPointerCapture(current.id)) current.node.releasePointerCapture(current.id) } catch {} }
   if (!current) return
   if (fold) startTouchCollapse()
-  if (wasDrag) dispatch('Scroll', { ScrollEventType: 'ThumbPosition', NewValue: value.value })
+  // Finish a cancelled gesture without committing deferred scroll.
+  if (wasDrag && e?.type !== 'pointercancel' && e?.type !== 'lostpointercapture') dispatch('Scroll', { ScrollEventType: 'ThumbPosition', NewValue: value.value })
   dispatch('Scroll', { ScrollEventType: 'EndScroll', NewValue: value.value }); owner.onInteraction?.(orientation.value, false)
 }
 const wheel = (e: WheelEvent) => { if (!enabled.value) return; const delta = vertical.value ? e.deltaY : e.deltaX || e.deltaY; if (change(value.value + delta, delta < 0 ? 'SmallDecrement' : 'SmallIncrement')) { e.preventDefault(); e.stopPropagation() } }
@@ -202,7 +217,7 @@ onBeforeUnmount(() => { stop(); clearTouchCollapse(); observer?.disconnect(); wi
 defineExpose({ Value: publicValue, Minimum: minimum, Maximum: maximum, ViewportSize: viewportSize, Orientation: orientation })
 </script>
 <style scoped>
-.win-scrollbar { position: absolute; grid-area: 1 / 1; width: 12px; height: 12px; min-width: 0; min-height: 0; touch-action: none; user-select: none; z-index: 2; }
+.win-scrollbar { position: absolute; grid-area: 1 / 1; width: 12px; height: 12px; min-width: 0; min-height: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; z-index: 2; }
 .scrollbar-vertical { top: 0; right: 0; bottom: 0; height: auto; }
 .scrollbar-horizontal { left: 0; right: 0; bottom: 0; width: auto; }
 .scrollbar-mouse-root,.scrollbar-panning-root { position: absolute; inset: 0; }
