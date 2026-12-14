@@ -979,8 +979,11 @@ const isOwnedPopupTarget = (target: EventTarget | null) => {
 const onDocumentPointerDown = (event: PointerEvent) => {
   const target = event.target as Node | null;
   if (!rootRef.value || !target) return;
-  if (rootRef.value.contains(target)) {
-    if (event.button === 0 && target === fieldRef.value) dismissTextMenus();
+  // A document listener sees the host for a field in a shadow tree.
+  // Slotted editors are in the composed path but not in root.contains().
+  const path = event.composedPath();
+  if (path.includes(rootRef.value) || rootRef.value.contains(target)) {
+    if (event.button === 0 && (path[0] ?? target) === fieldRef.value) dismissTextMenus();
     return;
   }
   if (isMenuTarget(event.target) || isOwnedPopupTarget(event.target)) return;
@@ -989,6 +992,7 @@ const onDocumentPointerDown = (event: PointerEvent) => {
   if (isFocused.value) onBlur();
 };
 const onDocumentFocusIn = (event: FocusEvent) => {
+  if (rootRef.value && event.composedPath().includes(rootRef.value)) return;
   if (!rootRef.value?.contains(event.target as Node) && !isMenuTarget(event.target) && !isOwnedPopupTarget(event.target)) {
     dismissTextMenus();
     if (isFocused.value) onBlur();

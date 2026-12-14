@@ -32,7 +32,7 @@
               <ScrollViewer
                 class="content-dialog-content-scroll-viewer"
                 HorizontalScrollBarVisibility="Disabled"
-                VerticalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto"
                 ZoomMode="Disabled"
                 IsTabStop="False"
                 data-template-part="ContentScrollViewer">
@@ -638,7 +638,7 @@ defineExpose({
 
 .content-dialog-content-scroll-viewer { min-width: 0; min-height: 0; }
 .content-dialog-content-scroll-viewer > .win-scroll-viewer-viewport,
-.content-dialog-content-scroll-viewer .scroll-content { min-width: 0; height: 100%; }
+.content-dialog-content-scroll-viewer > .win-scroll-viewer-viewport > .scroll-content { min-width: 0; height: 100%; }
 
 .content-dialog-content-grid.win-grid {
   min-width: 0;

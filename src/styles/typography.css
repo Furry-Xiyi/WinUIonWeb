@@ -41,3 +41,25 @@
   --winui-font-Display-weight: 600;
   --winui-font-Display-family: var(--winui-font-display);
 }
+
+/* Follow text scale only when the host document opts in. */
+html:has(meta[name="text-scale"][content="scale"]) {
+  --winui-font-Caption-size: .75rem;
+  --winui-font-Caption-line: 1rem;
+  --winui-font-Body-size: .875rem;
+  --winui-font-Body-line: 1.25rem;
+  --winui-font-BodyStrong-size: .875rem;
+  --winui-font-BodyStrong-line: 1.25rem;
+  --winui-font-BodyLarge-size: 1.125rem;
+  --winui-font-BodyLarge-line: 1.5rem;
+  --winui-font-BodyLargeStrong-size: 1.125rem;
+  --winui-font-BodyLargeStrong-line: 1.5rem;
+  --winui-font-Subtitle-size: 1.25rem;
+  --winui-font-Subtitle-line: 1.75rem;
+  --winui-font-Title-size: 1.75rem;
+  --winui-font-Title-line: 2.25rem;
+  --winui-font-TitleLarge-size: 2.5rem;
+  --winui-font-TitleLarge-line: 3.25rem;
+  --winui-font-Display-size: 4.25rem;
+  --winui-font-Display-line: 5.75rem;
+}

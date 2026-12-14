@@ -105,7 +105,10 @@ const defaultBrowserAccents = new Set(['0,117,255', '0,122,255', '0,96,223'])
 const windowsBlueFallback = {
   AccentColor: '#0078D4',
   AccentColorDark1: '#005FB8',
+  AccentColorDark2: '#004578',
+  AccentColorDark3: '#003966',
   AccentColorLight2: '#60CDFF',
+  AccentColorLight3: '#A6D8FF',
   LightThemeAccentColor: '#005FB8',
   DarkThemeAccentColor: '#60CDFF',
 } satisfies SystemAccentColorPalette

@@ -354,7 +354,10 @@ const PresenterBackgroundSizing = computed(() => resolveXamlValue(props.Backgrou
 const PresenterBorderBrush = computed(() => 'var(--ButtonBorderBrushCurrent)');
 const resolveLength = (value: unknown): string | number | undefined => resolveXamlValue(value, instance) as string | number | undefined;
 const PresenterBorderThickness = computed(() => resolveLength(props.BorderThickness) === '' ? 1 : resolveLength(props.BorderThickness));
-const PresenterPadding = computed(() => resolveXamlValue(props.Padding, instance) || '11,5,11,6');
+const PresenterPadding = computed(() => {
+  const value = resolveXamlValue(props.Padding, instance);
+  return value === '' || value == null ? '11,5,11,6' : value;
+});
 const PresenterCornerRadius = computed(() => resolveLength(props.CornerRadius) === '' ? 4 : resolveLength(props.CornerRadius));
 const inheritedScope = inject(xamlScopeKey, {});
 provide(xamlScopeKey, { ...inheritedScope, ContentTemplate, ContentTransitions, PresenterHorizontalAlignment, PresenterVerticalAlignment, PresenterBackground, PresenterBackgroundSizing, PresenterBorderBrush, PresenterBorderThickness, PresenterPadding, PresenterCornerRadius });
@@ -533,7 +536,9 @@ const onGotFocus = (event: FocusEvent) => {
     border-right: var(--ButtonBorderThemeThickness) solid var(--ButtonBorderBrushCurrent);
     border-bottom: var(--ButtonBorderThemeThickness) solid var(--ButtonBorderBrushBottomCurrent);
     border-radius: var(--ButtonCornerRadius);
-    padding: var(--ButtonPadding, 5px 11px 6px);
+    /* The presenter owns both the fill and the XAML Padding. Insetting
+       the native button itself exposes strips inside the outer stroke. */
+    padding: 0 !important;
     font-family: var(--ContentControlThemeFontFamily, 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif);
     font-size: var(--ControlContentThemeFontSize, 14px);
     font-weight: var(--winui-font-Body-weight);
@@ -635,7 +640,6 @@ const onGotFocus = (event: FocusEvent) => {
 
   .win-btn {
     border: 0;
-    padding: 0;
     background: transparent;
   }
   .win-btn::after {
@@ -654,7 +658,9 @@ const onGotFocus = (event: FocusEvent) => {
   }
   .win-button-content-presenter {
     position: relative;
-    width: 100%; height: 100%; min-width: 0; min-height: 0; color: inherit;
+    flex: 1 1 auto;
+    align-self: stretch;
+    width: 100%; height: auto; min-width: 0; min-height: 0; color: inherit;
     border-color: transparent !important;
     transition: background-color 83ms linear;
   }

@@ -57,3 +57,7 @@ npm pack
 ## 许可证
 
 本项目采用 [MIT 许可证](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/LICENSE)。第三方代码和素材保留各自的许可与署名，见[第三方声明](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/THIRD_PARTY_NOTICES.md)。本项目与 Microsoft 无隶属关系。
+
+## Windows 文本缩放
+
+在宿主网页的 `<head>` 内添加 `<meta name="text-scale" content="scale">`，并让浏览器管理根元素字号，不要固定它。支持该标签的浏览器会把 Windows 文字缩放与整页缩放分开。WinUI 字体角色会随之变化，控件基础尺寸和手动缩放不变。控件库不会自动注入标签。

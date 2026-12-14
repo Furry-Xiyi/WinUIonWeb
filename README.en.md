@@ -57,3 +57,7 @@ npm pack
 ## License
 
 This project is licensed under the [MIT License](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/LICENSE). Third-party code and assets retain their own licenses and attributions; see the [third-party notices](https://github.com/Furry-Xiyi/WinUIonWeb/blob/HEAD/THIRD_PARTY_NOTICES.md). This is an independent project and is not affiliated with Microsoft.
+
+## Windows text scaling
+
+Add `<meta name="text-scale" content="scale">` to the host document head and leave the root font size to the browser. In supporting browsers, WinUI typography roles follow text scaling separately from control geometry and manual browser zoom. The library never inserts the tag automatically.
