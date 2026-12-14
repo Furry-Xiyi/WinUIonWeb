@@ -182,6 +182,7 @@ const hostStyle = computed(() => {
   const style: Record<string, unknown> = { margin: xamlThickness(resolve(props.Margin)), justifySelf: alignment(resolve(props.HorizontalAlignment), 'horizontal'), alignSelf: alignment(resolve(props.VerticalAlignment), 'vertical'), outlineOffset: cssLength(resolve(props.FocusVisualMargin)) }
   style['--SplitButtonVisualBackground'] = VisualBackground.value
   style['--SplitButtonVisualForeground'] = VisualForeground.value
+  style['--SplitButtonFillClip'] = checked.value ? 'border-box' : 'padding-box'
   style['--SplitButtonBorderThickness'] = xamlThickness(resolve(props.BorderThickness))
   for (const edge of ['Side', 'Top', 'Bottom'] as const) style['--SplitButtonVisualBorder' + edge] = visualBorder(edge)
   if (CornerRadius.value !== '' && CornerRadius.value != null) {
@@ -236,8 +237,15 @@ provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), IsEnabled, Content, Content
 </script>
 
 <style>
-.win-split-button { position: relative; display: inline-grid; box-sizing: border-box; min-width: 71px; max-width: 100%; min-height: 0; outline: none; border: 0; padding: 0; background: transparent; border-radius: var(--ControlCornerRadius, 4px); }
-.win-split-root-grid { min-width: 0; min-height: 0; overflow: hidden; background: var(--SplitButtonVisualBackground) !important; transition: background-color 83ms linear; }
+.win-split-button { position: relative; isolation: isolate; display: inline-grid; box-sizing: border-box; min-width: 71px; max-width: 100%; min-height: 0; outline: none; border: 0; padding: 0; background: transparent; border-radius: var(--ControlCornerRadius, 4px); }
+.win-split-root-grid { min-width: 0; min-height: 0; overflow: hidden; }
+.win-split-button::before {
+  content: ''; position: absolute; inset: 0; box-sizing: border-box; border-radius: inherit; pointer-events: none; z-index: -1;
+  border: solid transparent; border-width: var(--SplitButtonBorderThickness, 1px);
+  /* Match Button's InnerBorderEdge; checked accent uses OuterBorderEdge. */
+  background: var(--SplitButtonVisualBackground); background-clip: var(--SplitButtonFillClip, padding-box);
+  transition: background-color 83ms linear;
+}
 .win-split-button::after {
   content: ''; position: absolute; inset: 0; box-sizing: border-box; border-radius: inherit; pointer-events: none; z-index: 2;
   border: solid var(--SplitButtonVisualBorderSide); border-width: var(--SplitButtonBorderThickness, 1px);
