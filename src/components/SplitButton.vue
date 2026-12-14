@@ -8,12 +8,10 @@
         <ColumnDefinition Width="1" />
         <ColumnDefinition Width="35" />
       </Grid.ColumnDefinitions>
-      <Grid class="win-split-primary-background" Grid.ColumnSpan="2" Background="{x:Bind PrimaryBackground}" />
       <Grid class="win-split-divider" Grid.Column="1" Background="{x:Bind DividerBackground}" />
-      <Grid class="win-split-secondary-background" Grid.Column="2" Background="{x:Bind SecondaryBackground}" />
       <Button ElementSoundMode="Off" ref="primaryButton" class="win-split-main-button" Grid.Column="0"
         IsEnabled="{x:Bind IsEnabled}" IsTabStop="False" Background="Transparent" BorderBrush="Transparent" BorderThickness="0"
-        Foreground="{x:Bind PrimaryForeground}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+        Foreground="{x:Bind VisualForeground}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
         HorizontalContentAlignment="{x:Bind HorizontalContentAlignment}" VerticalContentAlignment="{x:Bind VerticalContentAlignment}"
         Padding="{x:Bind Padding}" FontFamily="{x:Bind FontFamily}" FontSize="{x:Bind FontSize}" FontWeight="{x:Bind FontWeight}"
         Content="{x:Bind Content}" ContentTemplate="{x:Bind ContentTemplate}" ContentTransitions="{x:Bind ContentTransitions}"
@@ -22,7 +20,7 @@
       </Button>
       <Button ElementSoundMode="Off" ref="secondaryButton" class="win-split-secondary-button" Grid.Column="2"
         IsEnabled="{x:Bind IsEnabled}" IsTabStop="False" Background="Transparent" BorderBrush="Transparent" BorderThickness="0"
-        Foreground="{x:Bind SecondaryForeground}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+        Foreground="{x:Bind VisualForeground}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
         Padding="0,0,12,0" Click="OnSecondaryClick" PointerEntered="OnSecondaryEntered" PointerExited="OnSecondaryExited" PointerMoved="OnSecondaryMoved" PointerPressed="OnSecondaryPressed" PointerReleased="OnSecondaryReleased" PointerCanceled="OnSecondaryReleased" PointerCaptureLost="OnSecondaryReleased">
         <Button.Content>
           <AnimatedIcon Height="12" Width="12" VerticalAlignment="Center" HorizontalAlignment="Right" AutomationProperties.AccessibilityView="Raw">
@@ -33,8 +31,6 @@
           </AnimatedIcon>
         </Button.Content>
       </Button>
-      <Grid class="win-split-primary-border" Grid.Column="0" BorderBrush="{x:Bind PrimaryBorderBrush}" BorderThickness="1,1,0,1" CornerRadius="4,0,0,4" />
-      <Grid class="win-split-secondary-border" Grid.Column="2" BorderBrush="{x:Bind SecondaryBorderBrush}" BorderThickness="0,1,1,1" CornerRadius="0,4,4,0" />
     </Grid>
     <FlyoutOutlet v-if="flyoutNodes.length" />
   </div>
@@ -157,14 +153,24 @@ const FontWeight = computed(() => resolve(props.FontWeight))
 const HorizontalContentAlignment = computed(() => resolve(props.HorizontalContentAlignment))
 const VerticalContentAlignment = computed(() => resolve(props.VerticalContentAlignment))
 const resource = (name: string) => `var(--SplitButton${name})`
-const touchPressed = computed(() => Boolean(keyPressed.value) || pointerType.value === 'touch' && (primaryPressed.value || secondaryPressed.value))
-const commonSuffix = computed(() => isOpen.value || touchPressed.value ? 'Pressed' : '')
-const PrimaryBackground = computed(() => !IsEnabled.value ? 'transparent' : !checked.value && !commonSuffix.value && !primaryOver.value && !primaryPressed.value && props.Background ? resolve(props.Background) : resource(`Background${checked.value ? 'Checked' : ''}${commonSuffix.value || (primaryPressed.value ? 'Pressed' : primaryOver.value && pointerType.value !== 'touch' ? 'PointerOver' : '')}`))
-const SecondaryBackground = computed(() => !IsEnabled.value ? 'transparent' : !checked.value && !commonSuffix.value && !secondaryOver.value && !secondaryPressed.value && props.Background ? resolve(props.Background) : resource(`Background${checked.value ? 'Checked' : ''}${commonSuffix.value || (secondaryPressed.value ? 'Pressed' : secondaryOver.value && pointerType.value !== 'touch' ? 'PointerOver' : '')}`))
-const PrimaryForeground = computed(() => !IsEnabled.value ? resource('ForegroundDisabled') : !checked.value && !commonSuffix.value && !primaryOver.value && !primaryPressed.value && props.Foreground ? resolve(props.Foreground) : resource(`Foreground${checked.value ? 'Checked' : ''}${commonSuffix.value || (primaryPressed.value ? 'Pressed' : primaryOver.value && pointerType.value !== 'touch' ? 'PointerOver' : '')}`))
-const SecondaryForeground = computed(() => !IsEnabled.value ? resource('ForegroundDisabled') : checked.value ? resource(`ForegroundChecked${commonSuffix.value || (secondaryPressed.value ? 'Pressed' : secondaryOver.value ? 'PointerOver' : '')}`) : resource(commonSuffix.value || secondaryPressed.value ? 'ForegroundSecondaryPressed' : secondaryOver.value ? 'ForegroundPointerOver' : 'ForegroundSecondary'))
-const PrimaryBorderBrush = computed(() => !IsEnabled.value ? resource('BorderBrushDisabled') : !checked.value && !commonSuffix.value && !primaryPressed.value && props.BorderBrush ? resolve(props.BorderBrush) : resource(`BorderBrush${checked.value ? 'Checked' : ''}${commonSuffix.value || (!checked.value && primaryPressed.value ? 'Pressed' : '')}`))
-const SecondaryBorderBrush = computed(() => !IsEnabled.value ? resource('BorderBrushDisabled') : !checked.value && !commonSuffix.value && !secondaryPressed.value && props.BorderBrush ? resolve(props.BorderBrush) : resource(`BorderBrush${checked.value ? 'Checked' : ''}${commonSuffix.value || (!checked.value && secondaryPressed.value ? 'Pressed' : '')}`))
+// Two hit targets, one paint surface. No translucent Button layers inside it.
+const stateSuffix = computed(() => {
+  if (!IsEnabled.value) return 'Disabled'
+  if (keyPressed.value || primaryPressed.value || secondaryPressed.value || isOpen.value) return 'Pressed'
+  return pointerType.value !== 'touch' && (primaryOver.value || secondaryOver.value) ? 'PointerOver' : ''
+})
+const brushPrefix = computed(() => checked.value ? 'AccentButton' : 'Button')
+const buttonBrush = (part: string) => 'var(--' + brushPrefix.value + part + stateSuffix.value + ')'
+const VisualBackground = computed(() => !checked.value && !stateSuffix.value && props.Background ? resolve(props.Background) : buttonBrush('Background'))
+const VisualForeground = computed(() => !checked.value && !stateSuffix.value && props.Foreground ? resolve(props.Foreground) : buttonBrush('Foreground'))
+function visualBorder(edge: 'Side' | 'Top' | 'Bottom') {
+  if (stateSuffix.value === 'Pressed' || stateSuffix.value === 'Disabled') return buttonBrush('BorderBrush')
+  if (!checked.value && props.BorderBrush) return resolve(props.BorderBrush)
+  const elevation = checked.value ? 'ButtonAccentControlElevationBorderBrush' : 'ButtonControlElevationBorderBrush'
+  const fallback = !checked.value ? 'ControlStrokeColorDefaultBrush' : edge === 'Bottom'
+    ? 'ControlStrokeColorOnAccentSecondaryBrush' : 'ControlStrokeColorOnAccentDefaultBrush'
+  return 'var(--' + elevation + edge + ', var(--' + fallback + '))'
+}
 const DividerBackground = computed(() => resource(checked.value ? 'BorderBrushCheckedDivider' : 'BorderBrushDivider'))
 const hostAttrs = computed(() => {
   const rest = Object.fromEntries(Object.entries(attrs).filter(([key]) => !['class', 'style', 'Click', 'onClick'].includes(key)))
@@ -174,8 +180,13 @@ const hostAttrs = computed(() => {
 })
 const hostStyle = computed(() => {
   const style: Record<string, unknown> = { margin: xamlThickness(resolve(props.Margin)), justifySelf: alignment(resolve(props.HorizontalAlignment), 'horizontal'), alignSelf: alignment(resolve(props.VerticalAlignment), 'vertical'), outlineOffset: cssLength(resolve(props.FocusVisualMargin)) }
-  style['--SplitButtonPrimaryBorderBrush'] = PrimaryBorderBrush.value
-  style['--SplitButtonSecondaryBorderBrush'] = SecondaryBorderBrush.value
+  style['--SplitButtonVisualBackground'] = VisualBackground.value
+  style['--SplitButtonVisualForeground'] = VisualForeground.value
+  style['--SplitButtonBorderThickness'] = xamlThickness(resolve(props.BorderThickness))
+  for (const edge of ['Side', 'Top', 'Bottom'] as const) style['--SplitButtonVisualBorder' + edge] = visualBorder(edge)
+  if (CornerRadius.value !== '' && CornerRadius.value != null) {
+    style.borderRadius = String(CornerRadius.value).split(',').map(value => cssLength(value.trim())).join(' ')
+  }
   for (const name of ['Width', 'Height', 'MinWidth', 'MinHeight', 'MaxWidth', 'MaxHeight'] as const) if (resolve(props[name]) !== '') style[name[0].toLowerCase() + name.slice(1)] = cssLength(resolve(props[name]))
   if (resolve(props.Visibility) === 'Collapsed') style.display = 'none'
   if (resolve(props.Visibility) === 'Hidden') style.visibility = 'hidden'
@@ -221,27 +232,19 @@ watch(sourceEnabled, () => { localEnabled.value = undefined })
 watch(IsEnabled, enabled => { if (!enabled) { clearKey(); Flyout.value?.Hide?.() } })
 onMounted(() => window.addEventListener('blur', clearKey))
 onBeforeUnmount(() => { window.removeEventListener('blur', clearKey); Flyout.value?.Hide?.() })
-provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), IsEnabled, Content, ContentTemplate, ContentTransitions, CornerRadius, Padding, FontFamily, FontSize, FontWeight, HorizontalContentAlignment, VerticalContentAlignment, PrimaryBackground, SecondaryBackground, PrimaryForeground, SecondaryForeground, PrimaryBorderBrush, SecondaryBorderBrush, DividerBackground, OnPrimaryClick: onPrimaryClick, OnSecondaryClick: onSecondaryClick, OnPrimaryEntered: onPrimaryEntered, OnPrimaryExited: onPrimaryExited, OnPrimaryPressed: onPrimaryPressed, OnPrimaryReleased: onPrimaryReleased, OnPrimaryMoved: onPrimaryMoved, OnSecondaryEntered: onSecondaryEntered, OnSecondaryExited: onSecondaryExited, OnSecondaryPressed: onSecondaryPressed, OnSecondaryReleased: onSecondaryReleased, OnSecondaryMoved: onSecondaryMoved })
+provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), IsEnabled, Content, ContentTemplate, ContentTransitions, CornerRadius, Padding, FontFamily, FontSize, FontWeight, HorizontalContentAlignment, VerticalContentAlignment, VisualForeground, DividerBackground, OnPrimaryClick: onPrimaryClick, OnSecondaryClick: onSecondaryClick, OnPrimaryEntered: onPrimaryEntered, OnPrimaryExited: onPrimaryExited, OnPrimaryPressed: onPrimaryPressed, OnPrimaryReleased: onPrimaryReleased, OnPrimaryMoved: onPrimaryMoved, OnSecondaryEntered: onSecondaryEntered, OnSecondaryExited: onSecondaryExited, OnSecondaryPressed: onSecondaryPressed, OnSecondaryReleased: onSecondaryReleased, OnSecondaryMoved: onSecondaryMoved })
 </script>
 
 <style>
 .win-split-button { position: relative; display: inline-grid; box-sizing: border-box; min-width: 71px; max-width: 100%; min-height: 0; outline: none; border: 0; padding: 0; background: transparent; border-radius: var(--ControlCornerRadius, 4px); }
-.win-split-root-grid { min-width: 0; min-height: 0; overflow: hidden; }
-.win-split-primary-background, .win-split-secondary-background { pointer-events: none; }
-.win-split-primary-border, .win-split-secondary-border { pointer-events: none; z-index: 2; border-color: transparent !important; }
-.win-split-primary-border::after, .win-split-secondary-border::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); mask-composite: exclude;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor;
+.win-split-root-grid { min-width: 0; min-height: 0; overflow: hidden; background: var(--SplitButtonVisualBackground) !important; transition: background-color 83ms linear; }
+.win-split-button::after {
+  content: ''; position: absolute; inset: 0; box-sizing: border-box; border-radius: inherit; pointer-events: none; z-index: 2;
+  border: solid var(--SplitButtonVisualBorderSide); border-width: var(--SplitButtonBorderThickness, 1px);
+  border-top-color: var(--SplitButtonVisualBorderTop); border-bottom-color: var(--SplitButtonVisualBorderBottom);
 }
-.win-split-primary-border { position: relative; }
-.win-split-secondary-border { position: relative; }
-.win-split-primary-border::after { inset: -1px 0 -1px -1px; padding: 1px 0 1px 1px; background: var(--SplitButtonPrimaryBorderBrush); }
-.win-split-secondary-border::after { inset: -1px -1px -1px 0; padding: 1px 1px 1px 0; background: var(--SplitButtonSecondaryBorderBrush); }
-.win-split-root-grid .win-btn { min-height: 0; min-width: 0; height: 100%; border-radius: 0; background: transparent; transition: none; --ButtonBackgroundPointerOver: transparent; --ButtonBackgroundPressed: transparent; --ButtonBackgroundDisabled: var(--SplitButtonBackgroundDisabled); --ButtonForegroundPointerOver: var(--ButtonForeground); --ButtonForegroundPressed: var(--ButtonForeground); --ButtonForegroundDisabled: var(--SplitButtonForegroundDisabled); }
-.win-split-root-grid .win-button-content-presenter { transition: none; }
-.win-split-main-button { border-radius: 4px 0 0 4px !important; }
-.win-split-secondary-button { border-radius: 0 4px 4px 0 !important; }
-.win-split-button.keyboard-pressed .win-split-secondary-button { grid-column: 1 / 4 !important; z-index: 1; }
+.win-split-root-grid .win-btn { min-height: 0; min-width: 0; height: 100%; border-radius: 0; color: var(--SplitButtonVisualForeground); background: transparent; transition: none; }
+.win-split-root-grid > .win-btn::after { border: 0; }
+.win-split-root-grid > .win-btn > .win-button-content-presenter { background: transparent !important; transition: none; }
 .win-split-button.system-focus:focus-visible { outline: 2px solid var(--FocusStrokeColorOuterBrush); box-shadow: inset 0 0 0 1px var(--FocusStrokeColorInnerBrush, var(--app-bg)); }
 </style>
