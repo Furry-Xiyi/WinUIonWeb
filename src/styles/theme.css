@@ -2,6 +2,37 @@
 @import './typography.css';
 @import './fluent-icons.css';
 
+/* Text painted with the accent, not text painted on an accent background.
+   Use OS shades only when the host actually supplies an accent palette. */
+@media not (forced-colors: active) {
+  :root:where(:not(.theme-dark, .theme-highcontrast, .theme-high-contrast, [data-theme="dark"], [data-theme="high-contrast"])),
+  .theme-light:where(:not(.theme-highcontrast, .theme-high-contrast, [data-theme="high-contrast"])), [data-theme="light"]:where(:not(.theme-highcontrast, .theme-high-contrast, [data-theme="high-contrast"])) {
+    --AccentTextFillColorPrimaryBrush: var(--winui-link-accent-dark-2, #003E92);
+    --AccentTextFillColorSecondaryBrush: var(--winui-link-accent-dark-3, #001A68);
+    --AccentTextFillColorTertiaryBrush: var(--winui-link-accent-dark-1, #0067C0);
+    --AccentTextFillColorDisabled: #9B9B9B;
+    --AccentTextFillColorDisabledBrush: var(--AccentTextFillColorDisabled);
+  }
+
+  .theme-dark:where(:not(.theme-highcontrast, .theme-high-contrast, [data-theme="high-contrast"])), [data-theme="dark"]:where(:not(.theme-highcontrast, .theme-high-contrast, [data-theme="high-contrast"])) {
+    --AccentTextFillColorPrimaryBrush: var(--winui-link-accent-light-3, #99EBFF);
+    --AccentTextFillColorSecondaryBrush: var(--winui-link-accent-light-3, #99EBFF);
+    --AccentTextFillColorTertiaryBrush: var(--winui-link-accent-light-2, #4CC2FF);
+    --AccentTextFillColorDisabled: #717171;
+    --AccentTextFillColorDisabledBrush: var(--AccentTextFillColorDisabled);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not(.theme-light, .theme-dark, .theme-highcontrast, .theme-high-contrast, [data-theme="light"], [data-theme="dark"], [data-theme="high-contrast"])) {
+      --AccentTextFillColorPrimaryBrush: var(--winui-link-accent-light-3, #99EBFF);
+      --AccentTextFillColorSecondaryBrush: var(--winui-link-accent-light-3, #99EBFF);
+      --AccentTextFillColorTertiaryBrush: var(--winui-link-accent-light-2, #4CC2FF);
+      --AccentTextFillColorDisabled: #717171;
+      --AccentTextFillColorDisabledBrush: var(--AccentTextFillColorDisabled);
+    }
+  }
+}
+
 /* Native WinUI controls draw their own bounded selection visuals. */
 html { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 

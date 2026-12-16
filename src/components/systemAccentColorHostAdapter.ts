@@ -115,6 +115,11 @@ const windowsBlueFallback = {
   DarkThemeAccentColor: '#60CDFF',
 } satisfies SystemAccentColorPalette
 
+/** Use the WinUI fallback palette without reading or following the system accent. */
+export function createFallbackSystemAccentColorHostAdapter(): SystemAccentColorHostAdapter {
+  return { Read: () => windowsBlueFallback, Subscribe: () => () => undefined }
+}
+
 function browserAccentPalette(color: string | undefined, target: HTMLElement): SystemAccentColorPalette {
   const rgb = color && parseRgb(color)
   if (!color || (rgb && defaultBrowserAccents.has(rgb.join(',')))) return windowsBlueFallback
@@ -254,8 +259,8 @@ export function connectSystemAccentColorHost(
     for (const [property, value] of derivedColors) {
       if (!value || !isCssColor(value, target)) continue
       target.style.setProperty(property, value)
-      // Link fallback colors are independent of the browser's synthetic button palette.
-      // A genuine host accent still supplies the same shades links used before.
+      // The fallback button palette is not the fallback accent-text palette.
+      // Only a real host accent supplies shades for accent text.
       if (palette !== windowsBlueFallback && /^--winui-system-accent-(?:dark-[123]|light-[23])$/.test(property)) {
         target.style.setProperty(property.replace('--winui-system-accent-', '--winui-link-accent-'), value)
       }

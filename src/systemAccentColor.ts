@@ -1,4 +1,4 @@
-export { connectSystemAccentColorHost, createBrowserSystemAccentColorHostAdapter } from './components/systemAccentColorHostAdapter'
+export { connectSystemAccentColorHost, createBrowserSystemAccentColorHostAdapter, createFallbackSystemAccentColorHostAdapter } from './components/systemAccentColorHostAdapter'
 export type {
   SystemAccentColorHostAdapter,
   SystemAccentColorHostTarget,

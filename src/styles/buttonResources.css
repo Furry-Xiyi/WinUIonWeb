@@ -380,26 +380,15 @@ html.theme-dark, .theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scop
   --ToggleButtonPressedForegroundThemeBrush: rgba(0, 0, 0, 1);
 }
 
-:root, .theme-light, [data-theme="light"] {
-  --HyperlinkButtonForeground: var(--winui-link-accent-dark-2, #003E92);
-  --HyperlinkButtonForegroundPointerOver: var(--winui-link-accent-dark-3, #001A68);
-  --HyperlinkButtonForegroundPressed: var(--winui-link-accent-dark-1, #0067C0);
-  --HyperlinkButtonForegroundDisabled: #9B9B9B;
-}
-
-.theme-dark, [data-theme="dark"] {
-  --HyperlinkButtonForeground: var(--winui-link-accent-light-3, #99EBFF);
-  --HyperlinkButtonForegroundPointerOver: var(--winui-link-accent-light-3, #99EBFF);
-  --HyperlinkButtonForegroundPressed: var(--winui-link-accent-light-2, #4CC2FF);
-  --HyperlinkButtonForegroundDisabled: #717171;
+:root, .theme-light, .theme-dark, [data-theme="light"], [data-theme="dark"] {
+  --HyperlinkButtonForeground: var(--AccentTextFillColorPrimaryBrush);
+  --HyperlinkButtonForegroundPointerOver: var(--AccentTextFillColorSecondaryBrush);
+  --HyperlinkButtonForegroundPressed: var(--AccentTextFillColorTertiaryBrush);
+  --HyperlinkButtonForegroundDisabled: var(--AccentTextFillColorDisabledBrush);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not(.theme-light):not(.theme-dark) {
-    --HyperlinkButtonForeground: var(--winui-link-accent-light-3, #99EBFF);
-    --HyperlinkButtonForegroundPointerOver: var(--winui-link-accent-light-3, #99EBFF);
-    --HyperlinkButtonForegroundPressed: var(--winui-link-accent-light-2, #4CC2FF);
-    --HyperlinkButtonForegroundDisabled: #717171;
     --ControlElevationBorderBrush: linear-gradient(180deg, rgba(255, 255, 255, 0.094118) 0.99px, rgba(255, 255, 255, 0.070588) 3px);
     --AccentControlElevationBorderBrush: linear-gradient(0deg, rgba(0, 0, 0, 0.137255) 0.99px, rgba(255, 255, 255, 0.078431) 3px);
     --ButtonControlElevationBorderBrushSide: rgba(255, 255, 255, 0.070588);
