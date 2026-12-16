@@ -127,7 +127,7 @@ export const restoreInlineInteractions = (root: ParentNode) => {
 export const Hyperlink = defineComponent({
   name: 'Hyperlink', inheritAttrs: false,
   Inlines:SpanInlines,
-  props: { ...formattingProps, NavigateUri: { type: String, default: '' }, Click: { type: [String, Function], default: undefined }, UnderlineStyle: { type: String, default: 'Single' } },
+  props: { ...formattingProps, NavigateUri: { type: String, default: '' }, Click: { type: [String, Function], default: undefined }, UnderlineStyle: { type: String, default: 'Single' }, IsEnabled: { type: [Boolean, String], default: true } },
   emits: ['Click'],
   setup(props, { slots, expose }) {
     const instance = getCurrentInstance()
@@ -136,7 +136,9 @@ export const Hyperlink = defineComponent({
     const sound = useInteractionSound()
     const sender = { Element: element, get NavigateUri() { return resolveXamlValue(props.NavigateUri, instance) } }
     expose(sender)
+    const enabled = () => resolveXamlValue(props.IsEnabled, instance) !== false && resolveXamlValue(props.IsEnabled, instance) !== 'false'
     const click = (event: MouseEvent) => {
+      if (!enabled()) { event.preventDefault(); return }
       sound.play(ElementSoundKind.Invoke, event.currentTarget as HTMLElement | null)
       if (!sender.NavigateUri) event.preventDefault()
       const args = { OriginalSource: event.target, Handled: false }
@@ -149,7 +151,9 @@ export const Hyperlink = defineComponent({
     hyperlinkFocusCallbacks.set(key, sound.focus)
     onBeforeUnmount(() => { hyperlinkCallbacks.delete(key); hyperlinkFocusCallbacks.delete(key) })
     return () => h('a', {
-      ref: element, href: String(sender.NavigateUri || '#'), class: 'win-text-hyperlink', 'data-text-inline-id': key,
+      ref: element, href: enabled() ? String(sender.NavigateUri || '#') : undefined,
+      role: enabled() ? undefined : 'link', 'aria-disabled': enabled() ? undefined : 'true',
+      class: 'win-text-hyperlink', 'data-text-inline-id': key,
       onClick: click, onFocus: sound.focus, style: [inlineStyle(props, instance), { textDecorationLine: resolveXamlValue(props.UnderlineStyle, instance) === 'None' ? 'none' : 'underline' }]
     }, normalizeXamlNodes(textContentNodes(slots.default?.() ?? [], 'Inlines'), instance))
   }

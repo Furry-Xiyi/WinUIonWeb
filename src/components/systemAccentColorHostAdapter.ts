@@ -41,6 +41,8 @@ const derivedCssVariables = [
   '--winui-host-theme-accent-light', '--winui-host-theme-accent-dark',
   '--winui-host-theme-accent-text-light', '--winui-host-theme-accent-text-dark',
   '--winui-host-theme-accent-text-secondary-light', '--winui-host-theme-accent-text-secondary-dark',
+  '--winui-link-accent-dark-1', '--winui-link-accent-dark-2', '--winui-link-accent-dark-3',
+  '--winui-link-accent-light-2', '--winui-link-accent-light-3',
 ] as const
 const cssVariables = [...paletteVariables.map(([, property]) => property), ...derivedCssVariables]
 const activeConnections = new WeakMap<HTMLElement, () => void>()
@@ -250,7 +252,13 @@ export function connectSystemAccentColorHost(
       ['--winui-system-accent-dark-3', palette.AccentColorDark3?.trim() || mixColor(accent, [0, 0, 0], 0.5, target)],
     ]
     for (const [property, value] of derivedColors) {
-      if (value && isCssColor(value, target)) target.style.setProperty(property, value)
+      if (!value || !isCssColor(value, target)) continue
+      target.style.setProperty(property, value)
+      // Link fallback colors are independent of the browser's synthetic button palette.
+      // A genuine host accent still supplies the same shades links used before.
+      if (palette !== windowsBlueFallback && /^--winui-system-accent-(?:dark-[123]|light-[23])$/.test(property)) {
+        target.style.setProperty(property.replace('--winui-system-accent-', '--winui-link-accent-'), value)
+      }
     }
   }
 

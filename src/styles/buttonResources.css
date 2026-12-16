@@ -1,5 +1,5 @@
 /* Generated from the official WinUI button theme resource dictionaries. */
-:root, .theme-light, .theme-dark, .theme-highcontrast, .theme-high-contrast {
+:root, .theme-light, .theme-dark, .theme-highcontrast, .theme-high-contrast, [data-theme="highcontrast"], [data-theme="high-contrast"] {
   --ButtonBorderThemeThickness: 1px;
   --ButtonPadding: 5px 11px 6px 11px;
   --HyperlinkButtonBorderThemeThickness: 1px;
@@ -71,10 +71,6 @@
   --ButtonBorderBrushPointerOver: var(--ButtonControlElevationBorderBrush);
   --ButtonBorderBrushPressed: var(--ButtonControlStrokeColorDefaultBrush);
   --ButtonBorderBrushDisabled: var(--ButtonControlStrokeColorDefaultBrush);
-  --HyperlinkButtonForeground: var(--AccentTextFillColorPrimaryBrush);
-  --HyperlinkButtonForegroundPointerOver: var(--AccentTextFillColorSecondaryBrush);
-  --HyperlinkButtonForegroundPressed: var(--AccentTextFillColorTertiaryBrush);
-  --HyperlinkButtonForegroundDisabled: var(--AccentTextFillColorDisabledBrush);
   --HyperlinkButtonBackground: var(--SubtleFillColorTransparentBrush);
   --HyperlinkButtonBackgroundPointerOver: var(--SubtleFillColorSecondaryBrush);
   --HyperlinkButtonBackgroundPressed: var(--SubtleFillColorTertiaryBrush);
@@ -260,10 +256,6 @@ html.theme-dark, .theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scop
   --ButtonBorderBrushPointerOver: var(--ButtonControlElevationBorderBrush);
   --ButtonBorderBrushPressed: var(--ButtonControlStrokeColorDefaultBrush);
   --ButtonBorderBrushDisabled: var(--ButtonControlStrokeColorDefaultBrush);
-  --HyperlinkButtonForeground: var(--AccentTextFillColorPrimaryBrush);
-  --HyperlinkButtonForegroundPointerOver: var(--AccentTextFillColorSecondaryBrush);
-  --HyperlinkButtonForegroundPressed: var(--AccentTextFillColorTertiaryBrush);
-  --HyperlinkButtonForegroundDisabled: var(--AccentTextFillColorDisabledBrush);
   --HyperlinkButtonBackground: var(--SubtleFillColorTransparentBrush);
   --HyperlinkButtonBackgroundPointerOver: var(--SubtleFillColorSecondaryBrush);
   --HyperlinkButtonBackgroundPressed: var(--SubtleFillColorTertiaryBrush);
@@ -388,8 +380,26 @@ html.theme-dark, .theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scop
   --ToggleButtonPressedForegroundThemeBrush: rgba(0, 0, 0, 1);
 }
 
+:root, .theme-light, [data-theme="light"] {
+  --HyperlinkButtonForeground: var(--winui-link-accent-dark-2, #003E92);
+  --HyperlinkButtonForegroundPointerOver: var(--winui-link-accent-dark-3, #001A68);
+  --HyperlinkButtonForegroundPressed: var(--winui-link-accent-dark-1, #0067C0);
+  --HyperlinkButtonForegroundDisabled: #9B9B9B;
+}
+
+.theme-dark, [data-theme="dark"] {
+  --HyperlinkButtonForeground: var(--winui-link-accent-light-3, #99EBFF);
+  --HyperlinkButtonForegroundPointerOver: var(--winui-link-accent-light-3, #99EBFF);
+  --HyperlinkButtonForegroundPressed: var(--winui-link-accent-light-2, #4CC2FF);
+  --HyperlinkButtonForegroundDisabled: #717171;
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not(.theme-light):not(.theme-dark) {
+    --HyperlinkButtonForeground: var(--winui-link-accent-light-3, #99EBFF);
+    --HyperlinkButtonForegroundPointerOver: var(--winui-link-accent-light-3, #99EBFF);
+    --HyperlinkButtonForegroundPressed: var(--winui-link-accent-light-2, #4CC2FF);
+    --HyperlinkButtonForegroundDisabled: #717171;
     --ControlElevationBorderBrush: linear-gradient(180deg, rgba(255, 255, 255, 0.094118) 0.99px, rgba(255, 255, 255, 0.070588) 3px);
     --AccentControlElevationBorderBrush: linear-gradient(0deg, rgba(0, 0, 0, 0.137255) 0.99px, rgba(255, 255, 255, 0.078431) 3px);
     --ButtonControlElevationBorderBrushSide: rgba(255, 255, 255, 0.070588);
@@ -401,7 +411,7 @@ html.theme-dark, .theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scop
   }
 }
 
-.theme-highcontrast, .theme-high-contrast {
+.theme-highcontrast, .theme-high-contrast, [data-theme="highcontrast"], [data-theme="high-contrast"] {
   --ControlFillColorTransparentBrush: transparent;
   --SubtleFillColorTransparentBrush: transparent;
   --SubtleFillColorSecondaryBrush: var(--SystemColorButtonFaceColor, ButtonFace);
@@ -788,4 +798,18 @@ html.theme-dark, .theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scop
     --ToggleButtonPressedForegroundThemeBrush: var(--SystemColorButtonFaceColor, ButtonFace);
   }
   .win-btn, .win-hyperlink-button, .win-split-button { forced-color-adjust: none; }
+}
+
+/* Hyperlink inlines share HyperlinkButton's palette but keep their own overrides. */
+.win-text-hyperlink { color: var(--HyperlinkForeground, var(--HyperlinkButtonForeground)); cursor: pointer; }
+.win-text-hyperlink:hover:not([aria-disabled=true]) { color: var(--HyperlinkForegroundPointerOver, var(--HyperlinkButtonForegroundPointerOver)); }
+.win-text-hyperlink:active:not([aria-disabled=true]) { color: var(--HyperlinkForegroundPressed, var(--HyperlinkButtonForegroundPressed)); }
+.win-text-hyperlink[aria-disabled=true] { color: var(--HyperlinkForegroundDisabled, var(--HyperlinkButtonForegroundDisabled)); cursor: default; }
+.win-text-hyperlink:focus-visible { outline: 2px solid var(--FocusStrokeColorOuterBrush); outline-offset: 1px; }
+
+:root, .theme-light, .theme-dark, .theme-highcontrast, .theme-high-contrast, [data-theme] {
+  --HyperlinkForeground: var(--HyperlinkButtonForeground);
+  --HyperlinkForegroundPointerOver: var(--HyperlinkButtonForegroundPointerOver);
+  --HyperlinkForegroundPressed: var(--HyperlinkButtonForegroundPressed);
+  --HyperlinkForegroundDisabled: var(--HyperlinkButtonForegroundDisabled);
 }

@@ -211,8 +211,4 @@ onBeforeUnmount(() => { active = false; observer?.disconnect(); cancelAnimationF
 .win-rich-text-flow { height: 100%; overflow: hidden; }
 .win-rich-text-block::selection, .win-rich-text-block *::selection { background: var(--rich-text-selection, var(--TextControlSelectionHighlightColor)); color: var(--TextOnAccentFillColorSelectedTextBrush); }
 .win-rich-text-block.is-selectable, .win-rich-text-block.is-selectable * { user-select: text; -webkit-user-select: text; }
-.win-text-hyperlink { color: var(--HyperlinkForeground,var(--AccentTextFillColorPrimaryBrush)); cursor: pointer; }
-.win-text-hyperlink:hover { color: var(--HyperlinkForegroundPointerOver,var(--AccentTextFillColorSecondaryBrush)); }
-.win-text-hyperlink:active { color: var(--HyperlinkForegroundPressed,var(--AccentTextFillColorTertiaryBrush)); }
-.win-text-hyperlink:focus-visible { outline: 2px solid var(--FocusStrokeColorOuterBrush); outline-offset: 1px; }
 </style>
