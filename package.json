@@ -44,7 +44,10 @@
     "./windowing": {
       "types": "./dist-lib/types/windowing.d.ts",
       "import": "./dist-lib/windowing.js"
-    }
+    },
+    "./fluent-system.css": "./src/assets/FluentSystem/fluent-system.css",
+    "./fluent-system-catalog": "./src/assets/FluentSystem/catalog.json",
+    "./fluent-system-vectors": "./src/assets/FluentSystem/vectors.json"
   },
   "files": [
     "dist-lib",
@@ -62,7 +65,8 @@
     "docs/system-backdrop-host-adapter.md",
     "docs/copy-feedback-animation.md",
     "docs/public-api.md",
-    "docs/multiple-window-host-adapter.md"
+    "docs/multiple-window-host-adapter.md",
+    "src/assets/FluentSystem"
   ],
   "sideEffects": [
     "**/*.css"

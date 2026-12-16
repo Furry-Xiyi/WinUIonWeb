@@ -1,6 +1,7 @@
 import { access, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 
 const root = fileURLToPath(new URL('../dist-lib/', import.meta.url))
 const allowedFont = /^assets\/WinUIOnWeb-FluentIcons(?:-[\w-]+)?\.woff2$/i
@@ -69,3 +70,26 @@ for (const file of await filesIn(root)) {
 if (!hasFluentFont) throw new Error('Missing bundled Fluent System Icons')
 
 console.log('Library artifact has its entry points and contains no Gallery components, Windows font files, unresolved CSS declarations, or root-relative media Worker URL.')
+
+const collection = new URL('../src/assets/FluentSystem/', import.meta.url)
+const manifest = JSON.parse(await readFile(new URL('provenance.json', collection), 'utf8'))
+const packageInfo = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+const expectedAssets = {
+  './fluent-system.css': 'fluent-system.css',
+  './fluent-system-catalog': 'catalog.json',
+  './fluent-system-vectors': 'vectors.json',
+}
+if (!packageInfo.files.includes('src/assets/FluentSystem')) throw new Error('Full Fluent catalog is not packaged')
+for (const [key, file] of Object.entries(expectedAssets)) {
+  if (packageInfo.exports[key] !== './src/assets/FluentSystem/' + file) throw new Error('Missing Fluent export: ' + key)
+  await access(new URL(file, collection))
+}
+for (const [file, expected] of Object.entries(manifest.hashes)) {
+  if (!/^FluentSystemIcons-(?:Regular|Filled|Light|Resizable)\.woff2$/.test(file)) throw new Error('Unexpected Fluent font file')
+  const bytes = await readFile(new URL(file, collection))
+  if (createHash('sha256').update(bytes).digest('hex') !== expected) throw new Error('Fluent font bytes differ from pinned upstream: ' + file)
+}
+const catalog = JSON.parse(await readFile(new URL('catalog.json', collection), 'utf8'))
+const vectors = JSON.parse(await readFile(new URL('vectors.json', collection), 'utf8'))
+if (Object.keys(catalog).length !== manifest.names || Object.keys(vectors).length !== manifest.vectorVariants) throw new Error('Incomplete Fluent catalog')
+console.log('Full Fluent catalogue matches its pinned manifest; the four local font assets retain their upstream bytes.')

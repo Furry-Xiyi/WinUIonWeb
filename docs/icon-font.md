@@ -39,3 +39,13 @@ Use `stem@20` or `stem@20:filled` only after verifying the upstream optical size
 ### WinUI Hub reference
 
 [WinUI Hub's Fluent System catalog](https://winuihub.com/icons/fluent-system/) uses the same pinned MIT Microsoft upstream (e4d15ea). Its [Segoe catalog](https://winuihub.com/icons/) is a code-point and appearance reference, not a font payload. Compatibility aliases are rebuilt from the Microsoft upstream fonts above; Hub grid font code points and Windows font outlines are not copied. The added aliases retain their existing WinUI codes, while all previous glyph data and metrics stay unchanged.
+
+### Complete Fluent System collection
+
+The default Gallery Iconography view lists **all 3,043 names** at the pinned upstream commit, with the original size, locale, and style variants (Regular, Filled, Light, Color and Resizable). The WinUI code-point view is retained for existing XAML; the two code-point spaces are not interchangeable.
+
+- `winuionweb/fluent-system.css` adds the four original Microsoft WOFF2 fonts as local, lazily loaded CSS families.
+- `winuionweb/fluent-system-catalog` exports the name-to-variants JSON. A variant is `[size, value, locale, resizableStyle]`. For a numeric value, render with `String.fromCodePoint(value)` and `FontFamily="Fluent System Icons Regular"` (or Filled, Light, Resizable). For a string value, look it up in `winuionweb/fluent-system-vectors` for the original SVG. Color and non-font variants are used as images, not inserted as raw HTML.
+- Regenerate with `python scripts/build-fluent-system-catalog.py fluentui-system-icons-<commit>.tar.gz`, then run `python scripts/check-fluent-system-catalog.py`. The build never reads any installed Windows font. The core stylesheet remains lightweight and does not load the full collection until imported.
+
+The [MIT distribution and upstream commit](https://winuihub.com/attribution/) match WinUI Hub's open Fluent reference. The Gallery does not copy WinUI Hub's interface, search model, or Segoe previews.

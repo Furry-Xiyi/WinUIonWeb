@@ -1,0 +1,23 @@
+@font-face {
+  font-family: 'Fluent System Icons Regular';
+  src: url('./FluentSystemIcons-Regular.woff2') format('woff2');
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Fluent System Icons Filled';
+  src: url('./FluentSystemIcons-Filled.woff2') format('woff2');
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Fluent System Icons Light';
+  src: url('./FluentSystemIcons-Light.woff2') format('woff2');
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Fluent System Icons Resizable';
+  src: url('./FluentSystemIcons-Resizable.woff2') format('woff2');
+  font-display: block;
+}
