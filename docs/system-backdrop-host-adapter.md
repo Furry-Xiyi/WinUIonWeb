@@ -429,3 +429,8 @@ layer's CSS offset/size without reading the wallpaper again or reapplying the
 material. Continue using Subscribe for appearance, wallpaper and display changes.
 Software Mica softens the cached still wallpaper; it cannot use the platform
 compositor's continuous live backdrop sampling.
+
+
+## Wallpaper Mica motion
+
+Set `CompositorMotion: true` on a wallpaper source to opt into a retained image layer that follows window geometry using transforms. The wallpaper remains in screen coordinates and is not reprocessed during a drag. Hosts should report current content bounds and coalesce pending geometry updates; compositor and renderer scheduling still determine when updates become visible. Native system backdrops are unaffected.

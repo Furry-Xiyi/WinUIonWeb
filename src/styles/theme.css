@@ -1173,3 +1173,16 @@ html.theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scope.theme-dark 
   background-image: var(--winui-mica-image, none); background-repeat: no-repeat;
   background-position: var(--winui-mica-position, center); background-size: var(--winui-mica-size, cover);
 }
+
+/* A standalone clip contains a small retained image texture: window movement is
+   translation of the same texture, not repeated background-position paints. */
+[data-winui-wallpaper-mica][data-winui-mica-composited]::before { background-image: none; }
+[data-winui-mica-texture-clip] {
+  position: absolute; inset: 0; overflow: hidden; border-radius: inherit;
+  z-index: -1; pointer-events: none; display: block; margin: 0; padding: 0;
+}
+[data-winui-mica-image-layer] {
+  position: absolute; display: block; inset: 0 auto auto 0; margin: 0; padding: 0;
+  border: 0; max-width: none; max-height: none; transform-origin: 0 0;
+  will-change: transform; pointer-events: none;
+}

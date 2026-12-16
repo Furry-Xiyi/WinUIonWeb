@@ -35,6 +35,8 @@ export interface MicaWallpaperFrame {
   Geometry?: MicaWallpaperViewportGeometry
 }
 export interface MicaWallpaperSource {
+  /** Translate a retained wallpaper texture instead of repainting background-position on each move. */
+  CompositorMotion?: boolean
   Read(target: SystemBackdropHostTarget, theme: 'Light' | 'Dark'): Promise<MicaWallpaperFrame | null> | MicaWallpaperFrame | null
   /** Signals wallpaper changes or movement of the native window. */
   Subscribe?(target: SystemBackdropHostTarget, listener: () => void): () => void
@@ -178,16 +180,27 @@ export async function composeMicaWallpaper(doc: Document, frame: MicaWallpaperFr
   return result
 }
 
-function makeMicaLayer(element: HTMLElement) {
+function makeMicaLayer(element: HTMLElement, compositorMotion = false) {
   const owner = element.ownerDocument.defaultView
   let frame: MicaWallpaperFrame | undefined
   let ownedPosition = false
   let active = false
   let localX = 0, localY = 0
+  let textureClip: HTMLElement | undefined
+  let texture: HTMLImageElement | undefined
+  let textureSource: string | undefined
+  let textureRevision = 0
   const originalPosition = element.style.position
   const place = () => {
     if (!frame || !element.isConnected) return
-    const position = (frame.X - localX) + 'px ' + (frame.Y - localY) + 'px'
+    const x = frame.X - localX, y = frame.Y - localY
+    if (texture?.naturalWidth && texture.naturalHeight) {
+      const motion = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' +
+        frame.Width / texture.naturalWidth + ',' + frame.Height / texture.naturalHeight + ')'
+      if (texture.style.transform !== motion) texture.style.transform = motion
+      return
+    }
+    const position = x + 'px ' + y + 'px'
     const size = frame.Width + 'px ' + frame.Height + 'px'
     if (element.style.getPropertyValue('--winui-mica-position') !== position)
       element.style.setProperty('--winui-mica-position', position)
@@ -202,6 +215,44 @@ function makeMicaLayer(element: HTMLElement) {
     place()
   }
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(geometry) : undefined
+  const prepareTexture = (source: string) => {
+    if (!compositorMotion || source === textureSource) return
+    textureSource = source
+    const revision = ++textureRevision
+    const next = element.ownerDocument.createElement('img')
+    next.alt = ''
+    next.draggable = false
+    next.decoding = 'async'
+    next.dataset.winuiMicaImageLayer = ''
+    next.src = source
+    // The CSS backdrop stays intact until the retained texture decodes.
+    void next.decode().then(() => {
+      if (!active || revision !== textureRevision || !element.isConnected || !next.naturalWidth || !next.naturalHeight) return
+      if (!textureClip) {
+        textureClip = element.ownerDocument.createElement('span')
+        textureClip.dataset.winuiMicaTextureClip = ''
+        textureClip.setAttribute('aria-hidden', 'true')
+        // Out of flow: never wrap or clip the application's content.
+        element.prepend(textureClip)
+      }
+      next.style.width = next.naturalWidth + 'px'
+      next.style.height = next.naturalHeight + 'px'
+      texture?.remove()
+      texture = next
+      textureClip.append(next)
+      place()
+      element.dataset.winuiMicaComposited = ''
+      element.style.removeProperty('--winui-mica-position')
+      element.style.removeProperty('--winui-mica-size')
+    }).catch(() => {
+      if (revision !== textureRevision) return
+      texture = undefined
+      textureClip?.remove()
+      textureClip = undefined
+      delete element.dataset.winuiMicaComposited
+      place()
+    })
+  }
   return {
     paint(next: MicaWallpaperFrame, image: string, fallback: string) {
       frame = next
@@ -216,6 +267,7 @@ function makeMicaLayer(element: HTMLElement) {
       element.style.setProperty('--winui-mica-image', 'url("' + image + '")')
       element.style.setProperty('--winui-mica-fallback', plainColor(fallback))
       geometry()
+      prepareTexture(image)
     },
     move(next: MicaWallpaperViewport) {
       if (!active || !frame) return
@@ -225,6 +277,10 @@ function makeMicaLayer(element: HTMLElement) {
     clear() {
       if (!active) return
       active = false; frame = undefined
+      ++textureRevision
+      textureClip?.remove()
+      texture = undefined; textureClip = undefined; textureSource = undefined
+      delete element.dataset.winuiMicaComposited
       for (const name of ['image', 'position', 'size', 'fallback']) element.style.removeProperty('--winui-mica-' + name)
       delete element.dataset.winuiWallpaperMica
       owner?.removeEventListener('resize', geometry)
@@ -286,7 +342,7 @@ export function createWallpaperMicaHostAdapter(base: SystemBackdropHostAdapter, 
       let current = layers.get(target)
       if (current?.element !== element) {
         clear(target)
-        current = { element, layer: makeMicaLayer(element) }
+        current = { element, layer: makeMicaLayer(element, wallpaper.CompositorMotion === true) }
         layers.set(target, current)
       }
       const viewport = latestViewport.get(target)
