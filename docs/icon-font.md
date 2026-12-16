@@ -35,3 +35,7 @@ Use `stem@20` or `stem@20:filled` only after verifying the upstream optical size
 `scripts/fluent-icon-authored.json` contains original compatibility drawings (MIT), including ink fill fragments and their outlines. Layer partners share an advance, origin, scale, and SVG viewBox. The Gallery indexes SVG data by WinUI codepoint, not the upstream glyph name: the same Fluent name can be used at different sizes or origins. Never substitute a complete filled icon for an isolated color layer.
 
 [JFLib's WinUI codepoints](https://github.com/JFLibrary/JFLib/blob/e5088232ff60e3c8a885b47c971ef9193f2657ca/tools/icons.txt) and [Fluent glyph choices](https://github.com/JFLibrary/JFLib/blob/e5088232ff60e3c8a885b47c971ef9193f2657ca/tools/icons_fluent.txt) are a second reference, matched by their semantic identifiers. We verify against Windows glyphs before adopting their choices (for example, use a plain magnifier for Zoom, but keep the individual checkbox dash and ink color layers).
+
+### WinUI Hub reference
+
+[WinUI Hub's Fluent System catalog](https://winuihub.com/icons/fluent-system/) uses the same pinned MIT Microsoft upstream (e4d15ea). Its [Segoe catalog](https://winuihub.com/icons/) is a code-point and appearance reference, not a font payload. Compatibility aliases are rebuilt from the Microsoft upstream fonts above; Hub grid font code points and Windows font outlines are not copied. The added aliases retain their existing WinUI codes, while all previous glyph data and metrics stay unchanged.

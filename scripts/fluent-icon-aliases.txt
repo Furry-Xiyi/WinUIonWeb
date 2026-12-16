@@ -836,3 +836,22 @@ E970 chevron_right@16:filled
 EB90 dismiss_circle@24:filled
 EC7A wrench_screwdriver@20
 ED21 arrow_counterclockwise@24
+
+# WinUI Hub reference and pinned Microsoft Fluent original outlines.
+E741 arrow_down_right
+E742 arrow_up_left
+E777 arrow_counterclockwise
+E92F keyboard_dock
+E935 triangle_up:filled
+E936 triangle_down:filled
+E937 triangle_right:filled
+E938 triangle_left:filled
+EC91 uninstall_app
+ECC5 arrow_clockwise
+ED33 headphones_sound_wave
+ED60 eraser
+ED61 eraser_small
+EDB1 important:filled
+F386 checkmark_circle:filled
+F739 history
+F83D power
