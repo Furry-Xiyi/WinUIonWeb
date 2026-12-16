@@ -15,3 +15,5 @@ export * from './windowing/applicationWindowBackdrop'
 export { getDesktopAcrylicBrushProfile, type SystemBackdropBrushProfile } from './components/systemBackdropBrush'
 export * from './windowing/appWindow'
 export { inkHapticsHostKey, type InkHapticsHost } from './components/inkHapticsHost'
+
+export { createWallpaperMicaHostAdapter, composeMicaWallpaper, resolveMicaWallpaperViewport, type MicaWallpaperFrame, type MicaWallpaperSource, type MicaWallpaperViewportGeometry, type MicaWallpaperViewport } from './components/micaWallpaper'

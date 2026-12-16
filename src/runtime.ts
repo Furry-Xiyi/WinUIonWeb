@@ -161,3 +161,8 @@ export type { UISettingsHostAdapter, UISettingsMaterialPolicy } from './componen
 export * from './components/easingFunctions'
 export * from './components/connectedAnimation'
 export { contextRequestPoint } from './components/pointerInput'
+
+export { createWallpaperMicaHostAdapter, composeMicaWallpaper, type MicaWallpaperFrame, type MicaWallpaperSource } from './components/micaWallpaper'
+
+export { default as Window } from './components/Window.vue'
+export { WindowSystemBackdrop } from './components/systemBackdropXaml'

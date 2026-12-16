@@ -4,10 +4,10 @@ import { attachSystemBackdropWindow, getSystemBackdropHostAdapter, SystemBackdro
 
 export const applicationWindowBackdropKey = Symbol.for('WinUI.ApplicationWindowBackdrop')
 
-export type ApplicationWindowBackdropMaterial = 'Mica' | 'Acrylic' | 'AcrylicThin'
+export type ApplicationWindowBackdropMaterial = 'Mica' | 'MicaAlt' | 'Acrylic' | 'AcrylicThin'
 
 const backdropForMaterial = (material: ApplicationWindowBackdropMaterial): SystemBackdropConfig => {
-  if (material === 'Mica') return { Type: 'Mica', Kind: 'Base' }
+  if (material === 'Mica' || material === 'MicaAlt') return { Type: 'Mica', Kind: material === 'MicaAlt' ? 'BaseAlt' : 'Base' }
   return { Type: 'DesktopAcrylic', Kind: material === 'AcrylicThin' ? 'Thin' : 'Base' }
 }
 
@@ -55,11 +55,11 @@ export async function connectApplicationWindowBackdrop(element: HTMLElement, opt
       const target = await adapter.AttachWindow!(content, value)
       try {
         const capabilities = await adapter.GetCapabilities(target)
-        if (!capabilities.NativeSystemBackdrop) throw new SystemBackdropWindowError('HostUnavailable', 'The application host does not expose the native desktop compositor.')
+        if (!capabilities.NativeSystemBackdrop && !capabilities.WallpaperMica) throw new SystemBackdropWindowError('HostUnavailable', 'The application host does not expose a native backdrop or desktop wallpaper.')
         const supported = capabilities.SupportedMaterials.includes(backdrop.Type)
           && (backdrop.Type !== 'Mica' || !capabilities.SupportedMicaKinds || capabilities.SupportedMicaKinds.includes(backdrop.Kind))
           && (backdrop.Type !== 'DesktopAcrylic' || !capabilities.SupportedDesktopAcrylicKinds || capabilities.SupportedDesktopAcrylicKinds.includes(backdrop.Kind))
-        if (!supported) throw new SystemBackdropWindowError('HostUnavailable', `The application host does not support native ${backdrop.Type} ${backdrop.Kind}.`)
+        if (!supported && !capabilities.WallpaperMica) throw new SystemBackdropWindowError('HostUnavailable', `The application host does not support native ${backdrop.Type} ${backdrop.Kind}.`)
         return target
       } catch (error) {
         // Capability validation precedes shared-handle ownership.

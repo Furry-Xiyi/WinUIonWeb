@@ -389,3 +389,43 @@ The surface also accepts official `{x:Bind ...}`, `{StaticResource ...}` and
 connected surface/window. The XAML declarations live in
 `systemBackdropXaml.ts`; the material classes live in the framework-independent
 `systemBackdrop.ts` module.
+
+## Declarative Window Mica
+
+    <Window Title="Example">
+        <Window.SystemBackdrop>
+            <MicaBackdrop Kind="Base" />
+        </Window.SystemBackdrop>
+        <Grid />
+    </Window>
+
+Register a host with setSystemBackdropHostAdapter or provide it using
+systemBackdropHostAdapterKey. Window attaches to the window that already
+hosts its live root; it does not open a second window. BaseAlt uses the same
+declaration. Inline use keeps the separate SystemBackdropElement.SystemBackdrop syntax.
+
+On Windows, prefer the native host. On other desktops a trusted host can wrap
+its window adapter in createWallpaperMicaHostAdapter, and provide a desktop
+wallpaper image, sizing mode, and its position relative to the window.
+This opt-in wallpaper material is composed by the library, shared by the window
+and its inline surfaces. It is not an operating-system compositor or an Acrylic
+blur. The browser adapter alone still reports no desktop material. No wallpaper
+or policy-disabled states retain the existing solid-color fallback.
+
+### Wallpaper coordinate space
+
+Desktop hosts can pass MicaWallpaperFrame.Geometry with full display bounds,
+the window client rectangle and effective content zoom. All rectangles use
+desktop device-independent pixels; do not divide by the monitor scale again.
+The public resolveMicaWallpaperViewport function converts to renderer CSS pixels.
+It returns Screen positioning if the global position is available and Centered
+otherwise. Native Wayland hosts should set Origin to Unknown rather than
+treating the compositor placeholder origin as screen coordinates.
+A centered crop is a fallback, not a claim that the image tracks movement.
+Existing providers can continue passing the viewport-relative X/Y/Width/Height.
+
+Use MicaWallpaperSource.SubscribeGeometry for dragging. It updates the existing
+layer's CSS offset/size without reading the wallpaper again or reapplying the
+material. Continue using Subscribe for appearance, wallpaper and display changes.
+Software Mica softens the cached still wallpaper; it cannot use the platform
+compositor's continuous live backdrop sampling.

@@ -184,3 +184,8 @@ export * from './components/pagerControlRuntime'
 export { default as LayoutPanel } from './components/LayoutPanel.vue'
 
 export type { LayoutPanelLayout } from './components/layoutPanelLayouts'
+
+export { createWallpaperMicaHostAdapter, composeMicaWallpaper, resolveMicaWallpaperViewport, type MicaWallpaperFrame, type MicaWallpaperSource, type MicaWallpaperViewportGeometry, type MicaWallpaperViewport } from './components/micaWallpaper'
+
+export { default as Window } from './components/Window.vue'
+export { WindowSystemBackdrop } from './components/systemBackdropXaml'

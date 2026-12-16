@@ -34,3 +34,5 @@ export { createAcrylicMaterialStyle } from './components/AcrylicBrush'
 export { getDesktopAcrylicBrushProfile, type SystemBackdropBrushProfile } from './components/systemBackdropBrush'
 
 export { ElementSoundKind, ElementSoundMode, ElementSoundPlayer, ElementSoundPlayerState, ElementSpatialAudioMode } from './components/ElementSoundPlayer'
+
+export { createWallpaperMicaHostAdapter, composeMicaWallpaper, resolveMicaWallpaperViewport, type MicaWallpaperFrame, type MicaWallpaperSource, type MicaWallpaperViewportGeometry, type MicaWallpaperViewport } from './components/micaWallpaper'

@@ -35,6 +35,8 @@ export interface SystemBackdropCapabilities {
   NativeSystemBackdrop: boolean
   /** Local preview of system materials without changing the host window. */
   PreviewSystemBackdrop?: boolean
+  /** The host supplies a desktop wallpaper to the library compositor. */
+  WallpaperMica?: boolean
   SupportedMaterials: readonly SystemBackdropType[]
   SupportedMicaKinds?: readonly ('Base' | 'BaseAlt')[]
   SupportedDesktopAcrylicKinds?: readonly ('Base' | 'Thin')[]
@@ -407,7 +409,8 @@ async function connectTarget(target: SystemBackdropHostTarget, adapter: SystemBa
         const supported = !backdrop || capabilities.SupportedMaterials.includes(backdrop.Type)
           && (backdrop.Type !== 'Mica' || !capabilities.SupportedMicaKinds || capabilities.SupportedMicaKinds.includes(backdrop.Kind))
           && (backdrop.Type !== 'DesktopAcrylic' || !capabilities.SupportedDesktopAcrylicKinds || capabilities.SupportedDesktopAcrylicKinds.includes(backdrop.Kind))
-        if (backdrop && !capabilities.NativeSystemBackdrop && !capabilities.PreviewSystemBackdrop) reason = 'NativeBackdropUnavailable'
+        const wallpaperMica = capabilities.WallpaperMica && backdrop?.Type === 'Mica'
+        if (backdrop && !capabilities.NativeSystemBackdrop && !capabilities.PreviewSystemBackdrop && !wallpaperMica) reason = 'NativeBackdropUnavailable'
         else if (backdrop && config.IsHighContrast) reason = 'HighContrast'
         else if (backdrop && !config.IsTransparencyEnabled) reason = 'TransparencyDisabled'
         else if (backdrop && config.IsEnergySaverEnabled) reason = 'EnergySaver'
@@ -419,7 +422,7 @@ async function connectTarget(target: SystemBackdropHostTarget, adapter: SystemBa
         // A supported native controller keeps its target while its policy
         // selects the official inactive/high-contrast fallback. Clearing the
         // material on blur would discard the controller's own fallback.
-        const hostBackdrop = (capabilities.NativeSystemBackdrop || capabilities.PreviewSystemBackdrop) && supported ? backdrop : null
+        const hostBackdrop = (capabilities.NativeSystemBackdrop || capabilities.PreviewSystemBackdrop || wallpaperMica) && supported ? backdrop : null
         if (await adapter.ApplyBackdrop(target, hostBackdrop, config)) {
           applied = reason ? null : backdrop
         }

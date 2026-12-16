@@ -56,8 +56,9 @@ import Rectangle from './Rectangle.vue'
 import RadialGradientBrush from './RadialGradientBrush.vue'
 import ThemeShadow from './ThemeShadow.vue'
 import SystemBackdropElement from './SystemBackdropElement.vue'
+import XamlWindow from './Window.vue'
 import TitleBar from './TitleBar.vue'
-import { MicaBackdrop, DesktopAcrylicBackdrop, SystemBackdropElementSystemBackdrop } from './systemBackdropXaml'
+import { MicaBackdrop, DesktopAcrylicBackdrop, SystemBackdropElementSystemBackdrop, WindowSystemBackdrop } from './systemBackdropXaml'
 import { Line, Polyline, Polygon, Path, GeometryGroup, LineGeometry, EllipseGeometry, RectangleGeometry } from './Shapes'
 import Ellipse from './Ellipse.vue'
 import ItemsRepeaterScrollHost from './ItemsRepeaterScrollHost.vue'
@@ -473,6 +474,8 @@ export function registerWinUIComponents(app: App): void {
   app.component('TitleBar', TitleBar)
   for (const property of ['Resources', 'IconSource', 'LeftHeader', 'Content', 'RightHeader'] as const) app.component(`TitleBar.${property}`, TitleBar[property])
   app.component('SystemBackdropElement.SystemBackdrop', SystemBackdropElementSystemBackdrop)
+  app.component('Window', XamlWindow)
+  app.component('Window.SystemBackdrop', WindowSystemBackdrop)
   app.component('MicaBackdrop', MicaBackdrop)
   app.component('DesktopAcrylicBackdrop', DesktopAcrylicBackdrop)
   app.component('Line', Line)

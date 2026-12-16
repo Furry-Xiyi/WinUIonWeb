@@ -35,3 +35,8 @@ export const SystemBackdropElementSystemBackdrop = defineComponent({
   name: 'SystemBackdropElement.SystemBackdrop', __systemBackdropProperty: true,
   setup() { return () => null },
 })
+
+export const WindowSystemBackdrop = defineComponent({
+  name: 'Window.SystemBackdrop', __systemBackdropProperty: true,
+  setup() { return () => null },
+})

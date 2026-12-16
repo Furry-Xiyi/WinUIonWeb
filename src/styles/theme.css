@@ -1164,3 +1164,12 @@ html.theme-dark, .example-theme-wrapper.theme-dark, .win-theme-scope.theme-dark 
   background-image: var(--WinUISystemBackdropNoise);
   background-size: 256px 256px; background-repeat: repeat; opacity: .02;
 }
+
+/* Composited desktop wallpaper; no backdrop-filter or capture of other windows. */
+[data-winui-wallpaper-mica] { isolation: isolate; }
+[data-winui-wallpaper-mica]::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  border-radius: inherit; background-color: var(--winui-mica-fallback, Canvas);
+  background-image: var(--winui-mica-image, none); background-repeat: no-repeat;
+  background-position: var(--winui-mica-position, center); background-size: var(--winui-mica-size, cover);
+}

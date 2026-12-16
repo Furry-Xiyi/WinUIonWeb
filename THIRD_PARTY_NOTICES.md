@@ -55,3 +55,7 @@ The eleven WAVs in `src/assets/Sounds` contain the original mono, 48 kHz,
 16-bit PCM samples from [Microsoft UI XAML](https://github.com/microsoft/microsoft-ui-xaml/tree/ce0653ba2b8b2ec1094f2a3eef2f7c506ff13bda/dxaml/xcp/dxaml/sounds),
 with RIFF/WAVE headers added for Web Audio. Copyright (c) Microsoft
 Corporation. See [WinUI.LICENSE.txt](docs/WinUI.LICENSE.txt) (MIT).
+
+## Mica For UWP
+
+The wallpaper compositor's two blend stages reference [Mica For UWP](https://github.com/wherewhere/Mica-For-UWP). Copyright (c) 2021 wherewhere. See [MIT license](docs/MicaForUWP.LICENSE.txt).
