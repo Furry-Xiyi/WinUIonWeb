@@ -17,7 +17,7 @@ export default { Resources: StackPanelResources, Background: brushProperty('Stac
 </script>
 
 <script setup lang="ts">
-import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onMounted, onUpdated, provide, ref, unref, useSlots, watch, type ComputedRef, type VNode } from 'vue'
+import { cloneVNode, Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onMounted, onUpdated, provide, ref, Text, unref, useSlots, watch, type ComputedRef, type VNode } from 'vue'
 import { alignment, applyStackChildren, cssLength, useLayoutObserver, xamlThickness } from './layout'
 import { normalizeXamlNodes, resolveXamlValue, updateXamlBinding, xamlItemContextKey } from './xamlRuntime'
 import { resolveBrushStyle } from './AcrylicBrush'
@@ -86,12 +86,13 @@ const childrenOf = (node: VNode): VNode[] => {
 const flatten = (nodes: VNode[]): VNode[] => nodes.flatMap((node) => node?.type === Fragment ? flatten(childrenOf(node)) : node ? [node] : [])
 const isResources = (node: VNode) => nodeName(node) === 'StackPanel.Resources'
 const itemContext = inject(xamlItemContextKey, undefined)
-const nodes = computed(() => {
+const rawNodes = computed(() => {
   // DataTemplate hosts are reused by collection controls. Track the current
   // item so materialized bindings are rebuilt when the selected item changes.
   unref(itemContext)
-  return flatten(slots.default?.() ?? [])
+  return slots.default?.() ?? []
 })
+const nodes = computed(() => flatten(rawNodes.value))
 const inheritedPrimitives = inject(xamlPrimitiveResourceKey, null)
 const localPrimitives = primitiveResourceScope(() => nodes.value)
 provide(xamlPrimitiveResourceKey, primitiveResourceScope(() => nodes.value, inheritedPrimitives))
@@ -128,7 +129,16 @@ const ContentOutlet = defineComponent({
       const declarations: Record<string, VNode> = {}
       for (const resource of nodes.value.filter(isResources)) collectXamlResources(childrenOf(resource), declarations)
       brushResources.sync(declarations)
-      const content = nodes.value.filter((node) => !isResources(node) && !isBrushProperty(node)).map((node) => {
+      const renderNode = (node: VNode): VNode[] => {
+        if (!node || isResources(node) || isBrushProperty(node)) return []
+        if (node.type === Fragment) {
+          const children = childrenOf(node).flatMap(renderNode)
+          // Preserve Fragment boundaries and keys so keyed template v-for
+          // branches (e.g. v-if/v-else inside StackPanel) do not collapse to
+          // colliding sibling keys during Vue patching.
+          return children.length ? [h(Fragment, node.key != null ? { key: node.key } : null, children)] : []
+        }
+        if (node.type === Comment || node.type === Text) return [node]
         const defaults = implicitStyles.value[nodeName(node)]
         const childProps = { ...defaults, ...(node.props ?? {}) }
         // Controls can set their own FrameworkElement alignment defaults
@@ -148,9 +158,9 @@ const ContentOutlet = defineComponent({
           'data-stack-panel-height': resolve(childProps.Height) ?? ''
         })
         clone.ref = node.ref
-        return clone
-      })
-      return h(Fragment, normalizeXamlNodes(content, instance))
+        return [clone]
+      }
+      return h(Fragment, normalizeXamlNodes(rawNodes.value.flatMap(renderNode), instance))
     }
   }
 })
