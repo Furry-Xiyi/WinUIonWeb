@@ -27,6 +27,8 @@ export interface SwipeControlApi {
   IsTabStop: boolean;
   Content: unknown;
   ContentTemplate: unknown;
+  ContentTemplateSelector:unknown;
+  ContentTransitions:unknown;
   DataContext: unknown;
   readonly Element: HTMLElement | undefined;
 }

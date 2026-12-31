@@ -1,0 +1,5 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Double x:Key="ButtonWidth">180</x:Double>
+  <Style x:Key="Base" TargetType="Button"><Setter Property="Width" Value="{StaticResource ButtonWidth}"/><Setter Property="Height" Value="56"/></Style>
+  <Style TargetType="Button" BasedOn="{StaticResource Base}"><Setter Property="Content" Value="URI default"/></Style>
+</ResourceDictionary>

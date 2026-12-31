@@ -1,0 +1,122 @@
+/* Explicit XAML UIElement state overrides the host's default CSS only. */
+[data-winui-fe-collapsed] { display: none !important; }
+@property --winui-fe-theme-transition-alpha { syntax: "<number>"; initial-value: 1; inherits: false; }
+[data-winui-fe-opacity] { opacity: calc(var(--winui-fe-opacity) * var(--winui-fe-theme-transition-alpha)) !important; }
+[data-winui-fe-nohit], [data-winui-fe-nohit] *, [data-winui-fe-disabled], [data-winui-fe-disabled] * { pointer-events: none !important; }
+[data-winui-fe-flow="rtl"] { direction: rtl !important; }
+[data-winui-fe-flow="ltr"] { direction: ltr !important; }
+[data-winui-fe-width] { width:var(--winui-fe-width) !important; }
+[data-winui-fe-height] { height:var(--winui-fe-height) !important; }
+[data-winui-fe-min-width] { min-width:var(--winui-fe-min-width) !important; }
+[data-winui-fe-min-height] { min-height:var(--winui-fe-min-height) !important; }
+[data-winui-fe-max-width] { max-width:var(--winui-fe-max-width) !important; }
+[data-winui-fe-max-height] { max-height:var(--winui-fe-max-height) !important; }
+[data-winui-fe-margin] { margin:var(--winui-fe-margin) !important; }
+[data-winui-fe-padding] { padding:var(--winui-fe-padding) !important; }
+[data-winui-fe-justify-self] { justify-self:var(--winui-fe-justify-self); }
+[data-winui-fe-align-self] { align-self:var(--winui-fe-align-self); }
+[data-winui-fe-translation] { translate:var(--winui-fe-translation); }
+[data-winui-fe-scale] { scale:var(--winui-fe-scale); }
+[data-winui-fe-rotation] { rotate:var(--winui-fe-rotation); }
+[data-winui-fe-transform-origin] { transform-origin:var(--winui-fe-transform-origin); }
+
+[data-winui-fe-background-color] { background-color:var(--winui-fe-background-color) !important; }
+[data-winui-fe-color] { color:var(--winui-fe-color) !important; }
+[data-winui-fe-border-color] { border-color:var(--winui-fe-border-color) !important; }
+[data-winui-fe-border-width] { border-style:solid; border-width:var(--winui-fe-border-width) !important; }
+[data-winui-fe-border-radius] { border-radius:var(--winui-fe-border-radius) !important; }
+[data-winui-fe-font-family] { font-family:var(--winui-fe-font-family) !important; }
+[data-winui-fe-font-size] { font-size:var(--winui-fe-font-size) !important; }
+[data-winui-fe-font-weight] { font-weight:var(--winui-fe-font-weight) !important; }
+[data-winui-fe-font-style] { font-style:var(--winui-fe-font-style) !important; }
+[data-winui-fe-font-stretch] { font-stretch:var(--winui-fe-font-stretch) !important; }
+[data-winui-fe-letter-spacing] { letter-spacing:var(--winui-fe-letter-spacing) !important; }
+[data-winui-fe-background-clip] { background-clip:var(--winui-fe-background-clip); }
+
+/* Only explicit caller overrides customize the keyboard focus indicator. */
+[data-winui-fe-systemfocus="off"]:focus-visible { outline:none !important; }
+[data-winui-fe-systemfocus="off"]:focus-visible > .win-focus-visual { opacity:0 !important; }
+[data-winui-fe-customfocus]:focus-visible:not(:has(> .win-focus-visual)) {
+  outline: var(--winui-fe-focus-primary-outline,2px) solid var(--winui-fe-focus-primary,var(--SystemControlFocusVisualPrimaryBrush)) !important;
+  outline-offset: var(--winui-fe-focus-margin,2px) !important;
+}
+[data-winui-fe-customfocus] > .win-focus-visual {
+  border-color: var(--winui-fe-focus-primary,var(--SystemControlFocusVisualPrimaryBrush));
+}
+[data-winui-fe-customfocus] > .win-focus-visual > .win-focus-visual-secondary {
+  border-color: var(--winui-fe-focus-secondary,var(--SystemControlFocusVisualSecondaryBrush));
+}
+
+[data-winui-fe-customfocus][style*="--winui-fe-focus-primary-width"] > .win-focus-visual { border-width:var(--winui-fe-focus-primary-width) !important; }
+[data-winui-fe-customfocus][style*="--winui-fe-focus-secondary-width"] > .win-focus-visual > .win-focus-visual-secondary { border-width:var(--winui-fe-focus-secondary-width) !important; }
+
+/* Opt-in web text scaling can be disabled on an individual XAML subtree.
+   Browser zoom, OS magnifier, and user-agent accessibility remain available. */
+[data-winui-fe-textscale="off"]:not(.win-font-icon-glyph) { --TextScaleFactor: 1; }
+[data-winui-fe-textscale="off"] {
+  --ControlContentThemeFontSize:var(--winui-font-Body-size);
+  --winui-font-Caption-size:12px; --winui-font-Caption-line:16px;
+  --winui-font-Body-size:14px; --winui-font-Body-line:20px;
+  --winui-font-BodyStrong-size:14px; --winui-font-BodyStrong-line:20px;
+  --winui-font-BodyLarge-size:18px; --winui-font-BodyLarge-line:24px;
+  --winui-font-BodyLargeStrong-size:18px; --winui-font-BodyLargeStrong-line:24px;
+  --winui-font-Subtitle-size:20px; --winui-font-Subtitle-line:28px;
+  --winui-font-Title-size:28px; --winui-font-Title-line:36px;
+  --winui-font-TitleLarge-size:40px; --winui-font-TitleLarge-line:52px;
+  --winui-font-Display-size:68px; --winui-font-Display-line:92px;
+  text-size-adjust:none;
+}
+html:has(meta[name="text-scale"][content="scale"]) [data-winui-fe-textscale="on"] {
+  --ControlContentThemeFontSize:var(--winui-font-Body-size);
+  --winui-font-Caption-size:.75rem; --winui-font-Caption-line:1rem;
+  --winui-font-Body-size:.875rem; --winui-font-Body-line:1.25rem;
+  --winui-font-BodyStrong-size:.875rem; --winui-font-BodyStrong-line:1.25rem;
+  --winui-font-BodyLarge-size:1.125rem; --winui-font-BodyLarge-line:1.5rem;
+  --winui-font-BodyLargeStrong-size:1.125rem; --winui-font-BodyLargeStrong-line:1.5rem;
+  --winui-font-Subtitle-size:1.25rem; --winui-font-Subtitle-line:1.75rem;
+  --winui-font-Title-size:1.75rem; --winui-font-Title-line:2.25rem;
+  --winui-font-TitleLarge-size:2.5rem; --winui-font-TitleLarge-line:3.25rem;
+  --winui-font-Display-size:4.25rem; --winui-font-Display-line:5.75rem;
+  text-size-adjust:auto;
+}
+@media (forced-colors: active) {
+  [data-winui-fe-contrast="none"] { forced-color-adjust:none !important; }
+  [data-winui-fe-contrast="auto"] { forced-color-adjust:auto !important; }
+  [data-winui-fe-contrast="auto"][data-winui-fe-nonzero-opacity] { opacity:1 !important; }
+}
+
+[data-winui-fe-clip] { clip-path:var(--winui-fe-clip); }
+
+/* Apply explicit content alignment to content presenters, never move the glyph. */
+.win-checkbox[data-winui-fe-content-h] > .checkbox-content,
+.win-radio-button[data-winui-fe-content-h] > .win-radio-content {
+  flex:1; display:flex; justify-content:var(--winui-fe-content-h);
+}
+.win-checkbox[data-winui-fe-content-v] > .checkbox-content,
+.win-radio-button[data-winui-fe-content-v] > .win-radio-content {
+  align-self:stretch; display:flex; align-items:var(--winui-fe-content-v); margin-top:0; padding-top:0;
+}
+
+@property --winui-fe-translation-x { syntax:"<length>"; inherits:false; initial-value:0px; }
+@property --winui-fe-translation-y { syntax:"<length>"; inherits:false; initial-value:0px; }
+@property --winui-fe-translation-z { syntax:"<length>"; inherits:false; initial-value:0px; }
+@property --winui-fe-scale-x { syntax:"<number>"; inherits:false; initial-value:1; }
+@property --winui-fe-scale-y { syntax:"<number>"; inherits:false; initial-value:1; }
+@property --winui-fe-scale-z { syntax:"<number>"; inherits:false; initial-value:1; }
+[data-winui-fe-vector-translation] {translate:var(--winui-fe-translation-x) var(--winui-fe-translation-y) var(--winui-fe-translation-z);}
+[data-winui-fe-vector-scale] {scale:var(--winui-fe-scale-x) var(--winui-fe-scale-y) var(--winui-fe-scale-z);}
+
+/* Border/Grid translate their template with transform; avoid applying it twice when using an explicit per-axis transition. */
+[data-winui-fe-owned-translation] {transform:none!important;}
+
+[data-winui-fe-scroll-anchor="none"] {overflow-anchor:none;}
+[data-winui-fe-scroll-anchor="auto"] {overflow-anchor:auto;}
+
+[data-winui-fe-perspective] {perspective:var(--winui-fe-perspective);perspective-origin:var(--winui-fe-perspective-origin);transform-style:preserve-3d;}
+
+.win-keytip{position:fixed;z-index:2147483647;min-width:20px;height:20px;padding:1px 4px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:12px/16px "Segoe UI",sans-serif;border:1px solid var(--ControlStrokeColorDefaultBrush,#808080);border-radius:4px;box-shadow:0 2px 4px #0002;pointer-events:none;}
+
+.win-gamepad-cursor{position:fixed;width:14px;height:14px;border-radius:50%;border:2px solid #fff;background:#202020;box-shadow:0 0 0 1px #000;transform:translate(-50%,-50%);z-index:2147483647;pointer-events:none}
+[data-winui-gamepad-engaged]{outline:2px solid var(--FocusStrokeColorOuterBrush,currentColor);outline-offset:-2px}
+
+[data-winui-fe-composite]{mix-blend-mode:var(--winui-fe-composite) !important;}

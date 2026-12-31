@@ -1,4 +1,7 @@
-import { cloneVNode, Fragment, getCurrentInstance, h, isRef, type ComponentInternalInstance, type VNode } from 'vue'
+import { getFrameworkElementProperty, hasFrameworkElementOverride, isFrameworkElementComponent, isFrameworkElementProperty, setFrameworkElementProperty } from './frameworkElementBase'
+import { resolveFrameworkStyle } from './frameworkStyles'
+import { resolveDefaultStyleResource } from './defaultStyleResource'
+import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, isRef, provide, type PropType, type ComponentInternalInstance, type VNode } from 'vue'
 import { informationControlResources } from './informationControlResources'
 import { buttonResources } from './buttonResources'
 import { dropDownButtonResources } from './dropDownButtonResources'
@@ -14,6 +17,7 @@ import { selectorBarResources } from './selectorBarResources'
 import { tabViewResources } from './tabViewResources'
 import { swipeControlResources } from './swipeControlResources'
 import { textControlResources } from './textControlResources'
+import { resolveRevealResource } from './RevealBrush'
 import { resolveAcrylicResource } from './AcrylicBrush'
 
 type Scope = Record<string, unknown>
@@ -43,13 +47,13 @@ export const eventNames = new Set([
   'SuggestionChosen', 'PasswordChanged', 'PasswordChanging', 'BeforeTextChanging', 'TextChanging',
   'SelectionChanging', 'IsTextTrimmedChanged', 'Paste', 'CopyingToClipboard', 'CuttingToClipboard', 'ContextMenuOpening',
   'TextCompositionStarted', 'TextCompositionChanged', 'TextCompositionEnded', 'CandidateWindowBoundsChanged', 'Unloaded',
-  'ExecuteRequested', 'CanExecuteRequested', 'CanExecuteChanged', 'ContainerContentChanging', 'LayoutUpdated',
+  'ExecuteRequested', 'CanExecuteRequested', 'CanExecuteChanged', 'ContainerContentChanging', 'ChoosingItemContainer', 'ChoosingGroupHeaderContainer', 'ThumbnailRequested', 'TransitionCompleted', 'LayoutUpdated',
   'Click', 'Checked', 'Unchecked', 'Indeterminate', 'SelectionChanged', 'Invoked',
   'AddTabButtonClick', 'TabCloseRequested', 'CloseRequested', 'TabItemsChanged',
   'TabDragStarting', 'TabDragCompleted', 'TabDroppedOutside', 'TabStripDragOver', 'TabStripDrop',
   'TabTearOutWindowRequested', 'TabTearOutRequested', 'ExternalTornOutTabsDropping', 'ExternalTornOutTabsDropped', 'BringIntoViewRequested',
   'PivotItemLoading', 'PivotItemLoaded', 'PivotItemUnloading', 'PivotItemUnloaded',
-  'Selected', 'Select', 'ValueChanged', 'TextChanged', 'TextSubmitted',
+  'Selected', 'Select', 'IsEnabledChanged', 'ValueChanged', 'TextChanged', 'TextSubmitted',
   'IsCheckedChanged', 'IsOnChanged', 'Toggled',
   'DropDownOpened', 'DropDownClosed', 'Opening', 'Opened', 'Closing', 'Closed',
   'PaneOpening', 'PaneOpened', 'PaneClosing', 'PaneClosed', 'BackRequested', 'DisplayModeChanged',
@@ -57,18 +61,41 @@ export const eventNames = new Set([
   'Expanding', 'Expanded', 'Collapsing', 'Collapsed',
   'DateChanged', 'SelectedDateChanged', 'SelectedDatesChanged', 'TimeChanged', 'SelectedTimeChanged', 'CalendarViewDayItemChanging', 'ColorChanged', 'QuerySubmitted', 'ItemClick', 'ItemClicked', 'GettingFocus',
   'KeyDown', 'GotFocus', 'LostFocus', 'ElementPrepared', 'ElementClearing', 'ElementIndexChanged',
-  'ViewChanged', 'ViewChanging', 'PointerMoved', 'PointerPressed', 'PointerReleased', 'PointerEntered', 'PointerExited', 'PointerCanceled', 'PointerCaptureLost', 'KeyUp', 'Tapped', 'Loaded', 'ItemInvoked',
-  'DragItemsStarting', 'DragItemsCompleted', 'DragOver', 'Drop', 'RefreshRequested', 'RefreshStateChanged',
+  'ViewChanged', 'ViewChanging', 'PointerMoved', 'PointerPressed', 'PointerReleased', 'PointerEntered', 'PointerExited', 'PointerCanceled', 'PointerCaptureLost', 'PointerWheelChanged', 'PreviewKeyDown', 'PreviewKeyUp', 'KeyUp', 'Tapped', 'DoubleTapped', 'RightTapped', 'Holding', 'Loaded', 'SizeChanged', 'VisibilityChanged', 'HorizontalSnapPointsChanged','VerticalSnapPointsChanged','ItemInvoked',
+  'DragItemsStarting', 'DragItemsCompleted', 'DragStarting', 'DragEnter', 'DragLeave', 'DropCompleted', 'DragOver', 'Drop', 'RefreshRequested', 'RefreshStateChanged',
   'PreviewFailed', 'MediaOpened', 'MediaFailed', 'MediaEnded', 'IsFullWindowChanged',
   'PrimaryButtonClick', 'SecondaryButtonClick', 'CloseButtonClick', 'ActionButtonClick', 'ContextRequested', 'DynamicOverflowItemsChanging'
-  , 'ImageOpened', 'ImageFailed', 'OpenFailed', 'ActualPlacementChanged', 'SelectedIndexChanged',
+  , 'ImageOpened', 'ImageFailed', 'DownloadProgress', 'OpenFailed', 'ActualPlacementChanged', 'SelectedIndexChanged',
   'DirectManipulationStarted', 'DirectManipulationCompleted', 'ViewChangeStarted', 'ViewChangeCompleted',
-  'ExtentChanged', 'StateChanged', 'ScrollStarting', 'ZoomStarting', 'ScrollAnimationStarting',
-  'ZoomAnimationStarting', 'ScrollCompleted', 'ZoomCompleted', 'AnchorRequested', 'BringingIntoView'
+  'ExtentChanged', 'StateChanged', 'Scroll', 'ScrollStarting', 'ZoomStarting', 'ScrollAnimationStarting',
+  'ZoomAnimationStarting', 'ScrollCompleted', 'ZoomCompleted', 'AnchorRequested', 'BringingIntoView',
+  'Scrolling', 'DetailLabelRequested', 'StrokesErased', 'StrokesChanged', 'StrokesCollected', 'ActiveToolChanged', 'EraseAllClicked', 'InkDrawingAttributesChanged',
+  'Sorting', 'Sorted', 'BeginningEdit', 'CellEditEnding', 'MinimizeRequested', 'MaximizeRequested', 'CaptionButtonRequested'
 ])
+
+// Use the same publicly registered object as x:Name. In particular an event
+// handler must be able to compare its sender against the named control and
+// write through any exposed dependency-property setters.
+export function xamlEventSender(instance: ComponentInternalInstance | null, fallback?: unknown): unknown {
+  const props = instance?.vnode.props
+  const name = props?.['data-xaml-ref'] ?? props?.['x:Name'] ?? props?.['x:name'] ?? props?.Name
+  const names = instance?.provides?.[xamlNameScopeKey] as Record<string,unknown> | undefined
+  return typeof name === 'string' && names?.[name] != null ? names[name] : fallback ?? instance?.exposed ?? instance?.proxy
+}
+export function dispatchXamlControlEvent(instance: ComponentInternalInstance | null, name: string, sender: unknown, args: unknown) {
+  const props = instance?.vnode.props
+  const listener = props?.['on'+name]
+  if (listener) {
+    for (const callback of Array.isArray(listener) ? listener : [listener]) {
+      if (typeof callback === 'function') callback(sender,args)
+    }
+  } else resolveXamlHandler(props?.[name],instance)?.(sender,args)
+}
 
 const eventProp = (name: string) => `on${name}`
 const xamlPropSources = new WeakMap<object, Record<string, unknown>>()
+const styleAppliedKeys = new WeakMap<object, string[]>()
+export const originalXamlProps = (node:VNode)=>xamlPropSources.get(node)??node.props??{}
 
 export const cloneXamlVNodeWithDefaults = (node: VNode, defaults: Record<string, unknown>): VNode => {
   const clone = cloneVNode(node, { ...defaults, ...node.props })
@@ -79,6 +106,7 @@ export const cloneXamlVNodeWithDefaults = (node: VNode, defaults: Record<string,
 // normalizeXamlVNode is called again. Replacing it during every Updated hook
 // makes reactive namescopes schedule the same control/page indefinitely.
 const xamlExposedBindingProxies = new WeakMap<object, Record<string, unknown>>()
+const xamlFrameworkBindingProxies = new WeakMap<ComponentInternalInstance, object>()
 
 // Components that call resolveXamlValue themselves must receive the original
 // expression so bindings stay reactive. Layout-only components do not have a
@@ -87,13 +115,13 @@ const reactiveComponentNames = new Set([
   'GalleryItemsGrid', 'HomeHeaderTile', 'HorizontalScrollContainer', 'SwitchPresenter',
   'Run', 'Hyperlink', 'Span', 'Paragraph', 'Bold', 'Italic', 'Underline', 'InlineUIContainer', 'TextHighlighter', 'TextRange', 'RichTextBlockOverflow', 'SampleCodePresenter', 'PasswordBox',
   'AnimatedIcon', 'TitleBar',
-  'AcrylicBrush', 'SolidColorBrush',
+  'AcrylicBrush', 'SolidColorBrush', 'RevealBackgroundBrush', 'RevealBorderBrush',
   'ParallaxView',
   'MenuBar', 'MenuBarItem',
   'UserControl', 'XamlUICommand', 'StandardUICommand',
   'MenuFlyout', 'MenuFlyoutPresenter', 'MenuFlyoutItem', 'ToggleMenuFlyoutItem', 'RadioMenuFlyoutItem', 'MenuFlyoutSubItem', 'SplitMenuFlyoutItem', 'MenuFlyoutSeparator', 'KeyboardAccelerator',
   'AutoSuggestBox', 'Border', 'BreadcrumbBar', 'BreadcrumbBarItem', 'Button', 'CalendarView', 'CalendarDatePicker', 'CheckBox', 'ColorPicker', 'ComboBox', 'ComboBoxItem', 'ItemsControl',
-  'ContentDialog', 'ControlExample', 'ControlExampleSubstitution', 'DropDownButton', 'Expander', 'ExpanderBase', 'Flyout',
+  'ContentDialog', 'ControlExample', 'ControlExampleSubstitution', 'DropDownButton', 'Expander', 'ExpanderBase', 'Card', 'ExpanderItemStyleSelector', 'SettingsCard', 'SettingsExpander', 'SettingsExpanderItemStyleSelector', 'Flyout',
   'CaptureElement', 'MediaPlayerElement', 'MediaTransportControls', 'PersonPicture', 'AppBarButton', 'AppBarToggleButton', 'AppBarSeparator', 'CommandBar', 'CommandBarFlyout', 'BitmapIcon', 'PathIcon',
   'FontIcon', 'ImageIcon', 'IconSourceElement', 'FontIconSource', 'SymbolIconSource', 'BitmapIconSource', 'PathIconSource', 'ImageIconSource', 'HyperlinkButton', 'Ellipse', 'Image', 'BitmapImage', 'SvgImageSource', 'Popup', 'RadioButton', 'RadioButtons',
   'Rating', 'Rectangle', 'RepeatButton', 'RichEditBox', 'RichTextBlock', 'SelectorBar', 'SelectorBarItem', 'Slider', 'NumberBox', 'ProgressBar', 'ProgressRing',
@@ -106,11 +134,15 @@ const reactiveComponentNames = new Set([
   , 'ItemsStackPanel', 'Grid', 'Canvas', 'RelativePanel', 'Border', 'ColumnDefinition', 'RowDefinition', 'Slider.Header', 'StackPanel', 'VariableSizedWrapGrid', 'Viewbox'
   , 'PipsPager', 'ScrollView', 'ScrollPresenter', 'ScrollViewer', 'SemanticZoom', 'CollectionViewSource'
   , 'Line', 'Polyline', 'Path', 'Path.Data', 'GeometryGroup', 'GeometryGroup.Children', 'LineGeometry', 'EllipseGeometry', 'RectangleGeometry'
-  , 'RadialGradientBrush', 'GradientStop', 'ThemeShadow'
+  , 'RadialGradientBrush', 'ImageBrush','BrushTransition', 'GradientStop', 'ThemeShadow'
   , 'SystemBackdropElement', 'MicaBackdrop', 'DesktopAcrylicBackdrop'
   , 'InfoBadge', 'InfoBar', 'InfoBarPanel', 'NavigationView', 'NavigationViewItem', 'Frame', 'Pivot', 'PivotItem'
   , 'SwipeControl', 'SwipeItems', 'SwipeItem'
   , 'TabView', 'TabViewItem'
+  , 'AnimatedVisualPlayer', 'AnnotatedScrollBar', 'Case', 'Chart', 'ContentPresenter', 'InkCanvas', 'InkToolbar', 'ItemContainer',
+    'ItemsRepeaterScrollHost', 'LayoutPanel', 'ListBox', 'PagerControl', 'ScrollBar', 'TableView', 'Window', 'WrapPanel',
+    'TableViewTextColumn', 'TableViewTemplateColumn', 'TableView.Columns', 'TableViewTemplateColumn.CellTemplate',
+    'ListBoxItem', 'ListViewItem', 'GridViewItem', 'FlipViewItem'
 ])
 
 const componentName = (type: unknown) => {
@@ -182,6 +214,14 @@ const scopeFor = (instance: ComponentInternalInstance | null): Scope => {
   // Bindings belong to the owning XAML page/view model. Starting at the
   // control itself would enumerate implementation computeds such as
   // ControlExample.propertyNodes and recursively evaluate the same VNodes.
+  // A slot's lexical owner is the Vue component that declared the XAML,
+  // not necessarily a Gallery *Page component or its visual parent. Vue
+  // retains that owner on the VNode even through slot/template composition.
+  const lexicalOwner = (instance?.vnode as (VNode & { ctx?: ComponentInternalInstance | null }) | undefined)?.ctx
+  if (lexicalOwner && lexicalOwner !== instance) {
+    merge(lexicalOwner.setupState)
+    merge(lexicalOwner.data)
+  }
   let cursor = instance?.parent ?? null
   while (cursor) {
     if (isGalleryScope(cursor.type)) {
@@ -274,9 +314,25 @@ const resourceCssVariable = (name: string) => {
   return `var(--${key})`
 }
 
-const bindingDetails = (value: string) => {
+const objectBindingMarker = Symbol('WinUIonWeb.objectBinding')
+export type XamlObjectBinding = { readonly [objectBindingMarker]: true; readonly options: Record<string, unknown> }
+export const createXamlObjectBinding = (options: Record<string, unknown>): XamlObjectBinding => ({ [objectBindingMarker]: true, options })
+const isObjectBinding = (value: unknown): value is XamlObjectBinding => Boolean(value && typeof value === 'object' && objectBindingMarker in value)
+export const sameXamlBindingInput = (a: unknown,b: unknown): boolean => {
+  if (Object.is(a,b)) return true
+  if (!isObjectBinding(a)||!isObjectBinding(b)) return false
+  const keys=Object.keys(a.options)
+  return keys.length===Object.keys(b.options).length&&keys.every(key=>Object.prototype.hasOwnProperty.call(b.options,key)&&Object.is(a.options[key],b.options[key]))
+}
+type BindingDetails = {isBinding:boolean;expression:string;twoWay:boolean;mode?:string;updateTrigger?:string;converter:unknown;converterParameter:unknown;fallbackValue:unknown;targetNullValue:unknown;runtimeBinding?:boolean;explicitElement?:string;relativeSource?:string;source?:unknown;bindBack?:string;objectElement?:boolean}
+const bindingDetails = (input: unknown): BindingDetails => {
+  if(isObjectBinding(input)) {
+    const o=input.options,path=String(o.Path??''),element=o.ElementName==null?undefined:String(o.ElementName)
+    return {isBinding:true,runtimeBinding:true,objectElement:true,explicitElement:element,relativeSource:o.RelativeSource==null?undefined:String(o.RelativeSource),source:o.Source,bindBack:o.BindBack==null?undefined:String(o.BindBack),expression:element?`${element}${path?'.'+path:''}`:path,twoWay:o.Mode==='TwoWay',mode:o.Mode==null?undefined:String(o.Mode),updateTrigger:o.UpdateSourceTrigger==null?undefined:String(o.UpdateSourceTrigger),converter:o.Converter,converterParameter:o.ConverterParameter,fallbackValue:o.FallbackValue,targetNullValue:o.TargetNullValue}
+  }
+  const value=typeof input==='string'?input:''
   const match = value.match(/^\{(?:x:Bind|Binding)(?:\s+([\s\S]*?))?\}$/)
-  if (!match) return { isBinding: false, expression: value, twoWay: false, converter: '', converterParameter: '', fallbackValue: undefined, targetNullValue: undefined }
+  if (!match) return { isBinding: false, expression: value, twoWay: false, mode: undefined, updateTrigger: undefined, converter: '', converterParameter: '', fallbackValue: undefined, targetNullValue: undefined }
   const body = match[1] ?? ''
   // Binding options can follow Mode and contain nested markup extensions.
   // Split only commas outside braces, calls, indexers, and quoted strings.
@@ -315,6 +371,8 @@ const bindingDetails = (value: string) => {
     bindBack: options.BindBack,
     expression: options.ElementName ? `${options.ElementName}${path ? '.' + path : ''}` : path,
     twoWay: options.Mode === 'TwoWay',
+    mode: options.Mode,
+    updateTrigger: options.UpdateSourceTrigger,
     converter: options.Converter ?? '',
     converterParameter: options.ConverterParameter ?? '',
     fallbackValue: options.FallbackValue,
@@ -322,14 +380,44 @@ const bindingDetails = (value: string) => {
   }
 }
 
+type XamlDefaultBindMode = 'OneTime' | 'OneWay' | 'TwoWay'
+const readDefaultBindMode = (props: Record<string, unknown> | null | undefined): XamlDefaultBindMode | undefined => {
+  const key = Object.keys(props ?? {}).find(key => key.toLowerCase() === 'x:defaultbindmode')
+  const mode = key ? props?.[key] : undefined
+  return mode === 'OneTime' || mode === 'OneWay' || mode === 'TwoWay' ? mode : undefined
+}
+function declaredDefaultBindMode(instance: ComponentInternalInstance | null): XamlDefaultBindMode | undefined {
+  const owner = (instance?.vnode as (VNode & {ctx?:ComponentInternalInstance}) | undefined)?.ctx
+  // A control's private visual template is a separate lexical scope.
+  const internalOwner = owner && isFrameworkElementComponent(owner.type) ? owner : undefined
+  for (let i = instance; i; i = i.parent) {
+    if (i === internalOwner) break
+    const mode = readDefaultBindMode(i.vnode.props)
+    if (mode) return mode
+  }
+  if (internalOwner) return undefined
+  const provided = instance?.provides?.['winuiDefaultBindMode']
+  return provided === 'OneTime' || provided === 'OneWay' || provided === 'TwoWay' ? provided : undefined
+}
+function effectiveBindingDetails(details: BindingDetails, instance: ComponentInternalInstance | null, declared?: XamlDefaultBindMode): BindingDetails {
+  if (!details.isBinding || details.mode || details.runtimeBinding) return details
+  const mode = declared ?? declaredDefaultBindMode(instance)
+  if (mode) return {...details, mode, twoWay: mode === 'TwoWay'}
+  const owner = (instance?.vnode as (VNode & {ctx?:ComponentInternalInstance}) | undefined)?.ctx
+  return {...details, mode: owner && isFrameworkElementComponent(owner.type) ? 'OneWay' : 'OneTime'}
+}
+export const xamlBindingUpdateMode = (value: unknown, instance: ComponentInternalInstance | null = null) => {
+  const binding = typeof value === 'string' || isObjectBinding(value) ? effectiveBindingDetails(bindingDetails(typeof value==='string'?value.trim():value), instance) : undefined
+  return binding?.isBinding ? { twoWay: binding.twoWay, runtimeBinding: binding.runtimeBinding, trigger: binding.updateTrigger } : undefined
+}
 const convertBindingValue = (details: ReturnType<typeof bindingDetails>, value: unknown, instance: ComponentInternalInstance | null, convertBack = false): unknown => {
   if (!details.converter) return value
-  const key = resourceName(details.converter) || details.converter
+  const key = typeof details.converter==='string' ? resourceName(details.converter) || details.converter : ''
   const scope = scopeFor(instance)
-  const converter = resolvePath(key, scope) as { Convert?: (...args: unknown[]) => unknown; ConvertBack?: (...args: unknown[]) => unknown } | undefined
+  const converter = (key ? resolvePath(key, scope) : unwrap(details.converter)) as { Convert?: (...args: unknown[]) => unknown; ConvertBack?: (...args: unknown[]) => unknown } | undefined
   const operation = convertBack ? converter?.ConvertBack : converter?.Convert
   if (typeof operation === 'function') {
-    const parameter = details.converterParameter ? resolveXamlValue(details.converterParameter, instance) : null
+    const parameter = details.converterParameter !== undefined && details.converterParameter !== '' ? bindingOptionValue(details.converterParameter,instance,undefined,details.objectElement) : null
     return operation.call(converter, value, null, parameter, null)
   }
   // This converter is an application resource used by the official Gallery;
@@ -416,10 +504,12 @@ const resolvePath = (expression: string, scope: Scope): unknown => {
   if (/[$A-Za-z_(]/.test(source)) {
     try {
       const jsSource = source.replace(/\bx:(True|False|Null)\b/g, (_, literal: string) => literal === 'True' ? 'true' : literal === 'False' ? 'false' : 'null')
-      const entries = Object.entries(scope).filter(([key]) =>
+      const keys = Object.keys(scope).filter(key =>
         /^[A-Za-z_$][\w$]*$/.test(key) && !RESERVED_FUNCTION_PARAMETERS.has(key)
       )
-      const evaluated = unwrap(Function(...entries.map(([key]) => key), `return (${jsSource})`)(...entries.map(([, value]) => value)))
+      const lexical = Object.create(null) as Scope
+      for (const key of keys) Object.defineProperty(lexical, key, { get: () => scope[key] })
+      const evaluated = unwrap(Function('lexical', `with (lexical) { return (${jsSource}) }`)(lexical))
       // Nullable XAML values expose .Value even when their browser model is
       // already a primitive. Let the path resolver unwrap that segment.
       if (evaluated !== undefined) return evaluated
@@ -452,8 +542,13 @@ const isExpressionString = (value: string) => {
     || /^\$\{\s*t\s*\(/.test(trimmed)
 }
 
-const bindingOptionValue = (value: string, instance: ComponentInternalInstance | null, extraScope?: Scope) => {
+const bindingOptionValue = (value: unknown, instance: ComponentInternalInstance | null, extraScope?: Scope, objectElement=false): unknown => {
+  if(typeof value!=='string')return unwrap(value)
+  if(objectElement&&!value.startsWith('{'))return value
   // Quoted option values may include commas, braces, or whitespace.
+  if (value.startsWith('"') && value.endsWith('"')) {
+    try { return JSON.parse(value) } catch { /* XAML also accepts unescaped backslashes */ }
+  }
   const quoted = value.match(/^(['"])([\s\S]*)\1$/)
   return quoted ? quoted[2] : resolveXamlValue(value, instance, extraScope)
 }
@@ -462,16 +557,24 @@ type BindingSource = { found: false } | { found: true; value: unknown }
 
 const bindingSource = (details: ReturnType<typeof bindingDetails>, instance: ComponentInternalInstance | null, extraScope?: Scope): BindingSource => {
   if (!details.runtimeBinding || details.explicitElement) return { found: false }
-  if (details.source !== undefined) return { found: true, value: bindingOptionValue(details.source, instance, extraScope) }
+  if (details.source !== undefined) return { found: true, value: bindingOptionValue(details.source, instance, extraScope,details.objectElement) }
   if (details.relativeSource !== undefined) {
     const self = /^\{RelativeSource\s+(?:Mode\s*=\s*)?Self\s*\}$/.test(details.relativeSource)
     return { found: true, value: self ? instance?.exposed ?? instance?.proxy ?? instance?.props : undefined }
   }
   if (extraScope && Object.prototype.hasOwnProperty.call(extraScope, 'item')) return { found: true, value: unwrap(extraScope.item) }
   for (let owner = instance; owner; owner = owner.parent) {
-    const props = owner.vnode.props
+    // Fallthrough attrs are tracked through Vue's public proxy. Raw VNode
+    // props alone do not invalidate child bindings when a context is replaced.
+    const attrs = owner.proxy?.$attrs
+    const props = owner.props && Object.prototype.hasOwnProperty.call(owner.props, 'DataContext') ? owner.props
+      : attrs && Object.prototype.hasOwnProperty.call(attrs, 'DataContext') ? attrs : owner.vnode.props
+    if (hasFrameworkElementOverride(owner,'DataContext')) return { found:true,value:getFrameworkElementProperty(owner,'DataContext') }
     if (props && Object.prototype.hasOwnProperty.call(props, 'DataContext')) {
-      return { found: true, value: resolveXamlValue(unwrap(props.DataContext), owner.parent) }
+      const rawContext = unwrap(props.DataContext)
+      // x:Bind is lexical to the declaring owner; {Binding} inherits the parent context.
+      const contextOwner = typeof rawContext === 'string' && bindingDetails(rawContext).runtimeBinding ? owner.parent : owner
+      return { found: true, value: resolveXamlValue(rawContext, contextOwner) }
     }
   }
   const provides = instance?.provides as Record<symbol, unknown> | undefined
@@ -479,6 +582,7 @@ const bindingSource = (details: ReturnType<typeof bindingDetails>, instance: Com
 }
 
 export const resolveXamlValue = (value: unknown, instance: ComponentInternalInstance | null, extraScope?: Scope, preserveColor = false): unknown => {
+  if(isObjectBinding(value))return resolveBindingDetails(bindingDetails(value),instance,extraScope,preserveColor)
   if (typeof value !== 'string') return value
   if (value === 'True') return true
   if (value === 'False') return false
@@ -495,7 +599,7 @@ export const resolveXamlValue = (value: unknown, instance: ComponentInternalInst
       if (names && Object.prototype.hasOwnProperty.call(names, resource)) return unwrap(names[resource])
     }
     const primitives = unwrap(instance?.provides?.[xamlPrimitiveResourceKey]) as Record<string, unknown> | undefined
-    return primitives?.[resource] ?? buttonResources[resource] ?? dropDownButtonResources[resource] ?? appBarResources[resource] ?? commandBarResources[resource] ?? navigationViewResources[resource] ?? breadcrumbBarResources[resource] ?? menuFlyoutResources[resource] ?? menuBarResources[resource] ?? pivotResources[resource] ?? selectorBarResources[resource] ?? tabViewResources[resource] ?? swipeControlResources[resource] ?? textControlResources[resource] ?? informationControlResources[resource] ?? gridLengthResources[resource] ?? resourceCssVariable(resource)
+    return primitives?.[resource] ?? resolveRevealResource(resource) ?? buttonResources[resource] ?? dropDownButtonResources[resource] ?? appBarResources[resource] ?? commandBarResources[resource] ?? navigationViewResources[resource] ?? breadcrumbBarResources[resource] ?? menuFlyoutResources[resource] ?? menuBarResources[resource] ?? pivotResources[resource] ?? selectorBarResources[resource] ?? tabViewResources[resource] ?? swipeControlResources[resource] ?? textControlResources[resource] ?? informationControlResources[resource] ?? gridLengthResources[resource] ?? resourceCssVariable(resource)
   }
   const details = bindingDetails(trimmed)
   const directExpression = isExpressionString(trimmed)
@@ -531,6 +635,73 @@ export const resolveXamlValue = (value: unknown, instance: ComponentInternalInst
   if (resolved !== undefined) return preserveColor ? resolved : xamlColor(resolved)
   if (isExpressionString(value)) return undefined
   return preserveColor ? value : xamlColor(value)
+}
+
+function resolveBindingDetails(details:BindingDetails,instance:ComponentInternalInstance|null,extraScope?:Scope,preserveColor=false):unknown {
+  let value:unknown
+  try {
+    const source=bindingSource(details,instance,extraScope)
+    const path=details.expression.trim()
+    if(source.found)value=path?resolvePath('source'+(path.startsWith('[')?'':'.')+path,{source:source.value}):source.value
+    else {const scope=scopeFor(instance);if(extraScope)for(const [key,v] of Object.entries(extraScope))scope[key]=unwrap(v);value=resolvePath(path,scope)}
+    if(value!==undefined)value=convertBindingValue(details,value,instance)
+  } catch {value=undefined}
+  const replacement=value===undefined?details.fallbackValue:value===null?details.targetNullValue:undefined
+  if(replacement!==undefined)value=bindingOptionValue(replacement,instance,extraScope,details.objectElement)
+  return preserveColor?value:xamlColor(value)
+}
+
+// Track the source separately from its value: different rows can start with
+// identical text. A delayed edit must never follow a recycled editor to a new row.
+export function bindingOwner(input: unknown, instance: ComponentInternalInstance | null) {
+  if (!isObjectBinding(input)&&(typeof input !== 'string' || !input.startsWith('{'))) return undefined
+  const details = bindingDetails(input)
+  if (!details.isBinding) return undefined
+  const source = bindingSource(details, instance)
+  const parts = splitPath(details.expression)
+  let owner: unknown = source.found ? source.value : undefined
+  if (!source.found && parts.length > 1) owner = scopeFor(instance)
+  for (const part of parts.slice(0,-1)) owner = unwrap((owner as Scope | undefined)?.[part])
+  return owner
+}
+
+// Snapshot an explicit OneTime binding at its target, not while normalizing a
+// shared VNode. Binding re-evaluates when its DataContext is replaced; x:Bind
+// does not. Unavailable late names remain unresolved until initialized.
+export const useXamlTargetValue = (read: () => unknown, instance: ComponentInternalInstance | null, preserveColor = false) => {
+  let previous: unknown, previousSource: unknown, captured = false
+  let snapshot: {value: unknown} | undefined
+  // Keep the capture identity as well as the value: replacing DataContext
+  // must reapply a OneTime value even when it equals the previous snapshot,
+  // because an editable target may have changed locally in the meantime.
+  const bindingState = computed<{value: unknown}>((old) => {
+    const input = read()
+    const details = typeof input === 'string' || isObjectBinding(input) ? effectiveBindingDetails(bindingDetails(typeof input==='string'?input.trim():input), instance) : undefined
+    if (!details || !details.isBinding || details.mode !== 'OneTime') {
+      const owner = details?.twoWay ? bindingOwner(input, instance) : undefined
+      const changed = !sameXamlBindingInput(previous,input) || captured || previousSource !== owner
+      previousSource = owner
+      captured = false
+      previous = input
+      const value = resolveXamlValue(input, instance, undefined, preserveColor)
+      return !changed && old && Object.is(old.value, value) ? old : {value}
+    }
+    const bindingContext = details.runtimeBinding ? bindingSource(details, instance) : undefined
+    const source = bindingContext?.found ? bindingContext.value : undefined
+    if (!sameXamlBindingInput(input,previous) || source !== previousSource) {
+      captured = false
+      snapshot = undefined
+      previous = input
+      previousSource = source
+    }
+    if (!captured) {
+      const value = resolveXamlValue(input, instance, undefined, preserveColor)
+      snapshot = {value}
+      captured = value !== undefined
+    }
+    return snapshot!
+  })
+  return Object.assign(computed(() => bindingState.value.value), {bindingState})
 }
 
 /**
@@ -621,8 +792,15 @@ export const materializeXamlVNode = (node: unknown, item: unknown, instance: Com
   return clone
 }
 
+// A DataTemplate has a reactive item context even when its visual root is a
+// panel with cached slot nodes. Preserve control identity while updating data.
+const XamlDataTemplateHost=defineComponent({
+  name:'XamlDataTemplateHost',inheritAttrs:false,
+  props:{Nodes:{type:Array as PropType<unknown[]>,required:true},Item:{type:null as unknown as PropType<any>,default:undefined},Owner:{type:Object as PropType<ComponentInternalInstance|null>,default:null}},
+  setup(props){provide(xamlItemContextKey,computed(()=>props.Item));return ()=>h(Fragment,(materializeXamlVNode(props.Nodes,props.Item,props.Owner) as VNode[])??[])}
+})
 export const xamlTemplateComponent = (nodes: unknown[], item: unknown, instance: ComponentInternalInstance | null) =>
-  h(Fragment, (materializeXamlVNode(nodes, item, instance) as VNode[]) ?? [])
+  h(XamlDataTemplateHost,{Nodes:nodes,Item:item,Owner:instance})
 
 const assignPath = (expression: string, value: unknown, instance: ComponentInternalInstance | null) => {
   const parts = splitPath(expression)
@@ -698,8 +876,8 @@ const assignPath = (expression: string, value: unknown, instance: ComponentInter
 
 /** Write a control value back to the source of a XAML TwoWay binding. */
 export const updateXamlBinding = (binding: unknown, value: unknown, instance: ComponentInternalInstance | null) => {
-  if (typeof binding !== 'string') return
-  const details = bindingDetails(binding)
+  if (typeof binding !== 'string' && !isObjectBinding(binding)) return
+  const details = effectiveBindingDetails(bindingDetails(binding), instance)
   if (!details.twoWay) return
   const next = convertBindingValue(details, value, instance, true)
   if (details.bindBack) {
@@ -731,11 +909,11 @@ const evaluateHandler = (expression: string, scope: Scope, event: unknown) => {
   if (!call || typeof scope[call[1]] !== 'function') return undefined
   const args = call[2].trim()
   try {
-    const entries = Object.entries(scope).filter(([key]) =>
-      /^[A-Za-z_$][\w$]*$/.test(key) && !RESERVED_FUNCTION_PARAMETERS.has(key)
-    )
+    const lexical = Object.create(null) as Scope
+    for (const key of Object.keys(scope).filter(key => /^[A-Za-z_$][\w$]*$/.test(key) && !RESERVED_FUNCTION_PARAMETERS.has(key)))
+      Object.defineProperty(lexical, key, { get: () => scope[key] })
     const values = args
-      ? Function(...entries.map(([key]) => key), '$event', `return [${args}]`)(...entries.map(([, value]) => value), event)
+      ? Function('lexical', '$event', `with (lexical) { return [${args}] }`)(lexical, event)
       : []
     return (...eventArgs: unknown[]) => (scope[call[1]] as (...args: unknown[]) => unknown)(...values, ...eventArgs)
   } catch {
@@ -769,24 +947,61 @@ export const resolveXamlHandler = (value: unknown, instance: ComponentInternalIn
   return evaluateHandler(expression, scope, undefined)
 }
 
-export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInstance | null): VNode => {
+export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInstance | null, inheritedDefault?: XamlDefaultBindMode): VNode => {
   // DataTemplate children belong to the materialized item's own namescope.
   // Defer their bindings and x:Name registration until that item exists.
-  if (componentName(node.type) === 'DataTemplate') return node
+  if (['DataTemplate','Style','Setter'].includes(componentName(node.type))) return node
+  // A local resource declaration must be materialized in the resource owner's scope, not an outer panel's.
+  if((node.type as {__frameworkVisualProperty?:string})?.__frameworkVisualProperty==='Resources')return node
   // Fragments and structural wrapper nodes normally have no props. Their
   // children can still contain XAML bindings and event names, so do not stop
   // traversal at the wrapper.
   const props = { ...(node.props ?? {}) }
-  const sourceProps = xamlPropSources.get(node as object) ?? { ...props }
-  xamlPropSources.set(node as object, sourceProps)
+  const originalProps = xamlPropSources.get(node as object) ?? { ...props }
+  xamlPropSources.set(node as object, originalProps)
+  const sourceProps={...originalProps}
+  const scopedDefault = readDefaultBindMode(sourceProps) ?? inheritedDefault ?? declaredDefaultBindMode(instance)
+  const previousStyleKeys=styleAppliedKeys.get(node)??[]
+  for(const key of previousStyleKeys)if(!(key in originalProps))delete props[key]
+  let styleResult:ReturnType<typeof resolveFrameworkStyle>
+  if(isFrameworkElementComponent(node.type)){
+    const styleKey=Object.keys(originalProps).find(key=>key.toLowerCase()==='style'&&key!=='style')
+    styleResult=resolveFrameworkStyle(styleKey?originalProps[styleKey]:undefined,instance,componentName(node.type))
+    const defaultUriKey=Object.keys(originalProps).find(key=>key.toLowerCase()==='defaultstyleresourceuri')
+    const uriStyle=defaultUriKey?resolveDefaultStyleResource(originalProps[defaultUriKey],instance,componentName(node.type)):undefined
+    if(uriStyle)styleResult={setters:{...uriStyle.setters,...styleResult?.setters},base:styleResult?.base??(styleKey&&!styleResult?String(originalProps[styleKey]):undefined)}
+
+    if(styleResult){
+      const explicit=new Set(Object.keys(sourceProps).map(key=>key.replace(/-/g,'').toLowerCase()))
+      const keys:string[]=[]
+      for(const [key,value] of Object.entries(styleResult.setters))if(!explicit.has(key.replace(/-/g,'').toLowerCase())){sourceProps[key]=value;props[key]=value;keys.push(key)}
+      styleAppliedKeys.set(node,keys)
+      if(styleKey){if(styleResult.base)props[styleKey]=styleResult.base;else delete props[styleKey]}
+    }
+  }
+  const sharedDrag = isFrameworkElementComponent(node.type) && !['ListView','GridView','TreeView','TabView'].includes(componentName(node.type)) &&
+    Object.keys(sourceProps).some(k=>['candrag','allowdrop'].includes(k.toLowerCase()))
+  const gestureEvents=['Tapped','DoubleTapped','RightTapped','Holding']
+  const sharedGesture=isFrameworkElementComponent(node.type)
+  const dragEvents=['DragStarting','DragEnter','DragLeave','DragOver','Drop','DropCompleted']
   for (const [name, value] of Object.entries(sourceProps)) {
+    if(sharedGesture&&gestureEvents.some(n=>('on'+n).toLowerCase()===name.toLowerCase())){
+      const event=gestureEvents.find(n=>('on'+n).toLowerCase()===name.toLowerCase())
+      props['onWinuiFramework'+event]=value;delete props[name];continue
+    }
+    if(sharedDrag&&dragEvents.some(n=>('on'+n).toLowerCase()===name.toLowerCase())){
+      const event=dragEvents.find(n=>('on'+n).toLowerCase()===name.toLowerCase())
+      props['onWinuiFramework'+event]=value;delete props[name];continue
+    }
+    if(styleResult&&name.toLowerCase()==='style'&&name!=='style')continue
     if (name.startsWith('on') || name === 'key' || name === 'class' || name === 'style') continue
-    if (name === 'ref' || /^x:name$/i.test(name)) {
+    const frameworkName = name === 'Name' && isFrameworkElementComponent(node.type) && !sourceProps['x:Name'] && !sourceProps['x:name']
+    if (name === 'ref' || /^x:name$/i.test(name) || frameworkName) {
       // Keep Vue's ref registration, and expose the XAML name on the DOM so
       // Target="{x:Bind testButton}" can still resolve after a slot is
       // teleported outside the page subtree.
       if (typeof value === 'string' && value.trim()) props['data-xaml-ref'] = value.trim()
-      if (/^x:name$/i.test(name) && typeof value === 'string' && value.trim()) {
+      if ((/^x:name$/i.test(name) || frameworkName) && typeof value === 'string' && value.trim()) {
         const nameScope = instance?.provides?.[xamlNameScopeKey] as Record<string, unknown> | undefined
         if (nameScope) {
           const xamlName = value.trim()
@@ -812,9 +1027,11 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
                 exposedBindingProxy = new Proxy(exposed, {
                   get(target, property, receiver) {
                     if (property === 'ClearValue' && !Reflect.has(target, property)) return (dependencyProperty: { ClearValue?: (target: unknown) => void }) => dependencyProperty?.ClearValue?.(exposedBindingProxy)
+                    if (!Reflect.has(target, property) && isFrameworkElementProperty(property) && vnode.component) return getFrameworkElementProperty(vnode.component, String(property))
                     return unwrap(Reflect.get(target, property, receiver))
                   },
                   set(target, property, next, receiver) {
+                    if (!Reflect.has(target, property) && isFrameworkElementProperty(property) && vnode.component) return setFrameworkElementProperty(vnode.component, String(property), next)
                     const current = Reflect.get(target, property, receiver)
                     if (isRef(current) && !isRef(next)) {
                       current.value = next
@@ -826,6 +1043,25 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
                 xamlExposedBindingProxies.set(exposed, exposedBindingProxy)
               }
               if (nameScope[xamlName] !== exposedBindingProxy) nameScope[xamlName] = exposedBindingProxy
+              return
+            }
+            if (vnode.component && component?.proxy && typeof component.proxy === 'object') {
+              let frameworkProxy=xamlFrameworkBindingProxies.get(vnode.component)
+              if(!frameworkProxy){
+                const owner=vnode.component
+                frameworkProxy=new Proxy(component.proxy as object,{
+                  get(target, property, receiver) {
+                    if(isFrameworkElementProperty(property))return getFrameworkElementProperty(owner,String(property))
+                    return Reflect.get(target,property,receiver)
+                  },
+                  set(target, property, next, receiver){
+                    if(isFrameworkElementProperty(property))return setFrameworkElementProperty(owner,String(property),next)
+                    return Reflect.set(target,property,next,receiver)
+                  }
+                })
+                xamlFrameworkBindingProxies.set(owner,frameworkProxy)
+              }
+              if(nameScope[xamlName]!==frameworkProxy)nameScope[xamlName]=frameworkProxy
               return
             }
             nameScope[xamlName] = component?.exposeProxy ?? component?.proxy ?? vnode.el ?? undefined
@@ -858,20 +1094,54 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
         PointerMoved: 'onPointermove', PointerPressed: 'onPointerdown', PointerReleased: 'onPointerup',
         PointerEntered: 'onPointerenter', PointerExited: 'onPointerleave',
         PointerCanceled: 'onPointercancel', PointerCaptureLost: 'onLostpointercapture',
-        GotFocus: 'onFocusin', LostFocus: 'onFocusout', KeyDown: 'onKeydown', KeyUp: 'onKeyup'
+        GotFocus: 'onFocusin', LostFocus: 'onFocusout', KeyDown: 'onKeydown', KeyUp: 'onKeyup',
+        PreviewKeyDown: 'onKeydownCapture', PreviewKeyUp: 'onKeyupCapture', PointerWheelChanged: 'onWheel'
       }
       const collectionFocus = ['GridView', 'ListView'].includes(componentName(node.type)) && ['GotFocus', 'LostFocus'].includes(name)
       const layoutHost = collectionFocus || typeof node.type === 'string' || ['Border', 'Grid', 'StackPanel', 'Line', 'Polyline', 'Path'].includes(componentName(node.type))
       // Button consumes XAML Click directly; Vue warns on its PascalCase name
       // when the same handler is represented as a native-style onClick prop.
       const directClick = name === 'Click' && componentName(node.type) === 'Button'
-      const handlerProp = directClick ? name : layoutHost && layoutNativeEvents[name] ? layoutNativeEvents[name] : eventProp(name)
+      const handlerProp = (sharedGesture&&gestureEvents.includes(name)||sharedDrag&&dragEvents.includes(name)) ? 'onWinuiFramework'+name : directClick ? name : layoutHost && layoutNativeEvents[name] ? layoutNativeEvents[name] : eventProp(name)
       props[handlerProp] = (...args: unknown[]) => {
         const handler = resolveXamlHandler(value, instance, instance?.provides?.[xamlNameScopeKey] as Scope | undefined)
         if (collectionFocus) return handler?.(node.component?.exposeProxy ?? node.component?.proxy, args[0])
         const names = instance?.provides?.[xamlNameScopeKey] as Scope | undefined
         const xamlName = String(sourceProps['x:Name'] ?? sourceProps['x:name'] ?? '')
         const sender = names?.[xamlName] ?? node.component?.exposeProxy ?? node.component?.proxy
+        // DOM-hosted XAML events bubble/capture with the native event, but
+        // the XAML callback receives a routed-event sender and args, not the
+        // browser event in the sender position. Native Vue @pointerdown
+        // listeners are intentionally unaffected.
+        if(layoutHost && layoutNativeEvents[name] && typeof Event!=='undefined' && args[0] instanceof Event) {
+          const event=args[0]
+          const target=event.target instanceof Element?event.target:null
+          const sourceName=target?.closest('[data-xaml-ref]')?.getAttribute('data-xaml-ref')
+          const origin=sourceName&&names?.[sourceName]?names[sourceName]:event.target
+          const host=sender??event.currentTarget
+          const routed:Record<string,unknown>={OriginalSource:origin,OriginalEvent:event,Handled:false}
+          if(typeof KeyboardEvent!=='undefined'&&event instanceof KeyboardEvent){
+            const keys:Record<string,string>={' ':'Space',ArrowLeft:'Left',ArrowRight:'Right',ArrowUp:'Up',ArrowDown:'Down',Escape:'Escape'}
+            routed.Key=keys[event.key]??event.key
+            routed.OriginalKey=routed.Key
+          }
+          if(typeof MouseEvent!=='undefined'&&event instanceof MouseEvent&&name.startsWith('Pointer')){
+            const pointer=event as PointerEvent
+            const types:Record<string,string>={mouse:'Mouse',pen:'Pen',touch:'Touch'}
+            const wheel=typeof WheelEvent!=='undefined'&&event instanceof WheelEvent?event:undefined
+            routed.Pointer={PointerId:pointer.pointerId??0,PointerDeviceType:types[pointer.pointerType]??'Mouse'}
+            routed.GetCurrentPoint=(relativeTo?:unknown)=>{
+              const candidate=relativeTo as {Element?:Element;$el?:Element}|null
+              const element=relativeTo instanceof Element?relativeTo:candidate?.Element??candidate?.$el
+              const rect=element?.getBoundingClientRect?.()
+              const properties={IsLeftButtonPressed:Boolean(event.buttons&1),IsRightButtonPressed:Boolean(event.buttons&2),IsMiddleButtonPressed:Boolean(event.buttons&4),MouseWheelDelta:wheel?-wheel.deltaY:0}
+              return {Position:{X:event.clientX-(rect?.left??0),Y:event.clientY-(rect?.top??0)},IsInContact:event.buttons!==0,Properties:properties}
+            }
+          }
+          const result=handler?.(host,routed)
+          if(routed.Handled){event.preventDefault();event.stopPropagation()}
+          return result
+        }
         if (['TextBox', 'PasswordBox', 'AutoSuggestBox', 'RichEditBox', 'RichTextBlock'].includes(componentName(node.type)) && args.length < 2) {
           return handler?.(sender, args[0] ?? { OriginalSource: sender, Handled: false })
         }
@@ -890,8 +1160,13 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
       continue
     }
     if (typeof value === 'string' && value.startsWith('{')) {
-      const details = bindingDetails(value)
-      let resolved = resolveXamlValue(value, instance, instance?.provides?.[xamlNameScopeKey] as Scope | undefined)
+      const parsed = bindingDetails(value)
+      const lexicallyScoped = parsed.isBinding && !parsed.runtimeBinding && !parsed.mode && scopedDefault
+      const expression = lexicallyScoped
+        ? value.trimEnd().slice(0, -1).trimEnd() + (/^\{x:Bind\s*\}$/.test(value.trim()) ? ' Mode=' : ', Mode=') + scopedDefault + '}'
+        : value
+      const details = effectiveBindingDetails(bindingDetails(expression), instance, scopedDefault)
+      let resolved = resolveXamlValue(expression, instance, instance?.provides?.[xamlNameScopeKey] as Scope | undefined)
       if (/^RelativePanel\./.test(name) && resolved && typeof resolved === 'object') {
         const element = (resolved as { $el?: Element }).$el ?? resolved as Element
         const targetName = typeof element.getAttribute === 'function' ? element.getAttribute('data-xaml-ref') : undefined
@@ -906,7 +1181,10 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
       // can resolve the actual DataTemplate from Page.Resources.
       const collectionTemplateResource = resourceName(value)
         && ['ItemTemplate', 'GroupHeaderTemplate', 'MenuItemTemplate', 'MenuItemTemplateSelector',
-          'MenuItemContainerStyle', 'MenuItemContainerStyleSelector', 'HeaderTemplate', 'PaneToggleButtonStyle', 'Command', 'Flyout', 'ItemContainerStyle'].includes(name)
+          'MenuItemContainerStyle', 'MenuItemContainerStyleSelector', 'HeaderTemplate', 'ContentTemplate', 'ItemInfo', 'PaneToggleButtonStyle', 'Command', 'Flyout', 'ItemContainerStyle'].includes(name)
+      const settingsObjectResource = resourceName(value)
+        && ['Card', 'Expander', 'ExpanderItemStyleSelector', 'SettingsCard', 'SettingsExpander', 'SettingsExpanderItemStyleSelector'].includes(componentName(node.type))
+        && ['DefaultStyle', 'ClickableStyle', 'Header', 'Description', 'HeaderIcon', 'ActionIcon', 'Content', 'ContentTemplate', 'Items', 'ItemsSource', 'ItemsHeader', 'ItemsFooter', 'ItemTemplate', 'ItemContainerStyle', 'ItemContainerStyleSelector', 'Command'].includes(name)
       const paintResource = resourceName(value) && ['Background', 'PaneBackground', 'Fill', 'Stroke', 'Shadow'].includes(name)
         && reactiveComponentNames.has(componentName(node.type))
       const calendarTemplateResource = resourceName(value)
@@ -943,16 +1221,18 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
       const collectionPropertyNode = Boolean((node.type as { __collectionProperty?: string; __navigationProperty?: string } | undefined)?.__collectionProperty
         || (node.type as { __navigationProperty?: string } | undefined)?.__navigationProperty
         || (node.type as { __tabViewProperty?: string } | undefined)?.__tabViewProperty
-        || (node.type as { __swipeProperty?: string } | undefined)?.__swipeProperty)
-      props[name] = paintResource || collectionPropertyNode || calendarTemplateResource || informationTemplateResource || flyoutTemplateResource || scrollViewerTemplateResource || pivotTemplateResource || tabViewTemplateResource || pipsPagerStyleResource || imageSourceResource || swipeObjectResource
-        ? value
+        || (node.type as { __swipeProperty?: string } | undefined)?.__swipeProperty
+        || (node.type as { __settingsCardProperty?: string } | undefined)?.__settingsCardProperty
+        || (node.type as { __settingsExpanderProperty?: string } | undefined)?.__settingsExpanderProperty)
+      props[name] = settingsObjectResource || paintResource || collectionPropertyNode || calendarTemplateResource || informationTemplateResource || flyoutTemplateResource || scrollViewerTemplateResource || pivotTemplateResource || tabViewTemplateResource || pipsPagerStyleResource || imageSourceResource || swipeObjectResource
+        ? expression
         : typeof node.type === 'string' || /^(Grid|Canvas|RelativePanel)\./.test(name)
           || (resourceName(value) && !collectionTemplateResource)
           || !reactiveComponentNames.has(componentName(node.type))
           ? resolved
-          : value
-      if (details.twoWay && !name.includes('.')) {
-        props[`onUpdate:${name}`] = (next: unknown) => updateXamlBinding(value, next, instance)
+          : expression
+      if (details.twoWay && !name.includes('.') && !(componentName(node.type) === 'TextBox' && name === 'Text')) {
+        props[`onUpdate:${name}`] = (next: unknown) => updateXamlBinding(expression, next, instance)
       }
     }
     if (typeof node.type === 'string' && (name === 'Background' || name === 'BorderBrush' || name === 'Foreground')) {
@@ -971,7 +1251,7 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
   }
   if (Array.isArray(node.children)) {
     node.children = node.children.map((child) => child && typeof child === 'object' && 'type' in child
-      ? normalizeXamlVNode(child as VNode, instance)
+      ? normalizeXamlVNode(child as VNode, instance, scopedDefault)
       : child)
   }
   if (node.children && typeof node.children === 'object' && !Array.isArray(node.children)) {
@@ -981,7 +1261,7 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
       children[slotName] = (...args: unknown[]) => {
         const result = (slot as (...args: unknown[]) => unknown)(...args)
         return Array.isArray(result)
-          ? result.map((child) => child && typeof child === 'object' && 'type' in child ? normalizeXamlVNode(child as VNode, instance) : child)
+          ? result.map((child) => child && typeof child === 'object' && 'type' in child ? normalizeXamlVNode(child as VNode, instance, scopedDefault) : child)
           : result
       }
     }
@@ -1011,3 +1291,4 @@ export const resolveXamlResourceObject = (name: unknown, instance: ComponentInte
 
 export const normalizeXamlNodes = (nodes: VNode[], instance = getCurrentInstance()) =>
   nodes.map((node) => normalizeXamlVNode(node, instance))
+

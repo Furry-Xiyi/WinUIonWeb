@@ -1,4 +1,5 @@
 import { Fragment, type VNode } from 'vue'
+import { mapPanelLeaves } from './panelFragments'
 import { cloneXamlVNodeWithDefaults } from './xamlRuntime'
 
 const childrenOf = (node: VNode): VNode[] => Array.isArray(node.children)
@@ -7,16 +8,15 @@ const childrenOf = (node: VNode): VNode[] => Array.isArray(node.children)
 
 export const layoutResourceChildren = (nodes: VNode[], marker: string): VNode[] => {
   const styles: VNode[] = []
-  const children: VNode[] = []
   const collect = (entries: VNode[]) => {
     for (const node of entries) {
       if (node.type === Fragment) collect(childrenOf(node))
       else if ((node.type as Record<string, unknown>)?.[marker]) styles.push(...childrenOf(node))
-      else children.push(node)
     }
   }
   collect(nodes)
-  return children.map((child) => {
+  return mapPanelLeaves(nodes, (child) => {
+    if ((child.type as Record<string, unknown>)?.[marker]) return null
     const type = child.type as { name?: string; __name?: string }
     const name = type.name ?? type.__name
     const defaults: Record<string, unknown> = {}

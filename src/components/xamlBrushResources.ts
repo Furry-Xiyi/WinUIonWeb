@@ -62,7 +62,8 @@ export const collectXamlResources = (nodes: VNode[], dictionary: Record<string, 
       collectXamlResources(childrenOf(node), dictionary, theme)
       continue
     }
-    const key = xamlResourceKey(node)
+    const target=(node.type as {name?:string})?.name==='Style'?String(node.props?.TargetType??'').replace(/^\{\s*x:Type\s+|\}$/g,'').split(':').pop():undefined
+    const key = xamlResourceKey(node) || (target?'@implicit:'+target:'')
     if (key) dictionary[theme ? `${theme}:${key}` : key] = theme ? cloneVNode(node, { __xamlResourceTheme: theme }) : node
   }
 }

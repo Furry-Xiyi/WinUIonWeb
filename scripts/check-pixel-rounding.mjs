@@ -93,6 +93,7 @@ try {
   await page.evaluate(()=>{window.setDirection(false);window.setRounding(true)})
   await settled()
   await page.getByRole('option',{name:'Two'}).click()
+  await page.waitForFunction(()=>{const e=document.querySelector('.win-list-view-selection-indicator.active');const r=e?.getBoundingClientRect(),stroke=e?.querySelector('rect');if(!r||!stroke)return false;const v=(r.left+parseFloat(getComputedStyle(stroke).x))*devicePixelRatio;return Math.abs(v-Math.round(v))<.05},undefined,{timeout:2000})
   await settled()
   await assertThin(indicator,2)
   await page.locator('.tv-frame .win-scroll-viewer-viewport').evaluate(e=>{e.scrollTop=301})

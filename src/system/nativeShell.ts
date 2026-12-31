@@ -41,6 +41,7 @@ export interface ShellCapabilities {
   BadgeDot?: boolean
   BadgeGlyphs?: boolean
   JumpList: boolean
+  JumpListKind?: 'WindowsJumpList'|'MacDockMenu'
 }
 
 /** Host-provided operations. The host must enforce its own process and origin checks. */
@@ -82,6 +83,7 @@ export function createShellApi(host?: NativeShellHost) {
       BadgeDot: badges && caps.BadgeDot === true,
       BadgeGlyphs: badges && caps.BadgeGlyphs === true && typeof host.SetBadgeGlyph === 'function',
       JumpList: caps.JumpList && typeof host.SetJumpList === 'function',
+      ...(caps.JumpList && typeof host.SetJumpList==='function' && caps.JumpListKind ? {JumpListKind:caps.JumpListKind} : {}),
     }
   }
   async function ClearBadge(): Promise<boolean> {

@@ -21,7 +21,7 @@
         @pointermove="onPointerMove"
         @pointerleave="onPointerLeave"
         @pointercancel="onPointerCancel"
-        @lostpointercapture="onPointerCaptureLost"
+        @lostpointercapture="onPointerCancel"
         @pointerdown="onPointerDown"
         @pointerup="onPointerUp">
         <span
@@ -29,7 +29,7 @@
           :key="`background-${index}`"
           class="win-rating-item win-rating-background-item"
           aria-hidden="true">
-          <span class="win-rating-glyph">&#xE734;</span>
+          <img v-if="itemInfo?.kind==='Image'" class="win-rating-image" :src="itemVisual('Unset')" alt="" draggable="false"/><span v-else class="win-rating-glyph" :style="glyphStyle">{{ itemVisual('Unset') }}</span>
         </span>
       </div>
 
@@ -47,7 +47,7 @@
             :key="`foreground-${index}`"
             class="win-rating-item win-rating-foreground-item"
             :style="foregroundItemStyle(index)">
-            <span class="win-rating-glyph">&#xE735;</span>
+            <img v-if="itemInfo?.kind==='Image'" class="win-rating-image" :src="itemVisual(foregroundState)" alt="" draggable="false"/><span v-else class="win-rating-glyph" :style="glyphStyle">{{ itemVisual(foregroundState) }}</span>
           </span>
         </div>
       </div>
@@ -55,19 +55,27 @@
   </div>
 </template>
 
+<script>
+import {RatingItemInfoProperty} from './ratingItemInfo'
+export default {ItemInfo:RatingItemInfoProperty}
+</script>
 <script setup>
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
-import { computed, getCurrentInstance, provide, ref, useAttrs, watch } from 'vue';
+import { computed, getCurrentInstance, inject, provide, ref, shallowReactive, shallowRef, useAttrs, useSlots, watch } from 'vue';
 import TextBlock from './TextBlock.vue';
 import { resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
 import { isHoverPointer } from './pointerInput';
+import {getVNodeChildren} from './CollectionProperties';
+import {xamlResourceDictionaryKey} from './Page.vue';
+import {readRatingInfo,ratingGlyph,ratingImageUri} from './ratingItemInfo';
 
 const noValueSetSentinel = -1;
 
 const props = defineProps({
-  Value: { type: [Number, String], default: noValueSetSentinel },
+  Value: { type: [Number, String], default: -1 },
+  ItemInfo:{type:null,default:undefined},FontFamily:{type:String,default:undefined},
   MaxRating: { type: [Number, String], default: 5 },
-  PlaceholderValue: { type: [Number, String], default: noValueSetSentinel },
+  PlaceholderValue: { type: [Number, String], default: -1 },
   Caption: { type: String, default: '' },
   InitialSetValue: { type: [Number, String], default: 1 },
   IsClearEnabled: { type: [Boolean, String], default: true },
@@ -81,6 +89,19 @@ const props = defineProps({
 const instance = getCurrentInstance();
 const sound = useInteractionSound()
 const attrs = useAttrs();
+const slots=useSlots(),itemInfoOverride=shallowRef(undefined);
+const declaredInfo=computed(()=>{const property=(slots.default?.()??[]).find(n=>n.type?.__ratingItemProperty);return property?getVNodeChildren(property)[0]:props.ItemInfo})
+watch(()=>resolveXamlValue(props.ItemInfo,instance),()=>{itemInfoOverride.value=undefined})
+const itemInfoInput=computed(()=>itemInfoOverride.value!==undefined?itemInfoOverride.value:declaredInfo.value)
+const ratingResources=inject(xamlResourceDictionaryKey,null)
+const rawItemInfo=computed(()=>readRatingInfo(itemInfoInput.value,instance,ratingResources))
+const itemEdits=shallowReactive({})
+watch(itemInfoInput,()=>{for(const key of Object.keys(itemEdits))delete itemEdits[key]})
+const itemInfo=computed(()=>{const info=rawItemInfo.value;return info?{kind:info.kind,values:{...info.values,...itemEdits}}:null})
+const itemInfoProxy=new Proxy({},{get:(_t,key)=>key==='__ratingKind'?itemInfo.value?.kind:itemInfo.value?.values[key],set:(_t,key,value)=>{const model=rawItemInfo.value?.values;if(model&&'__ratingKind' in model)model[key]=value;else itemEdits[key]=value;return true}})
+
+const glyphStyle=computed(()=>props.FontFamily?{fontFamily:resolveXamlValue(props.FontFamily,instance)}:undefined)
+
 const rootRef = ref(null);
 const captionOverride = ref(undefined);
 const placeholderOverride = ref(undefined);
@@ -103,7 +124,7 @@ const emit = defineEmits(['update:Value', 'ValueChanged', 'update:modelValue']);
 
 const itemsRef = ref(null);
 const isPointerOver = ref(false);
-const isPointerDown = ref(false);
+let ratingPointerId = null;
 const pointerRating = ref(0);
 const internalValue = ref(noValueSetSentinel);
 
@@ -175,6 +196,19 @@ const visualState = computed(() => {
   return 'unset';
 });
 
+// Native RatingControl uses the Unset visual on the background layer and
+// crops the foreground by the actual (or preview/placeholder) rating.
+const foregroundState=computed(()=>visualState.value==='disabled'?'Disabled':visualState.value==='pointer-over-set'?'PointerOver':visualState.value.startsWith('pointer-over-')?'PointerOverPlaceholder':visualState.value==='placeholder'?'Placeholder':'')
+const itemVisual=state=>{
+  const info=itemInfo.value
+  if(!info)return state==='Unset'?'\uE734':'\uE735'
+  const suffix=info.kind==='Font'?'Glyph':'Image'
+  const get=key=>info.values[key+suffix]
+  let value=get(state)
+  if(!value&&state==='PointerOverPlaceholder')value=get('Placeholder')
+  if(!value)value=get('')
+  return info.kind==='Font'?ratingGlyph(value):ratingImageUri(value,instance)
+}
 const stateClasses = computed(() => ({
   'is-readonly': resolvedIsReadOnly.value,
   'is-disabled': !isEnabled.value,
@@ -242,6 +276,7 @@ const publicApi = {
     emit('ValueChanged', publicApi, args);
     if (!instance?.vnode.props?.onValueChanged) resolveXamlHandler(attrs.ValueChanged, instance)?.(publicApi, args);
   },
+  get ItemInfo(){return itemInfo.value?itemInfoProxy:null},set ItemInfo(value){itemInfoOverride.value=value;updateXamlBinding(props.ItemInfo,value,instance)},
   get Caption() { return resolvedCaption.value; },
   set Caption(value) {
     captionOverride.value = String(value ?? '');
@@ -279,48 +314,44 @@ const changeRatingBy = (change, originatedFromMouse = false) => {
 };
 
 const onPointerEnter = (event) => {
-  if (!isEnabled.value || resolvedIsReadOnly.value) return;
+  if (ratingPointerId !== null || !isEnabled.value || resolvedIsReadOnly.value) return;
   isPointerOver.value = isHoverPointer(event);
   updatePointerRating(event);
 };
 
 const onPointerMove = (event) => {
   if (!isEnabled.value || resolvedIsReadOnly.value) return;
+  if (ratingPointerId !== null && ratingPointerId !== event.pointerId) return;
   updatePointerRating(event);
 };
 
 const onPointerLeave = () => {
-  if (isPointerDown.value) return;
+  if (ratingPointerId !== null) return;
   isPointerOver.value = false;
 };
 
 const onPointerCancel = (event) => {
-  isPointerDown.value = false;
-  if (itemsRef.value?.hasPointerCapture?.(event.pointerId)) {
-    itemsRef.value.releasePointerCapture(event.pointerId);
-  }
+  if (ratingPointerId !== event.pointerId) return;
+  ratingPointerId = null;
   isPointerOver.value = false;
-};
-
-const onPointerCaptureLost = () => {
-  isPointerDown.value = false;
 };
 
 const onPointerDown = (event) => {
   if (!isEnabled.value || resolvedIsReadOnly.value) return;
-  if (!isHoverPointer(event)) isPointerOver.value = false;
-  isPointerDown.value = true;
+  if (ratingPointerId !== null || event.button !== 0 || !event.isPrimary) return;
+  // RatingControl previews the value at the contact point until release.
+  updatePointerRating(event);
+  isPointerOver.value = true;
+  ratingPointerId = event.pointerId;
   itemsRef.value?.setPointerCapture?.(event.pointerId);
 };
 
 const onPointerUp = (event) => {
-  if (!isEnabled.value || resolvedIsReadOnly.value) return;
+  if (ratingPointerId !== event.pointerId) return;
+  if (!isEnabled.value || resolvedIsReadOnly.value) return onPointerCancel(event);
+  ratingPointerId = null;
   const rating = pointerRatingFromEvent(event);
   commitRating(rating, true);
-  isPointerDown.value = false;
-  if (itemsRef.value?.hasPointerCapture?.(event.pointerId)) {
-    itemsRef.value.releasePointerCapture(event.pointerId);
-  }
   isPointerOver.value = isHoverPointer(event) && (itemsRef.value?.matches(':hover') ?? false);
   if (isPointerOver.value) updatePointerRating(event);
 };
@@ -405,6 +436,7 @@ const onKeyDown = (event) => {
   pointer-events: none;
 }
 
+.win-rating-image {display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;}
 .win-rating-glyph {
   position: absolute;
   top: -8px;

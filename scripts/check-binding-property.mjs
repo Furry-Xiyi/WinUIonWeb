@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict'
+import {createServer} from 'vite'
+import vue from '@vitejs/plugin-vue'
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright')
+const s=await createServer({configFile:false,plugins:[vue()],server:{host:'127.0.0.1',port:0,watch:{ignored:['**/.vs/**']}},optimizeDeps:{include:['vue']}});await s.listen();let b
+try{
+ b=await chromium.launch({channel:'msedge',headless:true});const p=await b.newPage({viewport:{width:1000,height:900}});const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='warning'&&m.text().includes('Failed to resolve component'))errors.push(m.text())})
+ await p.goto('http://127.0.0.1:'+s.httpServer.address().port+'/scripts/binding-property-fixture.html',{waitUntil:'domcontentloaded',timeout:90000});await p.waitForSelector('#object',{timeout:90000})
+ const read=()=>p.evaluate(()=>Object.fromEntries(['fg','bg','border','one','oneButton','live','object','frozen','markup','str'].map(id=>{const e=document.getElementById(id),style=getComputedStyle(e);return [id,{text:e.textContent.trim(),color:style.color,bg:style.backgroundColor,innerBg:getComputedStyle(e.firstElementChild??e).backgroundColor,border:style.getPropertyValue('--ButtonBorderBrushCurrent').trim()}]})))
+ let a=await read();console.log('initial',a,errors)
+ assert.equal(a.fg.text,'Brush');assert.match(a.fg.color,/color\(srgb 1 0 0 \/ 0\.5\)|rgba\(255, 0, 0, 0\.5\)/)
+ assert.equal(a.bg.text,'Background');assert.match(a.bg.innerBg,/color\(srgb 1 0 0 \/ 0\.25\)|rgba\(255, 0, 0, 0\.25\)/)
+ assert.match(a.border.border,/^(?:rgba?\(0, 0, 255(?:, 1)?\)|blue|#0000FF)$/i)
+ assert.equal(a.object.text,'hello');assert.equal(a.frozen.text,'hello');assert.equal(a.markup.text,'hello');assert.equal(a.str.text,'Literal text')
+ assert.equal(a.one.text,'Initial');assert.equal(a.oneButton.text,'Initial');assert.equal(a.live.text,'Initial')
+ await p.evaluate(()=>{const f=window.fixture;f.ctx.value.Msg='changed';f.ctx.value.Checked=true;f.label.value='Updated';f.color.value='#0000FF'})
+ await p.waitForFunction(()=>document.getElementById('live').textContent.includes('Updated')&&document.getElementById('object').textContent.includes('changed'))
+ a=await read();console.log('changed',a,errors)
+ assert.equal(a.one.text,'Initial');assert.equal(a.oneButton.text,'Initial');assert.equal(a.live.text,'Updated');assert.equal(a.object.text,'changed');assert.equal(a.frozen.text,'hello');assert.equal(a.markup.text,'hello');assert.match(a.fg.color,/color\(srgb 0 0 1 \/ 0\.5\)|rgba\(0, 0, 255, 0\.5\)/)
+ const input=id=>p.locator('#'+id+' input')
+ const source=name=>p.evaluate(name=>window.fixture.ctx.value[name],name)
+ const check=id=>p.locator('#'+id)
+ assert.equal(await input('oneInput').inputValue(),'hello')
+ assert.equal(await input('liveInput').inputValue(),'Updated')
+ assert.equal(await input('frozenInput').inputValue(),'Initial')
+ for(const id of ['oneCheck','oneRadio','oneSwitch'])assert.ok((await check(id).innerText()).includes('hello'),id)
+ const status=()=>p.evaluate(()=>({check:document.querySelector('#oneCheck').getAttribute('aria-checked')==='true',radio:document.querySelector('#oneRadio input').checked,switch:document.querySelector('#oneSwitch [role=switch]').getAttribute('aria-checked')}))
+ assert.deepEqual(await status(),{check:false,radio:false,switch:'false'})
+ await input('oneInput').fill('local edit');assert.equal(await source('Msg'),'changed')
+ await check('oneCheck').click();await check('oneRadio').click();await check('oneSwitch').locator('[role=switch]').click()
+ assert.deepEqual(await status(),{check:true,radio:true,switch:'true'})
+ await p.evaluate(()=>window.fixture.ctx.value.Checked=false)
+ assert.deepEqual(await status(),{check:true,radio:true,switch:'true'})
+ assert.equal(await source('Checked'),false)
+
+ await input('explicit').fill('e1');assert.equal(await source('Explicit'),'e0')
+ await input('blur').fill('b1');assert.equal(await source('Explicit'),'e0');assert.equal(await source('Blur'),'b0')
+ await input('immediate').fill('i1');assert.equal(await source('Blur'),'b1');assert.equal(await source('Immediate'),'i1')
+ await p.evaluate(()=>window.fixture.names.explicit.GetBindingExpression('Text').UpdateSource())
+ assert.equal(await source('Explicit'),'e1')
+ await p.evaluate(()=>{window.fixture.ctx.value={Msg:'new context',Explicit:'e2',Blur:'b2',Immediate:'i2',Checked:false}})
+ await p.waitForFunction(()=>document.getElementById('frozen')?.textContent.includes('new context'))
+ a=await read();assert.equal(a.markup.text,'new context');assert.equal(a.object.text,'new context');assert.equal(await input('explicit').inputValue(),'e2')
+ assert.equal(await input('oneInput').inputValue(),'new context');assert.deepEqual(await status(),{check:false,radio:false,switch:'false'});for(const id of ['oneCheck','oneRadio','oneSwitch'])assert.ok((await check(id).innerText()).includes('new context'),id);
+ assert.deepEqual(errors,[]);console.log('PASS property-element brush/text, explicit OneTime target isolation and DataContext replacement')
+}finally{await b?.close();await s.close()}

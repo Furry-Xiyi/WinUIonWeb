@@ -31,3 +31,5 @@ export interface MenuBarContext {
 export const menuBarContextKey: InjectionKey<MenuBarContext> = Symbol('MenuBar');
 export const menuBarFlyoutNavigationKey: InjectionKey<(event: KeyboardEvent) => void> = Symbol('MenuBarFlyoutNavigation');
 export const menuBarFlyoutEnabledKey: InjectionKey<() => boolean> = Symbol('MenuBarFlyoutEnabled');
+
+export const menuBarAccessKeyScopeKey: InjectionKey<()=>HTMLElement|null> = Symbol('MenuBarAccessKeyScope');

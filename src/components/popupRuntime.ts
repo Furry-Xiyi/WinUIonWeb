@@ -22,8 +22,20 @@ export const resolvePopupElement = (value: unknown): HTMLElement | null => {
   if (value instanceof HTMLElement) return value
   if (!value || typeof value !== 'object') return null
   const source = value as { $el?: unknown; value?: unknown; Element?: unknown }
-  const element = source.$el ?? source.Element ?? source.value
-  return element instanceof HTMLElement ? element : null
+  // Fragment-root Vue components can expose $el as a text anchor; prefer their
+  // real public Element rather than letting the anchor mask it.
+  return [source.Element, source.$el, source.value].find((element): element is HTMLElement => element instanceof HTMLElement) ?? null
+}
+
+// Actual pointer hit test hole, not a synthetic click. The even/odd polygon
+// subtracts the designated element's viewport rectangle from the overlay.
+export const overlayPassThroughClip = (element: HTMLElement | null, bounds: PopupBounds): string | undefined => {
+  if (!element?.isConnected || !element.getClientRects().length) return undefined
+  const r=element.getBoundingClientRect()
+  const l=Math.max(0,r.left-bounds.left),t=Math.max(0,r.top-bounds.top)
+  const right=Math.min(bounds.width,r.right-bounds.left),bottom=Math.min(bounds.height,r.bottom-bounds.top)
+  if(right<=l || bottom<=t) return undefined
+  return `polygon(evenodd, 0 0, ${bounds.width}px 0, ${bounds.width}px ${bounds.height}px, 0 ${bounds.height}px, 0 0, ${l}px ${t}px, ${right}px ${t}px, ${right}px ${bottom}px, ${l}px ${bottom}px, ${l}px ${t}px, 0 0)`
 }
 
 const bounds = (left: number, top: number, right: number, bottom: number): PopupBounds => ({

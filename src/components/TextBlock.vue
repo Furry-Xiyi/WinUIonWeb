@@ -9,7 +9,7 @@
     @mousedown="preserveRightClickSelection"
     @contextmenu="onContextMenu"
     @copy="onCopyingToClipboard">
-    <span v-if="!hasInlineContent" :class="{ 'win-text-block-empty-line': String(resolvedText ?? '') === '' }">{{ resolvedText }}</span>
+    <span v-if="!hasInlineContent" :style="opticalMargins" :class="{ 'win-text-block-empty-line': String(resolvedText ?? '') === '' }"><PlainText /></span>
     <InlineOutlet />
   </span>
 
@@ -19,22 +19,26 @@
 <script>
 import { TextBlockInlines, TextBlockTextHighlighters } from './TextInline';
 import { brushProperty } from './brushProperties';
-export default { Inlines:TextBlockInlines, TextHighlighters:TextBlockTextHighlighters, Foreground:brushProperty('TextBlock', 'Foreground') };
+import { textProperty } from './xamlTextProperty';
+export default { Text:textProperty('TextBlock','Text'), Inlines:TextBlockInlines, TextHighlighters:TextBlockTextHighlighters, Foreground:brushProperty('TextBlock', 'Foreground') };
 </script>
 
 <script setup>
 import { contextRequestPoint } from './pointerInput'
-import { Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, onBeforeUnmount, onMounted, onUpdated, reactive, ref, shallowRef, Text, useAttrs, useSlots, watch } from 'vue';
+import { plainTextOpticalMargins } from './textOpticalMargins'
+import { Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, onBeforeUnmount, onMounted, onUpdated, reactive, ref, shallowRef, Text, toDisplayString, useAttrs, useSlots, watch } from 'vue';
 import { typographyStyles as builtInTypography } from './typography';
 import { textCommandFlyout } from './textCommandFlyout';
 import { useI18n } from './i18n/index';
-import { normalizeXamlNodes, resolveXamlValue, updateXamlBinding } from './xamlRuntime';
+import { normalizeXamlNodes, resolveXamlValue, updateXamlBinding, originalXamlProps, useXamlTargetValue } from './xamlRuntime';
 import { getToolTipServiceProperty } from './ToolTipServiceProperties';
 import { xamlResourceDictionaryKey } from './Page.vue';
 import { getVNodeChildren } from './CollectionProperties';
 import { createTextHighlights, readTextHighlighters, textBrush, textContentNodes, textFontWeight, textPosition } from './TextInline';
+import { isTextProperty, readTextProperty } from './xamlTextProperty';
 import { isBrushProperty, useBrushProperty } from './brushProperties';
-import { isRadialGradientBrush } from './RadialGradientVisual';
+import { isGradientBrush } from './RadialGradientVisual';
+import { isImageBrush } from './ImageBrush';
 import { vRadialGradientForeground } from './radialGradientForeground';
 
 const { t } = useI18n();
@@ -87,7 +91,7 @@ const props = defineProps({
 
 const attrs = useAttrs();
 const slots = useSlots();
-const contentNodes = () => textContentNodes(slots.default?.() ?? [], 'Inlines').filter(node => !isBrushProperty(node));
+const contentNodes = () => textContentNodes(slots.default?.() ?? [], 'Inlines').filter(node => !isBrushProperty(node) && !isTextProperty(node));
 const hasInlineContent = computed(() => {
   const containsInline = (nodes) => nodes.some(node => {
     if (getToolTipServiceProperty(node) || node.type === Comment) return false;
@@ -98,9 +102,12 @@ const hasInlineContent = computed(() => {
   return containsInline(contentNodes());
 });
 const instance = getCurrentInstance();
+// Keep a Text vnode so Vue updates nodeValue in place. Replacing the child
+// on every bound offset change invalidates ancestor :has() selectors during pan.
+const PlainText = () => h(Text, null, toDisplayString(resolvedText.value));
 const InlineOutlet = defineComponent({ setup: () => () => h(Fragment, normalizeXamlNodes(contentNodes(), instance)) });
 const resources = inject(xamlResourceDictionaryKey, {});
-const resolvedText = computed(() => resolveXamlValue(props.Text, instance, undefined, true));
+const resolvedText = useXamlTargetValue(() => readTextProperty(slots.default?.() ?? [], 'Text', props.Text), instance, true);
 const resolvedIsTextSelectionEnabled = computed(() => resolveXamlValue(props.IsTextSelectionEnabled, instance) === true);
 const resolvedVisibility = computed(() => resolveXamlValue(props.Visibility, instance));
 const resolvedStyleName = computed(() => {
@@ -118,7 +125,7 @@ const styleSetters = computed(() => {
     if(!key || visited.has(key)) return {};
     visited.add(key);
     const declaration = resources[key];
-    const basedOn = String(declaration?.props?.BasedOn ?? '').match(/^\{(?:StaticResource|ThemeResource)\s+([^\s}]+)\}$/)?.[1];
+    const basedOn = String((declaration?originalXamlProps(declaration).BasedOn:undefined) ?? '').match(/^\{(?:StaticResource|ThemeResource)\s+([^\s}]+)\}$/)?.[1];
     return { ...(typographyStyles.has(key) ? { TextWrapping:'Wrap', TextTrimming:'CharacterEllipsis', LineStackingStrategy:'MaxHeight', TextLineBounds:'Full' } : {}),
       ...read(basedOn,visited), ...Object.fromEntries(declaration ? getVNodeChildren(declaration).filter(node => node.props?.Property).map(node => [node.props.Property, resolveXamlValue(node.props.Value,instance)]) : []) };
   };
@@ -133,6 +140,7 @@ const Foreground = computed({
 const resolvedTextWrapping = computed(() => resolveXamlValue(props.TextWrapping || styleSetters.value.TextWrapping || 'NoWrap', instance));
 watch(foregroundBrush.value, () => { localForeground.value = undefined; });
 const rootRef = ref(null);
+const opticalMargins=shallowRef({});
 const contextMenuOpen = ref(false);
 const contextMenuRef = ref(null);
 const contextMenuAnchor = ref(null);
@@ -157,7 +165,7 @@ const contextMenuItems = computed(() => {
 const selectedText = ref('');
 const isTextTrimmed = ref(false);
 const highlighters = reactive([]);
-const textHighlights = createTextHighlights(`win-text-block-${instance?.uid}`);
+let textHighlights;
 const api = {
   get Foreground() { return Foreground.value; }, set Foreground(value) { Foreground.value = value; },
   Element: rootRef, get SelectedText() { return selectedText.value; }, get IsTextTrimmed() { return isTextTrimmed.value; },
@@ -269,7 +277,7 @@ const textBlockStyle = computed(() => {
     style.fontWeight = textFontWeight(values.FontWeight);
   }
   const foreground = Foreground.value;
-  if (foreground && !isRadialGradientBrush(foreground)) style.color = textBrush(foreground);
+  if (foreground && !isGradientBrush(foreground) && !isImageBrush(foreground)) style.color = textBrush(foreground);
   if (values.HorizontalTextAlignment) style.textAlign = String(values.HorizontalTextAlignment).toLowerCase();
   if (hasValue(values.LineHeight) && Number(values.LineHeight) > 0) {
     style.lineHeight = cssLength(values.LineHeight);
@@ -277,6 +285,14 @@ const textBlockStyle = computed(() => {
     style.lineHeight = '1';
   } else if (hasValue(values.FontSize)) {
     style.lineHeight = 'normal';
+  }
+  if (values.TextLineBounds === 'TrimToBaseline') {
+    style.textBoxTrim = 'trim-end';
+    style.textBoxEdge = 'text alphabetic';
+  }
+  if (values.TextLineBounds === 'Tight') {
+    style.textBoxTrim = 'trim-both';
+    style.textBoxEdge = 'cap alphabetic';
   }
   if (values.TextLineBounds === 'TrimToCapHeight') {
     style.textBoxTrim = 'trim-start';
@@ -336,7 +352,7 @@ const textBlockStyle = computed(() => {
 
   // TrimToCapHeight reduces the line box; keep glyphs above the cap edge
   // visible while retaining the horizontal clipping used by ellipsis.
-  if (values.TextLineBounds === 'TrimToCapHeight'
+  if (['TrimToCapHeight','TrimToBaseline','Tight'].includes(values.TextLineBounds)
       && resolvedTextWrapping.value === 'NoWrap'
       && (!hasValue(values.MaxLines) || Number(values.MaxLines) === 0)) {
     style.overflow = 'visible';
@@ -463,24 +479,58 @@ const onContextMenuSelect = (item) => {
 };
 
 const ContextMenu = textCommandFlyout(contextMenuRef, () => contextMenuItems.value, onContextMenuSelect, closeContextMenu);
-let resizeObserver, frame = 0, active = true;
+let resizeObserver, frame = 0, active = true, listeningSelection = false;
+const updateOpticalMargins=(root)=>{
+  const mode=resolveXamlValue(props.OpticalMarginAlignment||styleSetters.value.OpticalMarginAlignment,instance);
+  const text=String(resolvedText.value??'');
+  const trim=resolveXamlValue(props.TextTrimming||styleSetters.value.TextTrimming,instance)??'None';
+  const eligible=(mode==='TrimSideBearings'||mode===1||mode==='1')&&!hasInlineContent.value&&resolvedTextWrapping.value==='NoWrap'&&trim==='None'&&!/[\r\n]/.test(text);
+  const [left,right]=eligible?plainTextOpticalMargins(root,text):[0,0];
+  const next={marginLeft:left?-left+'px':undefined,marginRight:right?-right+'px':undefined};
+  if(opticalMargins.value.marginLeft!==next.marginLeft||opticalMargins.value.marginRight!==next.marginRight)opticalMargins.value=next;
+};
 const measureText = () => {
   if(!active) return;
+  const trim = (resolveXamlValue(props.TextTrimming || styleSetters.value.TextTrimming,instance) ?? 'None') !== 'None';
+  const optical = resolveXamlValue(props.OpticalMarginAlignment || styleSetters.value.OpticalMarginAlignment,instance);
+  const opticalRequested = optical === 'TrimSideBearings' || optical === 1 || optical === '1';
+  const highlights = [...readTextHighlighters(slots.default?.() ?? [],instance),...highlighters];
+  const root = rootRef.value;
   cancelAnimationFrame(frame);
+  // Default collection labels do not trim, use optical metrics, or highlight
+  // ranges. No per-label observer, rAF or document layout measurement is needed.
+  // Opt in dynamically when any of these public properties are enabled.
+  if (!trim && !opticalRequested && !highlights.length) {
+    resizeObserver?.disconnect(); resizeObserver = undefined;
+    if (isTextTrimmed.value) { isTextTrimmed.value = false; emit('IsTextTrimmedChanged',api,{ IsTextTrimmed:false }); }
+    if (opticalMargins.value.marginLeft || opticalMargins.value.marginRight) opticalMargins.value = {};
+    textHighlights?.Clear(); textHighlights = undefined;
+    return;
+  }
+  if (!resizeObserver && root && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(measureText); resizeObserver.observe(root);
+  }
   frame = requestAnimationFrame(() => {
     const root = rootRef.value; if(!root) return;
-    const trimmed = (resolveXamlValue(props.TextTrimming || styleSetters.value.TextTrimming,instance) ?? 'None') !== 'None'
-      && (root.scrollWidth > root.clientWidth || root.scrollHeight > root.clientHeight);
+    if (opticalRequested || opticalMargins.value.marginLeft || opticalMargins.value.marginRight) updateOpticalMargins(root);
+    const trimmed = trim && (root.scrollWidth > root.clientWidth || root.scrollHeight > root.clientHeight);
     if(trimmed !== isTextTrimmed.value) { isTextTrimmed.value = trimmed; emit('IsTextTrimmedChanged',api,{ IsTextTrimmed:trimmed }); }
-    textHighlights.Update([{ Element:root, Start:0 }],[...readTextHighlighters(slots.default?.() ?? [],instance),...highlighters]);
+    if (highlights.length) {
+      textHighlights ??= createTextHighlights(`win-text-block-${instance?.uid}`);
+      textHighlights.Update([{ Element:root, Start:0 }],highlights);
+    } else if (textHighlights) { textHighlights.Clear(); textHighlights = undefined; }
   });
 };
-onMounted(() => { document.addEventListener('selectionchange',onSelectionChanged); resizeObserver = new ResizeObserver(measureText); if(rootRef.value) resizeObserver.observe(rootRef.value); measureText(); });
+const syncSelectionListener = enabled => {
+  if (enabled && !listeningSelection) { document.addEventListener('selectionchange',onSelectionChanged); listeningSelection = true; }
+  else if (!enabled && listeningSelection) { document.removeEventListener('selectionchange',onSelectionChanged); listeningSelection = false; }
+};
+onMounted(() => { syncSelectionListener(resolvedIsTextSelectionEnabled.value); measureText(); });
 onUpdated(measureText);
 watch(highlighters,measureText,{deep:true});
-watch(resolvedIsTextSelectionEnabled,(enabled) => { if(!enabled) { if(selectionTextInBlock()) window.getSelection()?.removeAllRanges(); onSelectionChanged(); closeContextMenu(); } });
+watch(resolvedIsTextSelectionEnabled,(enabled) => { syncSelectionListener(enabled); if(!enabled) { if(selectionTextInBlock()) window.getSelection()?.removeAllRanges(); onSelectionChanged(); closeContextMenu(); } });
 onBeforeUnmount(() => {
-  active = false; cancelAnimationFrame(frame); resizeObserver?.disconnect(); textHighlights.Clear(); document.removeEventListener('selectionchange',onSelectionChanged);
+  active = false; cancelAnimationFrame(frame); resizeObserver?.disconnect(); textHighlights?.Clear(); syncSelectionListener(false);
   contextMenuOpen.value = false;
 });
 </script>

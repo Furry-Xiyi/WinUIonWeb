@@ -19,7 +19,7 @@
       <ColumnDefinition Width="{ThemeResource TitleBarMinDragRegionWidth}" />
       <ColumnDefinition v-if="!captionControlsVisible" x:Name="RightPaddingColumn" Width="{ThemeResource TitleBarRightPaddingWidth}" />
       <template v-else>
-        <ColumnDefinition Width="46" /><ColumnDefinition Width="46" /><ColumnDefinition Width="46" />
+        <ColumnDefinition :Width="captionButtonWidth" /><ColumnDefinition :Width="captionButtonWidth" /><ColumnDefinition :Width="captionButtonWidth" />
         <ColumnDefinition Width="0" />
       </template>
     </Grid.ColumnDefinitions>
@@ -119,14 +119,16 @@
     <Teleport to="body" :disabled="!captionButtonsPortaled">
       <div v-if="captionControlsVisible" class="win-titlebar-caption-host" :class="{ 'is-portal': captionButtonsPortaled, 'is-deactivated': isDeactivated }" :style="captionButtonHostStyle">
         <div ref="minimizeCaptionButton" class="win-titlebar-caption-button win-titlebar-caption-button-minimize" data-titlebar-caption-button="minimize" role="button" tabindex="-1" :aria-label="captionLabels.minimize" :aria-disabled="captionActionInFlight !== null" :data-state="captionButtonState('minimize')" @click.stop="activateCaptionButton('minimize')" @keydown.enter.prevent="activateCaptionButton('minimize')" @keydown.space.prevent @keyup.space.prevent="activateCaptionButton('minimize')" @pointerenter="setCaptionButtonPointer('minimize', 'pointerOver', $event)" @pointerleave="setCaptionButtonPointer('minimize', 'normal', $event)" @pointerdown="setCaptionButtonPointer('minimize', 'pressed', $event)" @pointerup="setCaptionButtonPointer('minimize', 'pointerOver', $event)" @pointercancel="setCaptionButtonPointer('minimize', 'normal', $event)">
-          <FontIcon class="win-titlebar-caption-glyph" Glyph="&#xE921;" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="10" IsTextScaleFactorEnabled="False" HorizontalAlignment="Center" VerticalAlignment="Center" aria-hidden="true" />
+          <svg class="win-titlebar-caption-glyph" data-caption-glyph="E921" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true" focusable="false"><path d="M.5 5H9.5" stroke-linecap="round" /></svg>
         </div>
         <div ref="maximizeCaptionButton" class="win-titlebar-caption-button win-titlebar-caption-button-maximize" data-titlebar-caption-button="maximize" role="button" tabindex="-1" :aria-label="captionLabels.maximize" :aria-pressed="windowIsMaximized" :aria-disabled="captionActionInFlight !== null" :data-state="captionButtonState('maximize')" @click.stop="activateCaptionButton('maximize')" @keydown.enter.prevent="activateCaptionButton('maximize')" @keydown.space.prevent @keyup.space.prevent="activateCaptionButton('maximize')" @pointerenter="setCaptionButtonPointer('maximize', 'pointerOver', $event)" @pointerleave="setCaptionButtonPointer('maximize', 'normal', $event)" @pointerdown="setCaptionButtonPointer('maximize', 'pressed', $event)" @pointerup="setCaptionButtonPointer('maximize', 'pointerOver', $event)" @pointercancel="setCaptionButtonPointer('maximize', 'normal', $event)">
-          <FontIcon v-if="!windowIsMaximized" class="win-titlebar-caption-glyph" Glyph="&#xE922;" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="10" IsTextScaleFactorEnabled="False" HorizontalAlignment="Center" VerticalAlignment="Center" aria-hidden="true" />
-          <FontIcon v-else class="win-titlebar-caption-glyph" Glyph="&#xE923;" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="10" IsTextScaleFactorEnabled="False" HorizontalAlignment="Center" VerticalAlignment="Center" aria-hidden="true" />
+          <svg class="win-titlebar-caption-glyph" :data-caption-glyph="windowIsMaximized ? 'E923' : 'E922'" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true" focusable="false">
+            <rect v-if="!windowIsMaximized" x=".5" y=".5" width="9" height="9" rx=".975" />
+            <g v-else><path d="M2.5 2.5V1.475Q2.5 .5 3.475 .5H8.525Q9.5 .5 9.5 1.475V6.525Q9.5 7.5 8.525 7.5H7.5" /><rect x=".5" y="2.5" width="7" height="7" rx=".975" /></g>
+          </svg>
         </div>
         <div ref="closeCaptionButton" class="win-titlebar-caption-button win-titlebar-caption-button-close" data-titlebar-caption-button="close" role="button" tabindex="-1" :aria-label="captionLabels.close" :aria-disabled="captionActionInFlight !== null" :data-state="captionButtonState('close')" @click.stop="activateCaptionButton('close')" @keydown.enter.prevent="activateCaptionButton('close')" @keydown.space.prevent @keyup.space.prevent="activateCaptionButton('close')" @pointerenter="setCaptionButtonPointer('close', 'pointerOver', $event)" @pointerleave="setCaptionButtonPointer('close', 'normal', $event)" @pointerdown="setCaptionButtonPointer('close', 'pressed', $event)" @pointerup="setCaptionButtonPointer('close', 'pointerOver', $event)" @pointercancel="setCaptionButtonPointer('close', 'normal', $event)">
-          <FontIcon class="win-titlebar-caption-glyph" Glyph="&#xE8BB;" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="10" IsTextScaleFactorEnabled="False" HorizontalAlignment="Center" VerticalAlignment="Center" aria-hidden="true" />
+          <svg class="win-titlebar-caption-glyph" data-caption-glyph="E8BB" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true" focusable="false"><path d="M.5 .5 9.5 9.5M9.5 .5 .5 9.5" stroke-linecap="round" /></svg>
         </div>
       </div>
     </Teleport>
@@ -138,13 +140,13 @@
   </Grid>
 </template>
 
+
 <script lang="ts">
 import { TitleBarIconSource, TitleBarLeftHeader, TitleBarContent, TitleBarRightHeader, TitleBarResources } from './TitleBarProperties'
 import { getIsDragRegion, setIsDragRegion, IsDragRegionProperty } from './TitleBarDragRegion'
 import { animatedIconVisualSourceComponents } from './animatedIconVisuals'
 export default { components: { 'animatedvisuals:AnimatedBackVisualSource': animatedIconVisualSourceComponents.AnimatedBackVisualSource, 'animatedvisuals:AnimatedGlobalNavigationButtonVisualSource': animatedIconVisualSourceComponents.AnimatedGlobalNavigationButtonVisualSource }, IconSource: TitleBarIconSource, LeftHeader: TitleBarLeftHeader, Content: TitleBarContent, RightHeader: TitleBarRightHeader, Resources: TitleBarResources, GetIsDragRegion: getIsDragRegion, SetIsDragRegion: setIsDragRegion, IsDragRegionProperty }
 </script>
-
 <script setup lang="ts">
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 const sound = useInteractionSound()
@@ -161,7 +163,6 @@ import { uiSettings } from './uiSettings';
 import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
 import TextBlock from './TextBlock.vue';
 import AnimatedIcon from './AnimatedIcon.vue';
-import FontIcon from './FontIcon.vue';
 import { FontIconSource } from './IconSource';
 import { useI18n } from './i18n/index';
 import { findTitleBarInteractableElements } from './TitleBarDragRegion';
@@ -350,6 +351,27 @@ const closeCaptionButton = ref<HTMLElement | null>(null);
 const tooltipButton = ref<TitleBarCaptionButton | null>(null);
 const captionButtonsPortaled = ref(false);
 const captionButtonHostStyle = shallowRef<CSSProperties>({});
+// Native AppWindow standard captions are 46x32 DIP, tall captions 48x48 DIP.
+// AppWindow rounds each button to the nearest monitor pixel (58x40/60x60
+// measured at 125%); use the same band width for layout, hit-testing and portals.
+const captionScale = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
+const captionButtonWidth = computed(() => Math.round((resolvedCaptionHeightOption.value === 'Tall' ? 48 : 46) * captionScale.value) / captionScale.value);
+const captionGlyphSize = computed(() => Math.floor(10 * captionScale.value + 0.00001) / captionScale.value);
+const captionGlyphOffset = computed(() => -1 / captionScale.value);
+let captionResolutionQuery: MediaQueryList | undefined;
+const syncCaptionScale = () => {
+  if (!ownerWindow) return;
+  captionResolutionQuery?.removeEventListener('change', syncCaptionScale);
+  captionScale.value = ownerWindow.devicePixelRatio || 1;
+  captionResolutionQuery = ownerWindow.matchMedia('(resolution: ' + captionScale.value + 'dppx)');
+  captionResolutionQuery.addEventListener('change', syncCaptionScale);
+  void nextTick(scheduleCompactModeUpdate);
+};
+const captionGeometryStyle = () => ({
+  '--TitleBarCaptionButtonWidth': captionButtonWidth.value + 'px',
+  '--TitleBarCaptionGlyphSize': captionGlyphSize.value + 'px',
+  '--TitleBarCaptionGlyphOffset': captionGlyphOffset.value + 'px',
+});
 const effectiveCaptionPointerState = computed<TitleBarCaptionButtonState>(() =>
   captionPointerState.value.State !== 'normal' ? captionPointerState.value : nativeCaptionPointerState.value);
 const hoveredCaptionButton = computed<TitleBarCaptionButton | null>(() => effectiveCaptionPointerState.value.State !== 'pointerOver'
@@ -364,7 +386,8 @@ const updateCaptionButtonHost = () => {
   if (!captionButtonsPortaled.value || !root || !ownerWindow) return;
   const rect = root.getBoundingClientRect();
   const hostStyle: CSSProperties & Record<`--${string}`, string | number | undefined> = {
-    left: `${rect.right - 138}px`, top: `${rect.top}px`, height: `${rect.height}px`
+    left: `${rect.right - captionButtonWidth.value * 3}px`, top: `${rect.top}px`, height: `${rect.height}px`,
+    ...captionGeometryStyle()
   };
   const computedStyle = ownerWindow.getComputedStyle(root);
   for (const name of [
@@ -419,7 +442,7 @@ const explicitHeight = computed<number | null>(() => {
 // The component selects the caption variant. A native host may read this from
 // the exposed property or the root attribute when it configures its window.
 const resolvedCaptionHeightOption = computed<'Standard' | 'Tall'>(() => explicitHeight.value === 32
-  ? 'Standard' : explicitHeight.value === 46 ? 'Tall' : props.PreferredHeightOption === 'Tall' ? 'Tall' : 'Standard');
+  ? 'Standard' : explicitHeight.value === 48 ? 'Tall' : props.PreferredHeightOption === 'Tall' ? 'Tall' : 'Standard');
 // Compact matches the official DisplayModeGroup: title and subtitle collapse.
 // Keep these nodes mounted so compact mode can measure the expanded layout.
 const showTitle = computed(() => props.Title !== '');
@@ -473,7 +496,10 @@ const rootStyle = computed(() => {
   for (const name of Object.keys(brushAliases.value)) style[`--${name}`] = resource(name) as string | number | undefined;
   style['--TitleBarCaptionButtonForeground'] = String(resource('TitleBarBackButtonForeground'));
   style['--TitleBarCaptionButtonPressedForeground'] = String(resource('TitleBarBackButtonForegroundPressed'));
-  style['--TitleBarCaptionButtonInactiveForeground'] = String(resource('TitleBarDeactivatedForegroundBrush'));
+  style['--TitleBarCaptionButtonInactiveForeground'] = highContrast.value
+    ? String(resource('TitleBarDeactivatedForegroundBrush'))
+    : 'color-mix(in srgb, var(--TitleBarCaptionButtonForeground) 40%, transparent)';
+  Object.assign(style, captionGeometryStyle());
   for (const name of ['TitleBarLeftPaddingWidth', 'TitleBarRightPaddingWidth', 'TitleBarMinDragRegionWidth', 'TitleBarBackButtonWidth', 'TitleBarPaneToggleButtonWidth']) {
     if (localResources.value[name] !== undefined) style[`--${name}`] = cssLength(localResources.value[name]);
   }
@@ -490,12 +516,12 @@ const rootStyle = computed(() => {
   for (const name of ['TitleBarIconMaxWidth', 'TitleBarIconMaxHeight', 'TitleBarTitleMinWidth', 'TitleBarSubtitleMinWidth']) style[`--${name}`] = cssLength(resource(name));
   for (const name of ['TitleBarIconMargin', 'TitleBarTitleMargin', 'TitleBarSubtitleMargin', 'TitleBarCompactContentMargin']) style[`--${name}`] = xamlThickness(resource(name));
   style['--TitleBarDeactivatedOpacity'] = String(resource('TitleBarDeactivatedOpacity'));
-  // The resource values include the native caption band's edges: Standard is
-  // 32px and Tall is 46px. Content/header presence does not select the variant.
+  // Standard is 32 DIP and Tall is 48 DIP, matching the AppWindow caption band.
+  // Content/header presence does not select the variant.
   style.height = cssLength(props.Height !== '' && props.Height !== undefined && props.Height !== null
     ? props.Height : resource(resolvedCaptionHeightOption.value === 'Tall' ? 'TitleBarExpandedHeight' : 'TitleBarCompactHeight'));
   style.gridTemplateColumns = captionControlsVisible.value
-    ? 'var(--TitleBarLeftPaddingWidth, 2px) auto auto auto var(--TitleBarLeftHeaderPaddingWidth, 14px) auto auto auto minmax(0, 1fr) auto var(--TitleBarMinDragRegionWidth, 48px) 46px 46px 46px 0px'
+    ? 'var(--TitleBarLeftPaddingWidth, 2px) auto auto auto var(--TitleBarLeftHeaderPaddingWidth, 14px) auto auto auto minmax(0, 1fr) auto var(--TitleBarMinDragRegionWidth, 48px) repeat(3, var(--TitleBarCaptionButtonWidth)) 0px'
     : 'var(--TitleBarLeftPaddingWidth, 2px) auto auto auto var(--TitleBarLeftHeaderPaddingWidth, 14px) auto auto auto minmax(0, 1fr) auto var(--TitleBarMinDragRegionWidth, 48px) var(--TitleBarRightPaddingWidth, 0px)';
   // Keep all caption contents and the draggable area in one full-height row.
   style.gridTemplateRows = 'minmax(0, 1fr)';
@@ -851,6 +877,7 @@ watch(hoveredCaptionButton, button => {
 onMounted(async () => {
   if (!rootRef.value) return;
   ownerWindow = rootRef.value.ownerDocument.defaultView ?? window;
+  syncCaptionScale();
   contrastQuery = ownerWindow.matchMedia?.('(forced-colors: active)');
   contrastChanged();
   contrastQuery?.addEventListener('change', contrastChanged);
@@ -914,6 +941,7 @@ onBeforeUnmount(() => {
   unsubscribeCaptionAction?.();
   unsubscribeInsets?.();
   if (insetResizeHandler) ownerWindow?.removeEventListener('resize', insetResizeHandler);
+  captionResolutionQuery?.removeEventListener('change', syncCaptionScale);
   contrastQuery?.removeEventListener('change', contrastChanged);
   attachedPropertyObserver?.disconnect();
   rootRef.value?.removeEventListener('winui-titlebar-drag-region-changed', recomputeDragRegions);
@@ -991,7 +1019,8 @@ defineExpose(publicApi);
 <style scoped>
   .win-titlebar {
     --TitleBarCompactHeight: 32px;
-    --TitleBarExpandedHeight: 46px;
+    --TitleBarExpandedHeight: 48px;
+    --TitleBarCaptionButtonWidth: 48px;
     --TitleBarBackButtonWidth: 40px;
     --TitleBarPaneToggleButtonWidth: 40px;
     --TitleBarLeftPaddingWidth: 2px;
@@ -1122,9 +1151,9 @@ defineExpose(publicApi);
     display: grid;
     place-items: center;
     box-sizing: border-box;
-    width: 46px;
+    width: var(--TitleBarCaptionButtonWidth, 48px);
     height: 100%;
-    min-width: 46px;
+    min-width: var(--TitleBarCaptionButtonWidth, 48px);
     min-height: 0;
     padding: 0;
     margin: 0;
@@ -1149,19 +1178,19 @@ defineExpose(publicApi);
     position: fixed;
     z-index: 2147483645;
     display: grid;
-    grid-template-columns: 46px 46px 46px;
+    grid-template-columns: repeat(3, var(--TitleBarCaptionButtonWidth, 48px));
     grid-template-rows: minmax(0, 1fr);
-    width: 138px;
-    min-width: 138px;
-    height: 46px;
+    width: calc(var(--TitleBarCaptionButtonWidth, 48px) * 3);
+    min-width: calc(var(--TitleBarCaptionButtonWidth, 48px) * 3);
+    height: 48px;
     min-height: 0;
     pointer-events: none;
     direction: ltr;
   }
 
   .win-titlebar-caption-host.is-portal .win-titlebar-caption-button {
-    width: 46px;
-    min-width: 46px;
+    width: var(--TitleBarCaptionButtonWidth, 48px);
+    min-width: var(--TitleBarCaptionButtonWidth, 48px);
     pointer-events: auto;
   }
 
@@ -1176,16 +1205,22 @@ defineExpose(publicApi);
   .win-titlebar-caption-button-maximize { grid-column: 13; }
   .win-titlebar-caption-button-close { grid-column: 14; }
 
+  /* These are the Fluent ChromeMinimize/ChromeMaximize/ChromeRestore/ChromeClose
+     rounded glyph contours at 10 DIP. Paint as geometry rather than hinted text:
+     browser hinting widened the strokes at fractional Windows DPI. DWM places
+     the nominal icon one monitor pixel above/left of the button center. */
   .win-titlebar-caption-glyph {
-    display: inline-grid;
-    place-items: center;
-    width: 10px;
-    height: 10px;
-    min-width: 10px;
-    min-height: 10px;
+    display: block;
+    width: var(--TitleBarCaptionGlyphSize, 10px);
+    height: var(--TitleBarCaptionGlyphSize, 10px);
+    min-width: var(--TitleBarCaptionGlyphSize, 10px);
+    min-height: var(--TitleBarCaptionGlyphSize, 10px);
     justify-self: center;
     align-self: center;
     flex: none;
+    pointer-events: none;
+    overflow: visible;
+    transform: translate(var(--TitleBarCaptionGlyphOffset, -1px), var(--TitleBarCaptionGlyphOffset, -1px));
   }
 
   .win-titlebar-caption-button[data-state="pointerOver"] {
@@ -1204,7 +1239,8 @@ defineExpose(publicApi);
 
   .win-titlebar-caption-button-close[data-state="pressed"] {
     color: #fff;
-    background: #a82216;
+    /* Native Win32 pressed material blends the hover red into the titlebar. */
+    background: rgba(196, 43, 28, .9);
   }
 
   .win-titlebar.is-deactivated .win-titlebar-caption-button {
@@ -1391,3 +1427,4 @@ defineExpose(publicApi);
     -webkit-app-region: no-drag;
   }
 </style>
+

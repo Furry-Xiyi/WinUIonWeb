@@ -1,18 +1,18 @@
 <template>
   <div class="win-switch-root" :style="rootStyle">
-    <div v-if="resolvedHeader" :id="headerId" class="win-switch-header" :class="{ 'is-disabled': !IsEnabledResolved }">
-      <TextBlock Text="{x:Bind ToggleSwitchHeader}" Foreground="inherit" TextWrapping="Wrap" />
+    <div v-if="hasHeader" :id="headerId" class="win-switch-header" :class="{ 'is-disabled': !IsEnabledResolved }">
+      <HeaderOutlet v-if="hasHeaderVisual" /><TextBlock v-else Text="{x:Bind ToggleSwitchHeader}" Foreground="inherit" TextWrapping="Wrap" />
     </div>
     <div
       ref="wrapRef"
       class="win-switch-wrap"
       :class="{ 'is-disabled': !IsEnabledResolved }"
       role="switch"
-      :tabindex="IsEnabledResolved ? 0 : -1"
+      :tabindex="IsEnabledResolved || allowFocusWhenDisabled ? 0 : -1"
       :aria-checked="isOnValue ? 'true' : 'false'"
       :aria-disabled="IsEnabledResolved ? undefined : 'true'"
-      :aria-labelledby="resolvedHeader ? headerId : undefined"
-      :aria-label="resolvedHeader ? undefined : String(attrs['aria-label'] ?? ToggleSwitchContent)"
+      :aria-labelledby="hasHeader ? headerId : undefined"
+      :aria-label="hasHeader ? undefined : String(attrs['aria-label'] ?? ToggleSwitchContent)"
       @pointerdown="onWrapPointerDown"
       @click="onWrapClick"
       @keydown="onKeyDown"
@@ -27,17 +27,24 @@
         <div class="thumb"></div>
       </div>
     </div>
-      <TextBlock v-if="$slots.default" class="win-switch-label" Foreground="inherit"><slot></slot></TextBlock>
+      <div v-if="hasContentVisual" class="win-switch-label"><LabelOutlet /></div>
+      <TextBlock v-else-if="directContent.length" class="win-switch-label" Foreground="inherit"><DirectOutlet /></TextBlock>
       <TextBlock v-else class="win-switch-label" Foreground="inherit" Text="{x:Bind ToggleSwitchContent}" />
     </div>
   </div>
 </template>
+<script>
+import { createContentProperty } from './contentTemplateSupport';
+export default Object.fromEntries(['Header','HeaderTemplate','OnContent','OffContent','OnContentTemplate','OffContentTemplate'].map(name => [name, createContentProperty('ToggleSwitch', name)]));
+</script>
 <script setup>
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
-import { ref, computed, getCurrentInstance, provide, useAttrs, watch, onBeforeUnmount } from 'vue';
+import { ref, computed, getCurrentInstance, provide, useAttrs, useSlots, watch, onBeforeUnmount, inject, isVNode, h, Fragment, defineComponent } from 'vue';
+import { xamlResourceDictionaryKey } from './Page.vue';
+import { contentPropertyNodes, isContentProperty, resolveContentTemplate, renderContentTemplate } from './contentTemplateSupport';
 import { useI18n } from './i18n/index';
 import TextBlock from './TextBlock.vue';
-import { resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, useXamlTargetValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
 
 const { t } = useI18n();
 const instance = getCurrentInstance();
@@ -45,9 +52,13 @@ const sound = useInteractionSound()
 const attrs = useAttrs();
 const props = defineProps({
   IsOn: { type: [Boolean, String], default: undefined },
-  Header: { type: [String, Number], default: '' },
-  OnContent: { type: [String, Number], default: '' },
-  OffContent: { type: [String, Number], default: '' },
+  Header: { type: null, default: '' },
+  OnContent: { type: null, default: '' },
+  OffContent: { type: null, default: '' },
+  HeaderTemplate: { type: null, default: undefined },
+  OnContentTemplate: { type: null, default: undefined },
+  OffContentTemplate: { type: null, default: undefined },
+  AllowFocusWhenDisabled: { type: [Boolean, String], default: false },
   IsEnabled: { type: [Boolean, String], default: true },
   FlowDirection: { type: String, default: '' },
   Width: { type: [String, Number], default: '' },
@@ -63,22 +74,36 @@ const isDragging = ref(false);
 const isPressed = ref(false);
 const currentTx = ref(0);
 const wrapRef = ref(null);
-const resolvedIsOn = computed(() => resolveXamlValue(props.IsOn, instance));
+const resolvedIsOn = useXamlTargetValue(() => props.IsOn, instance);
 const resolvedModelValue = computed(() => resolveXamlValue(props.modelValue, instance));
 const internalIsOn = ref(resolvedIsOn.value ?? resolvedModelValue.value ?? false);
 const isOnValue = computed(() => internalIsOn.value);
 const sourceIsEnabled = computed(() => resolveXamlValue(props.IsEnabled, instance) !== false && !props.disabled);
 const localIsEnabled = ref(undefined);
 const IsEnabledResolved = computed(() => localIsEnabled.value ?? sourceIsEnabled.value);
-watch([resolvedIsOn, resolvedModelValue], ([value, modelValue]) => {
-  internalIsOn.value = value ?? modelValue ?? internalIsOn.value;
+const allowFocusWhenDisabled = computed(() => [true,"True","true"].includes(resolveXamlValue(props.AllowFocusWhenDisabled, instance)));
+watch([resolvedIsOn.bindingState, resolvedModelValue], ([state, modelValue]) => {
+  internalIsOn.value = state.value ?? modelValue ?? internalIsOn.value;
 });
 watch(sourceIsEnabled, () => { localIsEnabled.value = undefined; });
-const resolvedHeader = computed(() => resolveXamlValue(props.Header, instance));
-const resolvedOnContent = computed(() => resolveXamlValue(props.OnContent || props.onContent || t('text.on'), instance));
-const resolvedOffContent = computed(() => resolveXamlValue(props.OffContent || props.offContent || t('text.off'), instance));
+const resolvedHeader = useXamlTargetValue(() => props.Header, instance);
+const resolvedOnContent = useXamlTargetValue(() => props.OnContent || props.onContent || t('text.on'), instance);
+const resolvedOffContent = useXamlTargetValue(() => props.OffContent || props.offContent || t('text.off'), instance);
 const ToggleSwitchHeader = computed(() => resolvedHeader.value);
 const ToggleSwitchContent = computed(() => isOnValue.value ? resolvedOnContent.value : resolvedOffContent.value);
+const slots = useSlots();
+const resources = inject(xamlResourceDictionaryKey, null);
+const propertyNodes = name => contentPropertyNodes(slots.default?.() || [], name);
+const directContent = computed(() => (slots.default?.() || []).filter(node => !isContentProperty(node)));
+const headerTemplate = computed(() => propertyNodes('HeaderTemplate') ?? resolveContentTemplate(props.HeaderTemplate, resources, instance));
+const activePropertyName = computed(() => isOnValue.value ? 'OnContent' : 'OffContent');
+const activeTemplate = computed(() => propertyNodes(activePropertyName.value + 'Template') ?? resolveContentTemplate(props[activePropertyName.value + 'Template'], resources, instance));
+const hasHeaderVisual = computed(() => Boolean(headerTemplate.value || propertyNodes('Header') || isVNode(resolvedHeader.value)));
+const hasHeader = computed(() => Boolean(resolvedHeader.value || hasHeaderVisual.value));
+const hasContentVisual = computed(() => Boolean(activeTemplate.value || propertyNodes(activePropertyName.value) || isVNode(ToggleSwitchContent.value)));
+const HeaderOutlet = defineComponent({setup: () => () => headerTemplate.value ? renderContentTemplate(headerTemplate.value, resolvedHeader.value, instance) : propertyNodes('Header') ? h(Fragment, normalizeXamlNodes(propertyNodes('Header'), instance)) : renderContentTemplate(null, resolvedHeader.value, instance)});
+const LabelOutlet = defineComponent({setup: () => () => activeTemplate.value ? renderContentTemplate(activeTemplate.value, ToggleSwitchContent.value, instance) : propertyNodes(activePropertyName.value) ? h(Fragment, normalizeXamlNodes(propertyNodes(activePropertyName.value), instance)) : renderContentTemplate(null, ToggleSwitchContent.value, instance)});
+const DirectOutlet = defineComponent({setup: () => () => h(Fragment, normalizeXamlNodes(directContent.value, instance))});
 const headerId = `toggle-switch-header-${instance?.uid ?? 'control'}`;
 const cssLength = (value) => {
   if (value === '' || value === undefined || value === null) return '';

@@ -22,6 +22,8 @@ export default defineConfig({
         windowing: fileURLToPath(new URL('./src/windowing.ts', import.meta.url)),
         runtime: fileURLToPath(new URL('./src/runtime.ts', import.meta.url)),
         'system-accent-color': fileURLToPath(new URL('./src/systemAccentColor.ts', import.meta.url)),
+        'startup-splash': fileURLToPath(new URL('./src/startupSplash.ts', import.meta.url)),
+        'startup-splash-plugin': fileURLToPath(new URL('./src/startupSplashPlugin.ts', import.meta.url)),
       },
       formats: ['es'],
       fileName: (_format, entryName) => `${entryName}.js`,

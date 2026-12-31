@@ -40,7 +40,7 @@
       </div>
     </div>
     <div ref="contentRoot" class="swipe-control-content" data-part="ContentRoot" :style="contentTransform">
-      <div class="swipe-content-presenter" data-part="ContentPresenter" :style="presenterStyle"
+      <div ref="presenterRef" class="swipe-content-presenter" data-part="ContentPresenter" :style="presenterStyle"
         :inert="!enabled"><ContentOutlet /></div>
       <div class="swipe-input-eater" data-part="InputEater" :style="inputEaterStyle" aria-hidden="true"
         @click.stop="dismiss" />
@@ -54,6 +54,8 @@ export default { ...swipeControlProperties }
 </script>
 
 <script setup lang="ts">
+import { contentThemeRecipe,useContentThemeTransitions } from './contentThemeTransitions'
+import { selectContentTemplate } from './contentTemplateSelector'
 import { useInteractionSound } from './useInteractionSound'
 const soundFocus = useInteractionSound().focus
 import {
@@ -66,7 +68,7 @@ import { cssLength, xamlThickness } from './layout'
 import { xamlResourceDictionaryKey } from './Page.vue'
 import {
   materializeXamlVNode, normalizeXamlNodes, resolveXamlResourceObject, resolveXamlValue,
-  xamlControlIdentityKey, xamlItemContextKey
+  xamlControlIdentityKey, xamlItemContextKey,updateXamlBinding
 } from './xamlRuntime'
 import {
   createSwipeItemReader, readSwipeItems, swipeBrush, swipeChildren, swipeNodeName,
@@ -85,8 +87,10 @@ const props = defineProps({
   RightItems: { type: [Object, String], default: undefined },
   TopItems: { type: [Object, String], default: undefined },
   BottomItems: { type: [Object, String], default: undefined },
-  Content: { default: undefined },
-  ContentTemplate: { default: undefined },
+  Content: { type:null,default: undefined as unknown },
+  ContentTemplate: { type:null,default: undefined as unknown },
+  ContentTemplateSelector: { type:null,default: undefined as unknown },
+  ContentTransitions:{type:null,default:undefined},
   DataContext: { default: undefined },
   Background: { type: [Object, String], default: 'Transparent' },
   BorderBrush: { type: [Object, String], default: 'Transparent' },
@@ -146,6 +150,16 @@ const contentNodes = computed(() => {
   return property ? swipeChildren(property) : nodes.value.filter(node => !swipeProperty(node))
 })
 const contentText = ref<string>()
+const presenterRef=ref<HTMLElement|null>(null)
+const contentTransitions=computed(()=>{
+ revision.value
+ const property=nodes.value.find(n=>swipeProperty(n)==='ContentTransitions')
+ const raw=assignments.has('ContentTransitions')?assignments.get('ContentTransitions'):props.ContentTransitions
+ if(raw===undefined&&property)return swipeChildren(property)
+ const key=staticResourceKey(raw)
+ return key?dictionary[key]??resolveXamlResourceObject(key,instance):resolve(raw)
+})
+useContentThemeTransitions(presenterRef,()=>contentThemeRecipe(contentTransitions.value,instance))
 const contentTemplate = computed(() => {
   const property = nodes.value.find(node => swipeProperty(node) === 'ContentTemplate')
   if (property && !assignments.has('ContentTemplate') && props.ContentTemplate === undefined) {
@@ -177,12 +191,18 @@ const ContentOutlet = defineComponent({
     })
     provide(xamlItemContextKey, templateContext)
 
+    const templateKeys=new WeakMap<object,symbol>()
+    const templateKey=(t:object)=>{let k=templateKeys.get(t);if(!k){k=Symbol('SwipeSelectedTemplate');templateKeys.set(t,k)}return k}
     return () => {
       const value = readProperty('Content')
-      const template = contentTemplate.value
+      const resolveTemplate=(source:unknown)=>{const key=staticResourceKey(source);return key?dictionary[key]??resolveXamlResourceObject(key,instance):resolve(source)}
+        const selectorMarker=nodes.value.find(node=>swipeProperty(node)==='ContentTemplateSelector')
+        const selector=assignments.has('ContentTemplateSelector')?resolveTemplate(assignments.get('ContentTemplateSelector')):selectorMarker?swipeChildren(selectorMarker)[0]:resolveTemplate(props.ContentTemplateSelector)
+        const template = contentTemplate.value??selectContentTemplate(selector,templateContext.value,instance,resolveTemplate)
+        if(typeof template==='function')return template(templateContext.value)
       if (isVNode(template) && swipeNodeName(template) === 'DataTemplate') {
         const children = materializeXamlVNode(swipeChildren(template), templateContext.value, instance) as VNode[]
-        return h(Fragment, normalizeXamlNodes(children, outletInstance))
+        return h(Fragment, {key:contentTemplate.value?undefined:templateKey(template)}, normalizeXamlNodes(children, outletInstance))
       }
       if (value !== undefined) {
         if (isVNode(value)) return normalizeXamlNodes([cloneVNode(value)], outletInstance)
@@ -667,6 +687,8 @@ const exposed = {
   },
   get ContentTemplate() { return contentTemplate.value },
   set ContentTemplate(value: unknown) { assignProperty('ContentTemplate', value) },
+  get ContentTransitions(){return contentTransitions.value},
+  set ContentTransitions(value:unknown){assignProperty('ContentTransitions',value);updateXamlBinding(props.ContentTransitions,value,instance)},
   get DataContext() { return dataContext.value },
   set DataContext(value: unknown) { assignProperty('DataContext', value) },
   get Element() { return root.value }

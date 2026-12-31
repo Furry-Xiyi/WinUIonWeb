@@ -44,8 +44,8 @@ const emit = defineEmits<{
 }>()
 const instance = getCurrentInstance()
 const resolve = (value: unknown) => resolveXamlValue(value, instance)
-const { locale } = useI18n()
-const tr = (en: string, zh: string) => locale === 'zh-CN' ? zh : en
+const i18n = useI18n()
+const tr = (en: string, zh: string) => i18n.locale === 'zh-CN' ? zh : en
 const layout = computed(() => frameworkLayoutStyle(props, instance))
 const integer = (value: unknown) => Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : 0
 const count = computed(() => Math.min(2147483647, Math.max(-1, integer(resolve(props.NumberOfPages)))))
@@ -186,3 +186,4 @@ function keyDown(event: KeyboardEvent) {
 @media (prefers-reduced-motion: reduce) { .pager-current-indicator { transition: none; } }
 @media (forced-colors: active) { .pager-current-indicator { background: Highlight !important; forced-color-adjust: none; } }
 </style>
+

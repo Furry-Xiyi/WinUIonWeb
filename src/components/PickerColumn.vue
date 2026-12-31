@@ -92,6 +92,7 @@
 </template>
 
 <script setup>
+import { focusInitialPopupControl } from './pointerInput'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, provide, ref, useAttrs, watch } from 'vue';
 import RepeatButton from './RepeatButton.vue';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
@@ -423,7 +424,7 @@ const flush = () => {
   finishMotion();
   return getSelectedIndex();
 };
-const focus = () => scrollEl.value?.focus({ preventScroll: true });
+const focus = (openingInput, presenter) => openingInput ? focusInitialPopupControl(scrollEl.value, presenter, openingInput) : scrollEl.value?.focus({ preventScroll: true });
 const containsFocus = () => Boolean(rootEl.value?.contains(document.activeElement));
 const onWindowBlur = () => {
   columnPointerOver.value = false;

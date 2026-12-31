@@ -1,5 +1,6 @@
 // Shared XAML runtime and host contracts used by Vue applications.
 export { default as AcrylicBrush } from './components/AcrylicBrush'
+export { RevealBrush, RevealBrushState, RevealBackgroundBrush, RevealBorderBrush, type RevealBrushValue } from './components/RevealBrush'
 export type { AcrylicBrushValue } from './components/brushCore'
 export { acrylicResource } from './components/acrylicResources'
 export { ActivityFeedLayout } from './components/CollectionProperties'
@@ -30,6 +31,8 @@ export { DataTemplate } from './components/CollectionProperties'
 export { DataTemplateSelector } from './components/CollectionProperties'
 export { DefaultNavigationTransitionInfo } from './utils/navigationTransitionInfo.js'
 export { DesktopAcrylicBackdrop } from './components/systemBackdropXaml'
+export { createCollectionViewSource } from './components/CollectionViewSource'
+export type { CurrencyCollectionView } from './components/CollectionViewSource'
 export { EllipseGeometry } from './components/Shapes'
 export type { ExecuteRequestedEventArgs } from './components/XamlUICommand'
 export { FontIconSource } from './components/IconSource'
@@ -38,6 +41,8 @@ export { getAnimatedIconVisualSource } from './components/animatedIconVisuals'
 export { getNavigationTransitionStoryboard } from './components/navigationTransitionRuntime'
 export { getSystemBackdropHostAdapter } from './components/systemBackdropHostAdapter'
 export { getVNodeChildren } from './components/CollectionProperties'
+export { default as ImageBrush, createImageBrush } from './components/ImageBrush'
+export { default as LinearGradientBrush, createLinearGradientBrush } from './components/LinearGradientBrush'
 export { GradientStop } from './components/RadialGradientBrush.vue'
 export { Hyperlink } from './components/TextInline'
 export { i18nKey } from './components/i18n/index'
@@ -131,7 +136,7 @@ export type { TitleBarWindowHost } from './components/titleBarHostAdapter'
 export type { TitleBarWindowControls } from './components/titleBarHostAdapter'
 export { ToggleMenuFlyoutItem } from './components/MenuFlyoutItems'
 export { toSystemBackdropConfig } from './components/systemBackdrop'
-export { TransitionCollection } from './components/NavigationTransitionProperties'
+export { TransitionCollection, EntranceThemeTransition, RepositionThemeTransition, ContentThemeTransition, PopupThemeTransition } from './components/NavigationTransitionProperties'
 export { Underline } from './components/TextInline'
 export { UniformGridLayout } from './components/CollectionProperties'
 export { updateXamlBinding } from './components/xamlRuntime'
@@ -166,3 +171,13 @@ export { createWallpaperMicaHostAdapter, composeMicaWallpaper, type MicaWallpape
 
 export { default as Window } from './components/Window.vue'
 export { WindowSystemBackdrop } from './components/systemBackdropXaml'
+
+export { PlaneProjection, Matrix3DProjection, CompositeTransform3D, PerspectiveTransform3D, ScalarTransition, Vector3Transition, TranslateTransform, RotateTransform, ScaleTransform, SkewTransform, MatrixTransform, CompositeTransform, TransformGroup } from './components/frameworkVisual'
+
+export {getSystemLanguage,getDefaultLanguage} from './components/i18n'
+
+export {default as BrushTransition,createBrushTransition} from './components/BrushTransition'
+
+export {ControlTemplate} from './components/CollectionProperties'
+
+export {RatingItemFontInfo,RatingItemImageInfo,createRatingItemFontInfo,createRatingItemImageInfo} from './components/ratingItemInfo'

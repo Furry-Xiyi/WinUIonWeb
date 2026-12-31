@@ -3,6 +3,9 @@
     <div class="win-number-shell">
       <TextBox
         class="win-number-textbox"
+        :CornerRadius="props.CornerRadius"
+        :BorderBrush="props.BorderBrush"
+        :BorderThickness="props.BorderThickness"
         Text="{x:Bind NumberBoxTemplate.Text, Mode=OneWay}"
         Header="{x:Bind NumberBoxTemplate.Header, Mode=OneWay}"
         HeaderTemplate="{x:Bind NumberBoxTemplate.HeaderTemplate, Mode=OneWay}"
@@ -52,7 +55,7 @@ import { computed, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUn
 import type { CSSProperties, VNode } from 'vue';
 import TextBox from './TextBox.vue';
 import RepeatButton from './RepeatButton.vue';
-import { resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
+import { resolveXamlHandler, resolveXamlValue, useXamlTargetValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
 import { textInputTemplateKey } from './textInputTemplate';
 import { useI18n } from './i18n/index';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
@@ -100,6 +103,9 @@ const props = withDefaults(defineProps<{
   VerticalAlignment?: string;
   HorizontalAlignment?: string;
   Width?: number | string;
+  CornerRadius?: number | string;
+  BorderBrush?: string;
+  BorderThickness?: number | string;
   Margin?: number | string;
 }>(), {
   Value: Number.NaN,
@@ -131,6 +137,7 @@ const props = withDefaults(defineProps<{
   VerticalAlignment: 'Stretch',
   HorizontalAlignment: 'Stretch',
   Width: '',
+  CornerRadius: 4, BorderBrush: '', BorderThickness: 1,
   Margin: ''
 });
 
@@ -209,47 +216,52 @@ const resolveBoolean = (value: unknown, fallback: boolean) => {
   return fallback;
 };
 
-const dependency = <T,>(source: () => T, binding: () => unknown) => {
-  const initial = computed(source);
+const dependency = <T,>(convert: (value: unknown) => T, binding: () => unknown) => {
+  const source = useXamlTargetValue(binding, instance);
+  const initial = computed(() => convert(source.value));
   const local = ref<T>();
-  watch(initial, () => { local.value = undefined; });
+  watch(source.bindingState, () => { local.value = undefined; });
   return computed({
     get: () => (local.value ?? initial.value) as T,
     set: (value: T) => { local.value = value; updateXamlBinding(binding(), value, instance); }
   });
 };
 
-const sourceValue = computed(() => resolveNumber(props.Value, Number.NaN));
+const valueBinding = useXamlTargetValue(() => props.Value, instance);
+const sourceValue = computed(() => resolveNumber(valueBinding.value, Number.NaN));
 const localValue = ref(sourceValue.value);
 const resolvedValue = computed(() => localValue.value);
-watch(sourceValue, (value) => { localValue.value = value; });
-const resolvedMinimum = dependency(() => resolveNumber(props.Minimum, Number.NEGATIVE_INFINITY), () => props.Minimum);
-const resolvedMaximum = dependency(() => resolveNumber(props.Maximum, Number.POSITIVE_INFINITY), () => props.Maximum);
-const resolvedSmallChange = dependency(() => resolveNumber(props.SmallChange, 1), () => props.SmallChange);
-const resolvedLargeChange = dependency(() => resolveNumber(props.LargeChange, 10), () => props.LargeChange);
+watch(valueBinding.bindingState, () => { localValue.value = sourceValue.value; text.value = formatValue(sourceValue.value); });
+const resolvedMinimum = dependency(input => resolveNumber(input, Number.NEGATIVE_INFINITY), () => props.Minimum);
+const resolvedMaximum = dependency(input => resolveNumber(input, Number.POSITIVE_INFINITY), () => props.Maximum);
+const resolvedSmallChange = dependency(input => resolveNumber(input, 1), () => props.SmallChange);
+const resolvedLargeChange = dependency(input => resolveNumber(input, 10), () => props.LargeChange);
+const textBinding = useXamlTargetValue(() => props.Text, instance);
 const resolvedText = computed(() => {
-  const value = resolveXamlValue(props.Text, instance);
+  const value = textBinding.value;
   return value === undefined || value === null ? '' : String(value);
 });
-const resolvedHeader = dependency(() => resolveXamlValue(props.Header, instance), () => props.Header);
+const resolvedHeader = dependency(input => input, () => props.Header);
 const resolvedDescription = computed(() => resolveXamlValue(props.Description, instance));
 const resolvedPlaceholderText = computed(() => resolveXamlValue(props.PlaceholderText, instance));
 const resolvedInputScope = computed(() => resolveXamlValue(props.InputScope, instance));
-const resolvedValidationMode = dependency(() => String(resolveXamlValue(props.ValidationMode, instance) ?? 'InvalidInputOverwritten'), () => props.ValidationMode);
-const resolvedIsWrapEnabled = dependency(() => resolveBoolean(props.IsWrapEnabled, false), () => props.IsWrapEnabled);
-const resolvedAcceptsExpression = dependency(() => resolveBoolean(props.AcceptsExpression, false), () => props.AcceptsExpression);
-const sourceIsEnabled = computed(() => resolveBoolean(props.IsEnabled, true));
+const resolvedValidationMode = dependency(input => String(input ?? 'InvalidInputOverwritten'), () => props.ValidationMode);
+const resolvedIsWrapEnabled = dependency(input => resolveBoolean(input, false), () => props.IsWrapEnabled);
+const resolvedAcceptsExpression = dependency(input => resolveBoolean(input, false), () => props.AcceptsExpression);
+const enabledBinding = useXamlTargetValue(() => props.IsEnabled, instance);
+const sourceIsEnabled = computed(() => resolveBoolean(enabledBinding.value, true));
 const localIsEnabled = ref<boolean | undefined>(undefined);
 const resolvedIsEnabled = computed(() => localIsEnabled.value ?? sourceIsEnabled.value);
-watch(sourceIsEnabled, () => { localIsEnabled.value = undefined; });
+watch(enabledBinding.bindingState, () => { localIsEnabled.value = undefined; });
 const resolvedTextAlignment = computed(() => resolveXamlValue(props.TextAlignment, instance));
+const spinModeBinding = useXamlTargetValue(() => props.SpinButtonPlacementMode, instance);
 const sourceSpinButtonPlacementMode = computed<SpinPlacement>(() => {
-  const value = String(resolveXamlValue(props.SpinButtonPlacementMode, instance) ?? 'Hidden');
+  const value = String(spinModeBinding.value ?? 'Hidden');
   return value === 'Inline' || value === 'Compact' ? value : 'Hidden';
 });
 const localSpinButtonPlacementMode = ref<SpinPlacement>();
 const resolvedSpinButtonPlacementMode = computed(() => localSpinButtonPlacementMode.value ?? sourceSpinButtonPlacementMode.value);
-watch(sourceSpinButtonPlacementMode, () => { localSpinButtonPlacementMode.value = undefined; });
+watch(spinModeBinding.bindingState, () => { localSpinButtonPlacementMode.value = undefined; });
 const resolvedSelectionHighlightColor = computed(() => resolveXamlValue(props.SelectionHighlightColor, instance));
 const resolvedPreventKeyboardDisplayOnProgrammaticFocus = computed(() => resolveBoolean(props.PreventKeyboardDisplayOnProgrammaticFocus, false));
 const sourceNumberFormatter = computed(() => resolveXamlValue(props.NumberFormatter, instance));
@@ -531,7 +543,8 @@ watch([resolvedMinimum, resolvedMaximum], () => {
   if (!Number.isNaN(resolvedValue.value) && resolvedValidationMode.value === 'InvalidInputOverwritten') setValue(resolvedValue.value);
 });
 
-watch(resolvedText, (value) => {
+watch(textBinding.bindingState, () => {
+  const value = resolvedText.value;
   if (value !== undefined && value !== text.value) text.value = value;
 });
 
@@ -717,8 +730,14 @@ provide(textInputTemplateKey, {
   font-size: 16px;
 }
 
-.win-number-compact-popup :deep(.win-number-popup-button:hover) {
-  color: var(--TextFillColorPrimaryBrush);
+.win-number-compact-popup :deep(.win-number-popup-button:hover:not(:disabled)) {
+  background: var(--RepeatButtonBackgroundPointerOver);
+  color: var(--RepeatButtonForegroundPointerOver);
+}
+
+.win-number-compact-popup :deep(.win-number-popup-button.is-pressed:not(:disabled)) {
+  background: var(--RepeatButtonBackgroundPressed);
+  color: var(--RepeatButtonForegroundPressed);
 }
 
 .win-number-compact-popup :deep(.win-number-popup-button:disabled) {

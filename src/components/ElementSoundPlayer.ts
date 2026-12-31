@@ -131,8 +131,8 @@ export function requestElementSound(kind: ElementSoundKind, element: Element | n
 
   let selectedMode = mode
   if (selectedMode == null || selectedMode === '' || selectedMode === 'Default' || selectedMode === ElementSoundMode.Default) {
-    const setting = element?.closest('[elementsoundmode="Off"], [elementsoundmode="FocusOnly"]')
-    if (setting) selectedMode = setting.getAttribute('elementsoundmode')
+    const setting = element?.closest('[data-winui-fe-sound], [elementsoundmode="Off"], [elementsoundmode="FocusOnly"]')
+    if (setting) selectedMode = setting.getAttribute('data-winui-fe-sound')??setting.getAttribute('elementsoundmode')
   }
   if (selectedMode === 'Off' || selectedMode === ElementSoundMode.Off) return
   if ((selectedMode === 'FocusOnly' || selectedMode === ElementSoundMode.FocusOnly) && kind !== ElementSoundKind.Focus) return

@@ -1,5 +1,6 @@
 import { onBeforeUnmount, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { isHoverPointer } from './pointerInput'
+import { contactContains } from './pressContact'
 
 type GlyphInput = Record<string, (...args: any[]) => void>
 export const useDropDownButtonInput = (element: Ref<HTMLButtonElement | null>, enabled: ComputedRef<boolean>, clickMode: ComputedRef<string>, invoke: (event: Event) => void,
@@ -11,10 +12,7 @@ export const useDropDownButtonInput = (element: Ref<HTMLButtonElement | null>, e
     activePointer = null; activeKey = ''; IsPressed.value = false
     if (pointer !== null && element.value?.hasPointerCapture?.(pointer)) { try { element.value.releasePointerCapture(pointer) } catch { } }
   }
-  const inside = (event: PointerEvent) => {
-    const bounds = element.value?.getBoundingClientRect()
-    return Boolean(bounds && event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom)
-  }
+  const inside = (event: PointerEvent) => contactContains(element.value, event.clientX, event.clientY)
   const pointer = (name: string, event: PointerEvent) => raise(name, event, {
     Pointer: { PointerId: event.pointerId, PointerDeviceType: ({ mouse: 'Mouse', touch: 'Touch', pen: 'Pen' })[event.pointerType] ?? 'Mouse' },
     GetCurrentPoint: (relativeTo?: HTMLElement | { Element?: HTMLElement }) => {
@@ -31,7 +29,7 @@ export const useDropDownButtonInput = (element: Ref<HTMLButtonElement | null>, e
   const onPointerExited = (event: PointerEvent) => { IsPointerOver.value = false; if (!activeKey) IsPressed.value = false; glyph.PointerExited(event); pointer('PointerExited', event) }
   const onPointerPressed = (event: PointerEvent) => {
     if (!isHoverPointer(event)) IsPointerOver.value = false
-    if (enabled.value && event.button === 0 && clickMode.value !== 'Hover' && activePointer === null) {
+    if (enabled.value && event.isPrimary && event.button === 0 && clickMode.value !== 'Hover' && activePointer === null) {
       suppressClick = false; activePointer = event.pointerId; IsPressed.value = true
       try { element.value?.setPointerCapture(event.pointerId) } catch { }
       if (clickMode.value === 'Press') { invoke(event); suppressClick = true }
@@ -41,7 +39,7 @@ export const useDropDownButtonInput = (element: Ref<HTMLButtonElement | null>, e
   const onPointerMoved = (event: PointerEvent) => { if (activePointer === event.pointerId) { IsPressed.value = inside(event); IsPointerOver.value = isHoverPointer(event) && IsPressed.value } pointer('PointerMoved', event) }
   const onPointerReleased = (event: PointerEvent) => { if (activePointer === event.pointerId && !inside(event)) suppressClick = true; clearPressed(); if (!isHoverPointer(event)) IsPointerOver.value = false; glyph.PointerReleased(event); pointer('PointerReleased', event) }
   const onPointerCanceled = (event: PointerEvent) => { suppressClick = true; clearPressed(); if (!isHoverPointer(event)) IsPointerOver.value = false; glyph.PointerExited(event); pointer('PointerCanceled', event) }
-  const onPointerCaptureLost = (event: PointerEvent) => { if (activePointer !== null) suppressClick = true; clearPressed(); if (!isHoverPointer(event)) IsPointerOver.value = false; glyph.PointerExited(event); pointer('PointerCaptureLost', event) }
+  const onPointerCaptureLost = (event: PointerEvent) => { if (event.target !== element.value) return; if (activePointer !== null) suppressClick = true; clearPressed(); if (!isHoverPointer(event)) IsPointerOver.value = false; glyph.PointerExited(event); pointer('PointerCaptureLost', event) }
   const key = (name: string, event: KeyboardEvent) => raise(name, event, { Key: ({ ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' })[event.key] ?? event.key })
   const onKeyDown = (event: KeyboardEvent) => {
     glyph.KeyDown(event)

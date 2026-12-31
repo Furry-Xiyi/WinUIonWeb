@@ -2,6 +2,9 @@
   <TextBox
     v-bind="forwardedAttrs"
     class="win-rich-edit-box" @focus.capture="soundFocus"
+    :CornerRadius="props.CornerRadius"
+    :BorderBrush="props.BorderBrush"
+    :BorderThickness="props.BorderThickness"
     Header="{x:Bind RichInput.Header, Mode=OneWay}"
     HeaderTemplate="{x:Bind RichInputHeaderTemplate, Mode=OneWay}"
     Description="{x:Bind RichInput.Description, Mode=OneWay}"
@@ -142,9 +145,13 @@ const rawProps = withDefaults(defineProps<{
   TextReadingOrder?: TextReadingOrder;
   TextWrapping?: TextWrapping;
   Width?: number | string;
+  CornerRadius?: number | string;
+  BorderBrush?: string;
+  BorderThickness?: number | string;
   Height?: number | string;
   MinHeight?: number | string;
 }>(), {
+  CornerRadius: 4, BorderBrush: '', BorderThickness: 1,
   AcceptsReturn: true,
   CharacterCasing: 'Normal',
   ClipboardCopyFormat: 'AllFormats',
@@ -425,6 +432,8 @@ provide(textInputTemplateKey, {
     IsHorizontalRailEnabled: '{x:Bind RichEditBoxScrollSettings.IsHorizontalRailEnabled, Mode=OneWay}',
     IsVerticalRailEnabled: '{x:Bind RichEditBoxScrollSettings.IsVerticalRailEnabled, Mode=OneWay}',
     IsDeferredScrollingEnabled: '{x:Bind RichEditBoxScrollSettings.IsDeferredScrollingEnabled, Mode=OneWay}',
+    BringIntoViewOnFocusChange: '{x:Bind RichEditBoxScrollSettings.BringIntoViewOnFocusChange, Mode=OneWay}',
+    IsScrollInertiaEnabled: '{x:Bind RichEditBoxScrollSettings.IsScrollInertiaEnabled, Mode=OneWay}',
     IsTabStop: 'False', ZoomMode: 'Disabled'
   }, { default: () => h('div', {
     ref: editorRef, class: 'win-reb-editor', style: editorStyle.value,

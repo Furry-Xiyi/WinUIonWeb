@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import {createServer} from 'vite'
+import vue from '@vitejs/plugin-vue'
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright')
+const s=await createServer({configFile:false,plugins:[vue()],server:{host:'127.0.0.1',port:0,watch:{ignored:['**/.vs/**']}},optimizeDeps:{include:['vue']}});await s.listen();let b
+try{
+ b=await chromium.launch({channel:'msedge',headless:true});const p=await b.newPage({viewport:{width:1000,height:900}});const errors=[]
+ p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='warning'&&/Failed to resolve component|Event.*emitted/.test(m.text()))errors.push(m.text())})
+ await p.goto('http://127.0.0.1:'+s.httpServer.address().port+'/scripts/table-event-fixture.html',{waitUntil:'domcontentloaded',timeout:90000})
+ await p.waitForFunction(()=>Object.keys(window.audit81?.names??{}).includes('nameColumn'),{},{timeout:90000})
+ const head=p.locator('#table [role=columnheader]'), rows=()=>p.locator('#table .data-row').evaluateAll(es=>es.map(e=>e.querySelector('[role=gridcell]').textContent.trim()))
+ const events=()=>p.evaluate(()=>window.audit81.events)
+ const flags=(key,value)=>p.evaluate(([key,value])=>window.audit81[key].value=value,[key,value])
+ const aria=()=>head.evaluateAll(es=>es.map(e=>e.getAttribute('aria-sort')))
+ assert.deepEqual(await rows(),['Z','Alpha','BB'])
+ await head.nth(0).click();assert.deepEqual(await rows(),['Z','Alpha','BB']);assert.deepEqual(await aria(),['none','none','none','none'])
+ let es=await events();assert.equal(es.at(-1).type,'sorting');assert.equal(es.at(-1).table,true);assert.equal(es.at(-1).knownCol,true);assert.equal(es.filter(e=>e.type==='sorted').length,0)
+ await flags('cancelSort',false);await head.nth(0).click();assert.deepEqual(await rows(),['Alpha','BB','Z']);assert.deepEqual(await aria(),['ascending','none','none','none'])
+ assert.equal((await events()).at(-1).order[0],'Ascending')
+ await head.nth(0).click();assert.deepEqual(await rows(),['Z','BB','Alpha'])
+ await head.nth(0).click();assert.deepEqual(await rows(),['Alpha','BB','Z']) // default never cycles None
+ await head.nth(1).click();assert.deepEqual(await rows(),['Alpha','Z','BB'])
+ await head.nth(1).click();assert.deepEqual(await rows(),['BB','Z','Alpha'])
+ await head.nth(1).click();assert.deepEqual(await rows(),['Z','Alpha','BB'])
+ await head.nth(2).click();assert.deepEqual(await rows(),['Z','Alpha','BB'])
+ await head.nth(3).click();assert.deepEqual(await rows(),['Z','BB','Alpha'],'custom comparer')
+ assert.deepEqual(await p.evaluate(()=>window.audit81.rows.value.map(i=>i.Name)),['Z','Alpha','BB'],'source unchanged')
+ await flags('userSort',false);await head.nth(0).click();assert.deepEqual(await rows(),['Z','BB','Alpha'])
+ assert.equal(await p.evaluate(()=>window.audit81.names.table.SortByColumn(window.audit81.names.nameColumn,'Ascending')),true)
+ await p.waitForFunction(()=>document.querySelector('#table [role=columnheader]').getAttribute('aria-sort')==='ascending')
+ assert.deepEqual(await rows(),['Alpha','BB','Z'])
+ assert.equal(await p.evaluate(()=>window.audit81.names.table.SortByColumn(window.audit81.names.nameColumn,'Ascending')),false)
+ await flags('cancelSort',true);assert.equal(await p.evaluate(()=>window.audit81.names.table.ClearSort()),false)
+ assert.deepEqual(await rows(),['Alpha','BB','Z'])
+ await flags('cancelSort',false);assert.equal(await p.evaluate(()=>window.audit81.names.table.ClearSort()),true)
+ assert.deepEqual(await rows(),['Z','Alpha','BB']);assert.equal((await events()).at(-1).col,null);assert.equal((await events()).at(-1).dir,'None')
+ assert.equal(await p.evaluate(()=>window.audit81.names.table.ToggleSortDirection(window.audit81.names.nameColumn)),true)
+ const count=(await events()).filter(e=>e.type==='sorted').length
+ await p.evaluate(()=>window.audit81.rows.value=[{Name:'New B',Value:8,Id:4},{Name:'New A',Value:9,Id:5}])
+ await p.waitForFunction(()=>document.querySelector('#table .data-row').textContent.includes('New B'))
+ assert.deepEqual(await rows(),['New B','New A']);assert.equal((await events()).filter(e=>e.type==='sorted').length,count)
+ const button=p.locator('#button')
+ await button.click()
+ es=await events();for(const type of ['pressed','click','parent'])assert.ok(es.some(e=>e.type===type&&(type==='parent'?e.parent&&e.origin&&e.point:e.button&&e.origin)),type)
+ await button.focus();await p.keyboard.press('a')
+ es=await events();assert.ok(es.some(e=>e.type==='preview'&&e.parent&&e.key==='a'&&e.origin));assert.ok(es.some(e=>e.type==='key'&&e.button&&e.key==='a'))
+ await flags('blockKey',true);await p.keyboard.press('q');es=await events();assert.ok(es.some(e=>e.type==='preview'&&e.key==='q'));assert.ok(!es.some(e=>e.type==='key'&&e.key==='q'))
+ await button.hover();await p.mouse.wheel(0,120);await p.waitForFunction(()=>window.audit81.events.some(e=>e.type==='wheel'&&e.point))
+ await flags('enabled',false);await p.waitForFunction(()=>window.audit81.events.some(e=>e.type==='enabled'&&e.oldValue===true&&e.newValue===false&&e.button))
+ await flags('enabled',true);await p.waitForFunction(()=>window.audit81.events.some(e=>e.type==='enabled'&&e.oldValue===false&&e.newValue===true&&e.button))
+ console.log('Events:',(await events()).map(e=>[e.type,e.col,e.dir,e.table,e.button,e.parent,e.key]))
+ assert.deepEqual(errors,[]);console.log('PASS TableView Sorting Cancel, Sorted and default/custom cycles, read-only direction, source replacement, named sender identities, Button IsEnabledChanged and routed layout input')
+}finally{await b?.close();await s.close()}

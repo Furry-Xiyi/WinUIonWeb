@@ -4,6 +4,9 @@ import { acrylicResource, acrylicResourceAliases, acrylicVariantScale, isAcrylic
 import { resolveXamlValue } from './xamlRuntime'
 import { uiSettings } from './uiSettings'
 import { acrylicNoise } from './acrylicNoise'
+import { isGradientBrush, gradientBackground } from './RadialGradientVisual'
+import { brushTransformMatrix } from './brushTransform'
+import { isImageBrush, imageBrushBackground, brushImageUri, imageBrushLayout } from './ImageBrush'
 import { normalizeWinUITheme, useThemeAt } from './actualTheme'
 import { onUpdated, type Ref } from 'vue'
 
@@ -114,7 +117,13 @@ export const resolveAcrylicResource = (name: string, instance: ComponentInternal
 export const styleFromResolvedBrush = (brush: unknown): CSSProperties => {
   if (isSolidColorBrush(brush)) return { background: brush.Opacity === 1 ? cssColor(brush.Color)
     : `color-mix(in srgb, ${cssColor(brush.Color)} ${clampOpacity(brush.Opacity) * 100}%, transparent)` }
-  if (brush && typeof brush === 'object' && '__radialGradient' in brush) return { background: 'transparent' }
+  if (isGradientBrush(brush)) return { background: gradientBackground(brush) }
+  if (isImageBrush(brush)) {
+    const background=imageBrushBackground(brush)
+    if(background!==undefined&&!brush.Transform&&!brush.RelativeTransform)return {background}
+    const layout=imageBrushLayout(brush)
+    return {background:'transparent','--win-image-brush-uri':brushImageUri(brush),'--win-image-brush-fit':layout.fit,'--win-image-brush-position':layout.position,'--win-image-brush-opacity':String(brush.Opacity),'--win-image-brush-transform':brushTransformMatrix(brush.Transform)?.toString()??'','--win-image-brush-relative-transform':brushTransformMatrix(brush.RelativeTransform)?.toString()??''} as CSSProperties
+  }
   if (!isAcrylicBrush(brush)) return { background: brush === null || brush === undefined ? undefined : String(brush) }
   // Reference MaterialHelper disables Acrylic for energy saver, slow effects
   // and AdvancedEffectsEnabled. In-app Acrylic does not fall back on window

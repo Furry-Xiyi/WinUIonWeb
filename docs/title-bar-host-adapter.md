@@ -129,9 +129,10 @@ The Electron main process should handle those IPC requests against the current
 `BrowserWindow`. Do not expose `ipcRenderer` itself to the page.
 
 The control owns `PreferredHeightOption`: `Standard` arranges a 32 CSS-pixel
-caption band and `Tall` arranges a 46 CSS-pixel band. It sends the selected
+caption band and `Tall` arranges a 48 CSS-pixel band. Each custom caption button
+is 48 CSS pixels wide. It sends the selected
 value to `SetPreferredHeightOption` when the host implements that operation. An
-explicit `Height` of 32 or 46 selects the matching option; otherwise
+explicit `Height` of 32 or 48 selects the matching option; otherwise
 `PreferredHeightOption` is used.
 
 Windows 11 Snap Layouts require native hit testing for the Web-drawn maximize

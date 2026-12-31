@@ -22,9 +22,52 @@ interface BrushVisual {
   syncViewport: () => void
   graph?: AcrylicEffectGraph
   paint?: string
+  styleValues?: readonly (string | undefined)[]
 }
 const visuals = new WeakMap<HTMLElement, BrushVisual>()
 const policyObservers = new WeakMap<HTMLElement, () => void>()
+
+// Mounted/updated directives run interleaved with Vue's DOM writes. Reading
+// layout there forces Chromium to recalculate the whole (often still mounting)
+// page for every brush. Queue only the layout-dependent work for Vue hosts;
+// imperative material-layer callers keep their synchronous contract.
+const pendingGeometry = new Map<HTMLElement, BrushVisual>()
+let geometryScheduled = false
+const needsPosition = (host: HTMLElement) =>
+  (!host.style.position || host.style.position === 'static') && getComputedStyle(host).position === 'static'
+const readViewport = (host: HTMLElement) => `translate(${host.scrollLeft}px, ${host.scrollTop}px)`
+const applyViewport = (root: HTMLDivElement, transform: string) => {
+  if (root.style.transform !== transform) root.style.transform = transform
+}
+const scheduleGeometry = (host: HTMLElement, visual: BrushVisual, deferred: boolean) => {
+  if (!deferred) {
+    if (needsPosition(host)) host.style.position = 'relative'
+    applyViewport(visual.root, readViewport(host))
+    return
+  }
+  pendingGeometry.set(host, visual)
+  if (geometryScheduled) return
+  geometryScheduled = true
+  queueMicrotask(() => {
+    geometryScheduled = false
+    const pending = [...pendingGeometry].filter(([host, visual]) => visuals.get(host) === visual)
+    pendingGeometry.clear()
+    // Complete all position reads before applying positions, then all viewport
+    // reads before applying scroll translations. The separate phases matter:
+    // position establishes the layer's containing box and can change overflow.
+    // Microtasks run before the next frame, so the first paint still has the
+    // final geometry. No timer/rAF deferral or transient visible unpositioned layer.
+    const positions = pending.filter(([host]) => needsPosition(host))
+    for (const [host] of positions) host.style.position = 'relative'
+    const viewports = pending.map(([host, visual]) => ({ visual, transform: readViewport(host) }))
+    for (const { visual, transform } of viewports) applyViewport(visual.root, transform)
+  })
+}
+const acrylicStyleKeys = [
+  '--acrylic-tint', '--acrylic-luminosity', '--acrylic-fallback', '--acrylic-noise',
+  '--acrylic-noise-opacity', '--acrylic-fallback-opacity', '--acrylic-opaque',
+  '--acrylic-brush-opacity', '--acrylic-tint-duration', '--acrylic-fallback-duration'
+] as const
 const layer = (name: string) => {
   const element = document.createElement('div')
   element.className = `win-acrylic-${name}`
@@ -34,6 +77,7 @@ const layer = (name: string) => {
 const remove = (host: HTMLElement) => {
   const visual = visuals.get(host)
   if (!visual) return
+  pendingGeometry.delete(host)
   clearTimeout(visual.timer)
   host.removeEventListener('scroll', visual.syncViewport)
   visual.graph?.dispose()
@@ -108,6 +152,10 @@ export const mountAcrylicNoiseLayer = (host: HTMLElement, opacity = .03): (() =>
 
 const update = (host: HTMLElement, input: StyleValue, hostBackdrop = false, noBackdrop = false) => {
   const style = normalizeStyle(input) as Record<string, string> | undefined
+  updateNormalized(host, style, hostBackdrop, noBackdrop)
+}
+
+const updateNormalized = (host: HTMLElement, style: Record<string, string> | undefined, hostBackdrop = false, noBackdrop = false, deferredGeometry = false) => {
   if (!style?.['--acrylic-tint']) { remove(host); return }
   let visual = visuals.get(host)
   if (visual && (visual.hostBackdrop !== hostBackdrop || visual.noBackdrop !== noBackdrop)) {
@@ -122,7 +170,7 @@ const update = (host: HTMLElement, input: StyleValue, hostBackdrop = false, noBa
     // belongs to the whole padding box, not to the first content-cell origin.
     Object.assign(root.style, { gridArea: 'auto', zIndex: '-1', borderRadius: 'inherit', overflow: 'hidden', isolation: hostBackdrop || noBackdrop ? 'auto' : 'isolate' })
     // A XAML background stays in its host's viewport while the content scrolls.
-    const syncViewport = () => { root.style.transform = `translate(${host.scrollLeft}px, ${host.scrollTop}px)` }
+    const syncViewport = () => applyViewport(root, readViewport(host))
     visual = { root, acrylic: layer('effects'), blur: layer('backdrop'), luminosity: layer('luminosity'), tint: layer('tint'),
       noise: layer('noise'), fallback: layer('fallback'), fallbackActive: false,
       position: host.style.position, isolation: host.style.isolation, hostBackdrop, noBackdrop,
@@ -132,12 +180,34 @@ const update = (host: HTMLElement, input: StyleValue, hostBackdrop = false, noBa
     visuals.set(host, visual)
     host.addEventListener('scroll', syncViewport, { passive: true })
   }
-  if (visual.root.parentElement !== host) host.appendChild(visual.root)
-  if (getComputedStyle(host).position === 'static') host.style.position = 'relative'
+  const reattached = visual.root.parentElement !== host
+  if (reattached) host.appendChild(visual.root)
   // A no-backdrop material is composed over a blurred ancestor. Isolating
   // this host would hide that ancestor from the luminosity and color blends.
-  host.style.isolation = noBackdrop ? 'auto' : 'isolate'
-  visual.syncViewport()
+  const isolation = noBackdrop ? 'auto' : 'isolate'
+  if (host.style.isolation !== isolation) host.style.isolation = isolation
+  // Position is rechecked if Vue or the caller removed/replaced the positioning
+  // we previously established. A scroll listener already keeps subsequent
+  // viewport translations up to date; ordinary paint updates need no readback.
+  if (!deferredGeometry || reattached || !host.style.position || host.style.position === 'static') {
+    scheduleGeometry(host, visual, deferredGeometry)
+  }
+  if (visual.styleValues && acrylicStyleKeys.every((key, index) => style[key] === visual!.styleValues![index])) {
+    // A no-backdrop brush can be reparented under a different sampler; its
+    // composition relationship must still be checked even if the paint is equal.
+    if (noBackdrop) syncVisualColorLayers(host, visual)
+    // Vue owns the host style attribute; a patch can clear the sampler's
+    // inline filter without changing brush values. Restore it without
+    // interrupting an in-flight fallback fade or touching the graph.
+    if (hostBackdrop && !noBackdrop && visual.timer === undefined) {
+      const filter = style['--acrylic-fallback-opacity'] !== '1' && style['--acrylic-opaque'] !== '1'
+        ? visual.graph?.css ?? 'blur(30px)' : 'none'
+      if (host.style.backdropFilter !== filter) host.style.backdropFilter = filter
+      if (host.style.getPropertyValue('-webkit-backdrop-filter') !== filter) host.style.setProperty('-webkit-backdrop-filter', filter)
+    }
+    return
+  }
+  visual.styleValues = acrylicStyleKeys.map(key => style[key])
   visual.paint = acrylicPaintKey(style)
   const fallbackActive = style['--acrylic-fallback-opacity'] === '1'
   const opaque = style['--acrylic-opaque'] === '1'
@@ -182,17 +252,70 @@ const update = (host: HTMLElement, input: StyleValue, hostBackdrop = false, noBa
 
 // Composition effects occupy their own paint layer. Brush opacity and
 // cross-fades never change the host's content, layout, or hit-testing region.
+// Browsers without CSS image cross-fade use a real clipped image layer so
+// opacity never affects the child content or hit-testing. CSS-capable hosts
+// keep the native background image path and do not allocate this layer.
+type ImageLayer = {layer:HTMLSpanElement; image:HTMLImageElement; position:string; isolation:string; positioned:boolean; scroll:()=>void; observer?:ResizeObserver; transform?:string; relative?:string; measure:()=>void}
+const imageLayers=new WeakMap<HTMLElement,ImageLayer>()
+function removeImageLayer(host:HTMLElement){
+  const entry=imageLayers.get(host);if(!entry)return
+  host.removeEventListener('scroll',entry.scroll)
+  entry.observer?.disconnect()
+  entry.layer.remove()
+  if(entry.positioned&&host.style.position==='relative')host.style.position=entry.position
+  if(host.style.isolation==='isolate')host.style.isolation=entry.isolation
+  imageLayers.delete(host)
+}
+function syncImageLayer(host:HTMLElement,style:Record<string,string>){
+  const uri=style['--win-image-brush-uri'];if(!uri){removeImageLayer(host);return}
+  let entry=imageLayers.get(host)
+  if(!entry){
+    const layer=document.createElement('span'),image=document.createElement('img')
+    layer.className='win-image-brush-layer';layer.setAttribute('aria-hidden','true')
+    Object.assign(layer.style,{position:'absolute',inset:'0',overflow:'hidden',borderRadius:'inherit',zIndex:'-1',pointerEvents:'none'})
+    image.alt='';image.draggable=false
+    Object.assign(image.style,{width:'100%',height:'100%',display:'block',pointerEvents:'none'})
+    layer.append(image)
+    const positioned=getComputedStyle(host).position==='static'
+    const scroll=()=>{layer.style.transform=`translate(${host.scrollLeft}px,${host.scrollTop}px)`}
+    const measure=()=>{
+      if(!entry)return
+      const {transform,relative}=entry
+      if(!transform&&!relative){image.style.transform='';return}
+      const w=layer.clientWidth,h=layer.clientHeight
+      if(!w||!h)return
+      const base=new DOMMatrix().scale(w,h)
+      image.style.transform=new DOMMatrix(transform||undefined).multiply(base).multiply(new DOMMatrix(relative||undefined)).multiply(base.inverse()).toString()
+    }
+    image.style.transformOrigin='0 0'
+    entry={layer,image,position:host.style.position,isolation:host.style.isolation,positioned,scroll,measure}
+    if(typeof ResizeObserver!=='undefined'){entry.observer=new ResizeObserver(measure);entry.observer.observe(layer)}
+    if(positioned)host.style.position='relative';host.style.isolation='isolate'
+    host.insertBefore(layer,host.firstChild);host.addEventListener('scroll',scroll,{passive:true});scroll()
+    imageLayers.set(host,entry)
+  }
+  if(entry.image.getAttribute('src')!==uri)entry.image.src=uri
+  entry.layer.style.opacity=style['--win-image-brush-opacity']??'1'
+  entry.image.style.objectFit=style['--win-image-brush-fit']??'fill'
+  entry.image.style.objectPosition=style['--win-image-brush-position']??'center'
+  entry.transform=style['--win-image-brush-transform'];entry.relative=style['--win-image-brush-relative-transform'];entry.measure()
+}
 const syncDirective = (host: HTMLElement, binding: DirectiveBinding<StyleValue>) => {
   const style = normalizeStyle(binding.value) as Record<string, string> | undefined
+  // The directive is attached to ordinary solid/gradient-brush controls too.
+  // Those controls do not own material layers and require no update at all.
+  if (!style?.['--acrylic-tint'] && !style?.['--win-image-brush-uri'] && !visuals.has(host) && !imageLayers.has(host) && !policyObservers.has(host)) return
+  if (!style?.['--win-image-brush-uri']) removeImageLayer(host)
   if (style?.['--acrylic-tint']) {
     if (!policyObservers.has(host)) policyObservers.set(host, observeAcrylicPolicy())
   } else { policyObservers.get(host)?.(); policyObservers.delete(host) }
-  update(host, binding.value, !!binding.modifiers['host-backdrop'], !!binding.modifiers['no-backdrop'])
+  updateNormalized(host, style, !!binding.modifiers['host-backdrop'], !!binding.modifiers['no-backdrop'], true)
+  if(style?.['--win-image-brush-uri'])syncImageLayer(host,style)
 }
 export const vAcrylicBrush: Directive<HTMLElement, StyleValue> = {
   mounted: syncDirective,
   updated: syncDirective,
-  beforeUnmount(host) { policyObservers.get(host)?.(); policyObservers.delete(host); remove(host) }
+  beforeUnmount(host) { policyObservers.get(host)?.(); policyObservers.delete(host); removeImageLayer(host); remove(host) }
 }
 
 interface BackdropSampler {

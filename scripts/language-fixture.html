@@ -1,0 +1,4 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="winui-system-language" content="zh-CN"></head><body><div id="app"></div><script type="module">
+import {createApp} from 'vue';import WinUIOnWeb from '../src/index.ts';import App from './language-fixture.vue';
+const query=new URLSearchParams(location.search);if(query.has('page'))document.documentElement.lang=query.get('page');const app=createApp(App);app.use(WinUIOnWeb,query.has('app')?{locale:query.get('app')}:{});app.mount('#app');
+</script></body></html>

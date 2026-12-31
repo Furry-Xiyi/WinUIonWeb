@@ -5,9 +5,9 @@
     :class="{
       disabled: !isEnabled,
       'pointer-dragging': pointerDragActive,
-      'tree-content-transitions': transitionState.content,
+      'tree-content-transitions': transitionState.content && !treeWindowEligible,
       'tree-reorder-transitions': transitionState.reorder,
-      'tree-entrance-transitions': transitionState.entrance
+      'tree-entrance-transitions': transitionState.entrance && !treeWindowEligible
     }"
     :style="rootStyle"
     v-acrylic-brush="backgroundStyle"
@@ -27,22 +27,26 @@
       IsVerticalScrollChainingEnabled="{x:Bind ScrollSettings.IsVerticalScrollChainingEnabled, Mode=OneWay}"
       IsHorizontalScrollChainingEnabled="{x:Bind ScrollSettings.IsHorizontalScrollChainingEnabled, Mode=OneWay}"
       IsEnabled="{x:Bind ScrollTemplateIsEnabled, Mode=OneWay}"
+      BringIntoViewOnFocusChange="{x:Bind ScrollSettings.BringIntoViewOnFocusChange, Mode=OneWay}"
+      IsScrollInertiaEnabled="{x:Bind ScrollSettings.IsScrollInertiaEnabled, Mode=OneWay}"
+      IsZoomInertiaEnabled="{x:Bind ScrollSettings.IsZoomInertiaEnabled, Mode=OneWay}"
+      IsZoomChainingEnabled="{x:Bind ScrollSettings.IsZoomChainingEnabled, Mode=OneWay}"
       ZoomMode="{x:Bind ScrollSettings.ZoomMode, Mode=OneWay}">
       <div
         ref="listRef"
         class="win-tree-content"
-        :class="{ 'drag-sinking': isDragging || isExternalDragOver }"
-        :style="contentPaddingStyle"
+        :class="{ 'drag-sinking': isDragging || isExternalDragOver, 'tree-windowed': treeWindowEligible && treeMeasurement }"
+        :style="virtualTreeContentStyle"
         @dragover="onViewportDragOver"
         @drop="onViewportDrop"
         @dragleave="onViewportDragLeave">
         <div
-          v-for="entry in rows"
+          v-for="entry in visibleTreeRows" :data-tree-index="entry.index"
           :key="entry.node.Key"
           :id="rowId(entry)"
           class="win-tree-item"
           :class="rowClasses(entry)"
-          :style="rowStyle(entry)"
+          :style="{ ...rowStyle(entry), ...virtualTreeRowStyle(entry.index) }"
           :tabindex="isEnabled && entry.node === activeNode ? 0 : -1"
           :aria-level="entry.depth + 1"
           :aria-posinset="entry.positionInSet"
@@ -111,7 +115,7 @@
                   :style="glyphStyle(entry)">{{ expandedGlyph(entry) }}</span>
               </div>
               <div class="win-tree-item-content" :style="contentStyle(entry)">
-                <component :is="itemComponent(entry)" />
+                <span v-if="!entry.node.Template?.length && !itemTemplateNodes.length && !hasTreeTemplateSelector">{{ String(entry.node.PresenterContent ?? '') }}</span><component v-else :is="itemComponent(entry)" />
               </div>
             </div>
           </div>
@@ -238,6 +242,7 @@ import {
 import type { CSSProperties, VNode } from 'vue'
 import { scrollViewerTemplateBindings } from './scrollViewerTemplateBindings'
 import ScrollViewer from './ScrollViewer.vue'
+import { useCollectionViewport, pixels, windowedIndices } from './collectionViewportWindow'
 import CheckBox from './CheckBox.vue'
 import { getCollectionProperty, getVNodeChildren } from './CollectionProperties'
 import { xamlResourceDictionaryKey } from './Page.vue'
@@ -1254,18 +1259,91 @@ const allNodes = computed(() => {
   return allNodesFrom(nodes.value)
 })
 
-const rows = computed<TreeRow[]>(() => flatNodes.value.map((node, index) => ({
-  index,
-  node,
-  depth: node.Depth,
-  isExpanded: node.IsExpanded,
-  hasChildren: node.HasChildren,
-  selectionState: node.SelectionState,
-  isSelected: node.SelectionState === 'Selected',
-  positionInSet: (node.Parent ? node.Parent.Children : nodes.value).indexOf(node) + 1,
-  setSize: (node.Parent ? node.Parent.Children : nodes.value).length
-})))
+const rows = computed<TreeRow[]>(() => {
+  // indexOf per row was quadratic for a large set of siblings.
+  void treeVersion.value
+  const output: TreeRow[] = []
+  const walk = (siblings: TreeNode[]) => {
+    siblings.forEach((node, position) => {
+      output.push({
+        index: output.length, node, depth: node.Depth,
+        isExpanded: node.IsExpanded, hasChildren: node.HasChildren,
+        selectionState: node.SelectionState, isSelected: node.SelectionState === 'Selected',
+        positionInSet: position + 1, setSize: siblings.length
+      })
+      if (node.IsExpanded) walk(node.Children)
+    })
+  }
+  walk(nodes.value)
+  return output
+})
 
+const rowIndexByNode = computed(() => new Map(rows.value.map(row => [row.node, row.index])))
+const treeViewport = useCollectionViewport(containerRef, listRef)
+const treeMeasurement = shallowRef<{ stride: number; rowHeight: number; top: number; left: number; right: number; bottom: number } | null>(null)
+const hasTreeTemplateSelector = computed(() => Boolean(resolveXamlValue(props.ItemTemplateSelector, instance)))
+const treeWindowEligible = computed(() => {
+  if (rows.value.length < 100 || canDragItems.value || canReorderItems.value || allowDrop.value ||
+      ScrollSettings.ZoomMode === 'Enabled' || itemTemplateNodes.value.length || resolveXamlValue(props.ItemTemplateSelector, instance) ||
+      resolveXamlValue(props.ItemContainerStyle, instance) || resolveXamlValue(props.ItemContainerStyleSelector, instance) ||
+      ![props.Height, props.MaxHeight].some(value => pixels(value) > 0)) return false
+  // The default presenter can wrap. Fixed row virtualization must not alter
+  // custom templates or multiline/long labels at narrow viewport widths.
+  const width = treeViewport.metrics.value.width || pixels(props.Width)
+  if (!(width > 100)) return false
+  return rows.value.every(({ node, depth }) => {
+    const content = String(node.PresenterContent ?? '')
+    return !node.Template?.length && !Object.keys(node.ContainerProps).length &&
+      !/[\r\n]/.test(content) && content.length * 16 + depth * 16 + 76 < width
+  })
+})
+const virtualTreeRowIndex = computed(() => activeNode.value ? flatNodes.value.indexOf(activeNode.value) : 0)
+const treeRange = computed<ReturnType<typeof windowedIndices> | null>((previous) => {
+  const measure = treeMeasurement.value
+  if (!treeWindowEligible.value || !measure) return null
+  const current = windowedIndices(rows.value.length, 1, measure.stride,
+    treeViewport.metrics.value.start - measure.top, treeViewport.metrics.value.height || 400, virtualTreeRowIndex.value)
+  return previous && previous.start === current.start && previous.end === current.end && previous.pinned === current.pinned ? previous : current
+})
+const visibleTreeRows = computed(() => {
+  if (!treeWindowEligible.value) return rows.value
+  const range = treeRange.value
+  if (!range) return rows.value.slice(0, 32)
+  const { start, end, pinned } = range
+  const values = rows.value.slice(start, end)
+  if (pinned !== -1) values.splice(pinned < start ? 0 : values.length, 0, rows.value[pinned])
+  return values
+})
+const virtualTreeContentStyle = computed<CSSProperties>(() => {
+  const measure = treeWindowEligible.value && treeMeasurement.value
+  return measure ? { ...contentPaddingStyle.value, overflowAnchor: 'none', height: measure.top + measure.stride * rows.value.length + measure.bottom + Math.max(0,measure.stride - measure.rowHeight) + 'px' } : contentPaddingStyle.value
+})
+const virtualTreeRowStyle = (index: number): CSSProperties => {
+  const measure = treeWindowEligible.value && treeMeasurement.value
+  return measure ? { position: 'absolute', top: measure.top + index * measure.stride + 'px',
+    left: measure.left + 'px', right: measure.right + 'px', width: 'auto', height: measure.rowHeight + 'px' } : {}
+}
+const measureTree = () => {
+  if (!treeWindowEligible.value || treeMeasurement.value || !listRef.value) return
+  const first = listRef.value.querySelector<HTMLElement>('[data-tree-index="0"]')
+  const second = listRef.value.querySelector<HTMLElement>('[data-tree-index="1"]')
+  if (!first || !second) return
+  const style = getComputedStyle(listRef.value)
+  const stride = second.offsetTop - first.offsetTop
+  if (!(stride > 0)) return
+  treeMeasurement.value = { stride, rowHeight: first.offsetHeight, top: first.offsetTop, left: parseFloat(style.paddingLeft) || 0,
+    right: parseFloat(style.paddingRight) || 0, bottom: parseFloat(style.paddingBottom) || 0 }
+  treeViewport.read()
+}
+watch([treeWindowEligible, () => rows.value.length, () => treeViewport.metrics.value.width], () => {
+  if (!treeWindowEligible.value) treeMeasurement.value = null
+  else nextTick(measureTree)
+}, { flush: 'post' })
+watch([selectionMode, contentPaddingStyle], () => {
+  treeMeasurement.value = null
+  nextTick(measureTree)
+}, { flush: 'post' })
+onMounted(() => nextTick(measureTree))
 const rowId = (entry: TreeRow) => {
   let id = nodeIds.get(entry.node)
   if (!id) {
@@ -1465,7 +1543,7 @@ const shiftCachedTreeDragLayoutForScroll = () => {
 const treeDragInsertIndex = (clientY: number, excluded: number[]) => {
   if (!cachedDragLayout.length) cacheTreeDragLayout()
   const candidates = cachedDragLayout
-    .map((entry) => ({ entry, index: rows.value.findIndex((row) => row.node === entry.node) }))
+    .map((entry) => ({ entry, index: (rowIndexByNode.value.get(entry.node) ?? -1) }))
     .filter(({ index }) => index >= 0 && !excluded.includes(index))
   return candidates.find(({ entry }) => clientY < entry.midY)?.index
     ?? rows.value.length
@@ -1474,7 +1552,7 @@ const treeDragInsertIndex = (clientY: number, excluded: number[]) => {
 const treeDragOverIndexAt = (clientY: number, excluded: number[]) => {
   if (!cachedDragLayout.length) cacheTreeDragLayout()
   const candidates = cachedDragLayout
-    .map((entry) => ({ entry, index: rows.value.findIndex((row) => row.node === entry.node) }))
+    .map((entry) => ({ entry, index: (rowIndexByNode.value.get(entry.node) ?? -1) }))
     .filter(({ index }) => index >= 0 && !excluded.includes(index))
   const hit = candidates.find(({ entry }) => {
     const relative = (clientY - entry.top) / Math.max(1, entry.height)
@@ -1485,7 +1563,7 @@ const treeDragOverIndexAt = (clientY: number, excluded: number[]) => {
 
 const normalizeTreeInsertSlot = (slot: number) => {
   const sourceIndices = dragVisualNodes.value
-    .map((node) => rows.value.findIndex((row) => row.node === node))
+    .map((node) => (rowIndexByNode.value.get(node) ?? -1))
     .filter((index) => index >= 0)
     .sort((a, b) => a - b)
   if (!sourceIndices.length) return slot
@@ -1497,7 +1575,7 @@ const normalizeTreeInsertSlot = (slot: number) => {
 const updateTreeReorderOffsets = () => {
   const offsets = new Map<number, number>()
   const sourceIndices = dragVisualNodes.value
-    .map((node) => rows.value.findIndex((row) => row.node === node))
+    .map((node) => (rowIndexByNode.value.get(node) ?? -1))
     .filter((index) => index >= 0)
     .sort((a, b) => a - b)
   if ((!isDragging.value && !isExternalDragOver.value) || pendingDropSlot < 0 || pendingDropMode === 'inside') {
@@ -2060,7 +2138,12 @@ const focusRowAt = (index: number) => {
   const row = rows.value[index]
   if (!row) return
   activeNode.value = row.node
-  rowElements()[index]?.focus()
+  if (treeWindowEligible.value && treeMeasurement.value) {
+    const measure = treeMeasurement.value
+    const top = measure.top + index * measure.stride
+    treeViewport.reveal(top, top + measure.stride)
+    nextTick(() => listRef.value?.querySelector<HTMLElement>(`[data-tree-index="${index}"]`)?.focus({ preventScroll: true }))
+  } else rowElements()[index]?.focus()
 }
 
 const focusNode = (node: TreeNode) => {
@@ -2149,7 +2232,7 @@ const onRowKeyDown = (event: KeyboardEvent, entry: TreeRow) => {
   if (event.key === 'PageDown' || event.key === 'PageUp') {
     event.preventDefault()
     const viewport = containerRef.value?.querySelector<HTMLElement>('.win-scroll-viewer-viewport')
-    const stride = viewport ? Math.max(1, Math.floor(viewport.clientHeight / 32)) : 5
+    const stride = viewport ? Math.max(1, Math.floor(viewport.clientHeight / (treeMeasurement.value?.stride || 32))) : 5
     const delta = event.key === 'PageDown' ? stride : -stride
     const next = Math.min(rows.value.length - 1, Math.max(0, entry.index + delta))
     const element = rowElements()[next]
@@ -2697,7 +2780,7 @@ const rowAtPoint = (clientX: number, clientY: number) => {
   const viewportRect = listRef.value?.getBoundingClientRect()
   if (viewportRect && (clientX < viewportRect.left || clientX > viewportRect.right)) return null
   for (const layout of cachedDragLayout) {
-    const index = rows.value.findIndex((row) => row.node === layout.node)
+    const index = (rowIndexByNode.value.get(layout.node) ?? -1)
     if (index < 0) continue
     if (clientY >= layout.top && clientY <= layout.bottom) {
       const element = rowElements()[index]
@@ -3439,14 +3522,14 @@ const selectedNode = computed(() => selectedNodeList.value[0] ?? null)
 const rowForNode = (node: TreeNode | null) => {
   if (!node) return null
   const index = flatNodes.value.indexOf(node)
-  return index >= 0 ? rowElements()[index] ?? null : null
+  return index >= 0 ? listRef.value?.querySelector<HTMLElement>(`[data-tree-index="${index}"]`) ?? null : null
 }
 const nodeForContainer = (container: unknown) => {
   const element = container instanceof Element
     ? container.closest<HTMLElement>('.win-tree-item')
     : null
   if (!element) return null
-  const index = rowElements().indexOf(element)
+  const index = listRef.value?.contains(element) ? Number(element.dataset.treeIndex) : -1
   return index >= 0 ? flatNodes.value[index] ?? null : null
 }
 
@@ -3681,7 +3764,8 @@ defineExpose(treeViewApi)
   }
 
     /* TreeViewMultiSelectEnabled* sets ContentPresenterGrid.Padding to 0. */
-    .win-tree-presenter.grid-padding-none {
+    .win-tree-content.tree-windowed .win-tree-presenter { margin-block: 0; }
+  .win-tree-presenter.grid-padding-none {
       padding: 0;
     }
 
@@ -3935,3 +4019,8 @@ defineExpose(treeViewApi)
     to { opacity: 1; }
   }
 </style>
+
+
+
+
+

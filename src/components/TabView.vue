@@ -4,6 +4,7 @@ export default { ...tabViewProperties }
 </script>
 
 <script setup lang="ts">
+import { tabViewItemEffectiveTemplateKey } from './TabViewProperties'
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, triggerRef, useAttrs, useSlots, watch, type PropType, type VNode } from 'vue'
@@ -67,12 +68,13 @@ const localItems = shallowRef<unknown[] | null>(null)
 const realizedContent = shallowReactive(new Map<unknown, { Content: unknown; Template: unknown }>())
 const selectedKey = shallowRef<unknown>(null)
 const focusedKey = shallowRef<unknown>(null)
-const containers = new Map<unknown, Record<string, any>>()
+const containers = new Map<unknown, Record<string | symbol, any>>()
 const elements = new Map<unknown, HTMLElement>()
 const containerVersion = ref(0)
 const availableWidth = ref(0)
 const overflow = ref(false)
 const scrollOffset = ref(0)
+const tabViewportWidth = ref(0)
 const scrollMaximum = ref(0)
 const dropIndex = ref(-1)
 const stripHovered = ref(false)
@@ -138,6 +140,43 @@ const entryFor = (item: unknown) => entries.value.find(entry => entry.Item === i
 const itemEnabled = (entry: RecordEntry) => containerOf(entry)?.IsEnabled !== false && value(entry.Node?.props?.IsEnabled ?? (entry.Item as Record<string, unknown> | null)?.IsEnabled ?? true) !== false
 const panelId = (key: unknown) => `tab-view-${instance?.uid}-${String(key).replace(/[^a-z\d_-]/gi, '-')}-panel`
 const equalWidth = computed(() => frozenWidth.value ?? Math.max(metric('TabViewItemMinWidth', 100), Math.min(metric('TabViewItemMaxWidth', 240), (availableWidth.value - 8) / Math.max(1, entries.value.length + (dropIndex.value >= 0 && activeTabViewDrag.value?.Source !== endpoint ? 1 : 0)))))
+const canWindowTabs = computed(() => {
+  if (entries.value.length < 100 || widthMode.value !== 'Equal' || direction.value === 'rtl' ||
+    property('CanDragTabs') === true || property('CanReorderTabs') !== false || property('AllowDropTabs') !== false ||
+    property('CanTearOutTabs') === true || !property('TabItemsSource') || property('TabItemTemplate') ||
+    property('TabItemTemplateSelector') || children('TabItemTemplate').length) return false
+  // Equal-width, data-backed headers only. A custom header can override
+  // Width/MinWidth/Margin and must keep its original measure operation.
+  return entries.value.every(entry => !entry.Node && (
+    typeof entry.Item === 'string' || typeof entry.Item === 'number' ||
+    (entry.Item && typeof entry.Item === 'object' &&
+      Object.keys(entry.Item).every(name => ['Header','Content','IsEnabled','IsClosable','IsTabStop','DataContext'].includes(name)) &&
+      ['string','number','undefined'].includes(typeof (entry.Item as Record<string,unknown>).Header))
+  ))
+})
+type TabWindowBand = { type: 'tab'; key: string; entry: RecordEntry } | { type: 'spacer'; key: string; width: number }
+const tabWindowBand = computed<TabWindowBand[]>((previous) => {
+  const entriesNow = entries.value
+  if (!canWindowTabs.value) return entriesNow.map(entry => ({ type:'tab', key:entry.Key, entry }))
+  const stride = equalWidth.value
+  const start = Math.max(0, Math.floor((scrollOffset.value - 4) / stride) - 3)
+  const end = Math.min(entriesNow.length, Math.ceil((scrollOffset.value + (tabViewportWidth.value || Number(property('Width')) || 700)) / stride) + 3)
+  const pinned = [selectedKey.value, focusedKey.value].map(key => entriesNow.findIndex(entry => entry.Key === key)).filter(index => index >= 0)
+  const indices = [...new Set([...Array.from({length:Math.max(0,end-start)},(_,i)=>start+i), ...pinned])].sort((a,b)=>a-b)
+  const result: TabWindowBand[] = []
+  let cursor = 0
+  for (const index of indices) {
+    if (cursor < index) result.push({type:'spacer', key:`spacer-${cursor}-${index}`,width:(index-cursor)*stride})
+    const entry = entriesNow[index]
+    if (entry) result.push({type:'tab',key:entry.Key,entry})
+    cursor = index + 1
+  }
+  if (cursor < entriesNow.length) result.push({type:'spacer',key:`spacer-${cursor}-end`,width:(entriesNow.length-cursor)*stride})
+  return previous && previous.length === result.length && previous.every((old,i) => {
+    const next = result[i]
+    return old.type === next.type && old.key === next.key && (old.type === 'tab' && next.type === 'tab' ? old.entry === next.entry : old.type === 'spacer' && next.type === 'spacer' && old.width === next.width)
+  }) ? previous : result
+})
 const rootAttrs = computed(() => tabViewRootAttributes(attrs, instance))
 const rootStyle = computed(() => ({ ...frameworkLayoutStyle({ ...Object.fromEntries(Object.keys(props).map(name => [name, property(name as keyof typeof props)])), Padding: '', BorderThickness: '', BorderBrush: '', CornerRadius: '' }, instance), ...primitiveResourceStyles(primitives.value), ...resourceBrushStyles.value, minWidth: property('MinWidth') !== '' ? `min(${Number(property('MinWidth'))}px, 100%)` : undefined, color: property('Foreground') ? String(property('Foreground')) : undefined }))
 const listStyle = computed(() => ({ padding: xamlThickness(property('Padding')) }))
@@ -159,7 +198,28 @@ const raiseAsync = async (name: string, args: unknown) => {
   for (const callback of handlers) if (typeof callback === 'function') await callback(publicApi, args)
   await resolveXamlHandler(attrs[name], instance)?.(publicApi, args)
 }
-const ensureVisible = (key = selectedKey.value) => { const item = elements.get(key); const scroller = scrollerRef.value; if (!item || !scroller) return; const bounds = item.getBoundingClientRect(); const viewport = scroller.getBoundingClientRect(); if (bounds.left < viewport.left) scroller.scrollBy({ left: bounds.left - viewport.left }); else if (bounds.right > viewport.right) scroller.scrollBy({ left: bounds.right - viewport.right }); updateScroll() }
+const ensureVisible = (key = selectedKey.value) => {
+  const item = elements.get(key), scroller = scrollerRef.value
+  if (!scroller) return
+  if (canWindowTabs.value) {
+    const index = entries.value.findIndex(entry => entry.Key === key)
+    if (index < 0) return
+    const start = index * equalWidth.value + 4, end = start + equalWidth.value
+    if (start < scroller.scrollLeft) scroller.scrollLeft = start
+    else if (end > scroller.scrollLeft + scroller.clientWidth) scroller.scrollLeft = end - scroller.clientWidth
+  } else {
+    if (!item) return
+    const bounds = item.getBoundingClientRect(), viewport = scroller.getBoundingClientRect()
+    if (bounds.left < viewport.left) scroller.scrollBy({left:bounds.left-viewport.left})
+    else if (bounds.right > viewport.right) scroller.scrollBy({left:bounds.right-viewport.right})
+  }
+  updateScroll()
+}
+const focusTab = (key: unknown) => {
+  focusedKey.value = key
+  if (canWindowTabs.value) { ensureVisible(key); void nextTick(() => (elements.get(key) ?? itemsPresenterRef.value?.querySelector<HTMLElement>(`[aria-controls="${panelId(key)}"]`))?.focus({preventScroll:true})) }
+  else { elements.get(key)?.focus(); ensureVisible(key) }
+}
 const select = async (index: number, notify = true, removedItem?: unknown) => {
   const next = entries.value[index] ?? null
   if (next && !itemEnabled(next)) return
@@ -167,7 +227,7 @@ const select = async (index: number, notify = true, removedItem?: unknown) => {
   const previous = removedItem === undefined ? sourceOf(selectedRecord.value) : removedItem
   const moveFocus = contentRef.value?.contains(document.activeElement) ?? false
   selectedKey.value = next?.Key ?? null
-  if (next) { const container = containerOf(next); if (container) realizedContent.set(next.Key, { Content: container.Content, Template: container.ContentTemplate }) }
+  if (next) { const container = containerOf(next); if (container) realizedContent.set(next.Key, { Content: container.Content, Template: container[tabViewItemEffectiveTemplateKey]??container[tabViewItemLiveControlKey]?.[tabViewItemEffectiveTemplateKey]??container.ContentTemplate }) }
   const item = sourceOf(next)
   emit('update:SelectedIndex', next?.Index ?? -1); emit('update:SelectedItem', item)
   updateXamlBinding(props.SelectedIndex, next?.Index ?? -1, instance); updateXamlBinding(props.SelectedItem, item, instance)
@@ -217,14 +277,14 @@ const add = () => {
   command?.Execute?.(parameter); raise('AddTabButtonClick', {})
 }
 const commandEnabled = computed(() => { const command = property('AddTabButtonCommand') as { CanExecute?: (parameter: unknown) => boolean } | null; return enabled.value && command?.CanExecute?.(property('AddTabButtonCommandParameter')) !== false })
-const moveFocus = (key: unknown, delta: number) => { const current = entries.value.findIndex(entry => entry.Key === key); const order = entries.value.filter(itemEnabled); const index = order.findIndex(entry => entry.Index === current); const next = order[index + delta]; if (next) { focusedKey.value = next.Key; elements.get(next.Key)?.focus(); ensureVisible(next.Key) } else if (delta > 0) addButtonRef.value?.focus() }
+const moveFocus = (key: unknown, delta: number) => { const current = entries.value.findIndex(entry => entry.Key === key); const order = entries.value.filter(itemEnabled); const index = order.findIndex(entry => entry.Index === current); const next = order[index + delta]; if (next) { focusTab(next.Key) } else if (delta > 0) addButtonRef.value?.focus() }
 const headerKeyDown = (event: KeyboardEvent, key: unknown) => {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   event.preventDefault(); event.stopPropagation()
   const entry = entries.value.find(entry => entry.Key === key)
   const delta = (event.key === 'ArrowRight' ? 1 : -1) * (direction.value === 'rtl' ? -1 : 1)
   if (event.altKey && event.shiftKey && property('CanReorderTabs') !== false && entry) { const index = Math.max(0, Math.min(entries.value.length - 1, entry.Index + delta)); const next = editableItems(); const [item] = next.splice(entry.Index, 1); next.splice(index, 0, item); replaceItems(next); raise('TabItemsChanged', { CollectionChange: 'Reset', Index: index }); nextTick(() => elements.get(key)?.focus()); return }
-  if (event.key === 'Home' || event.key === 'End') { const order = entries.value.filter(itemEnabled); const next = event.key === 'Home' ? order[0] : order.at(-1); if (next) elements.get(next.Key)?.focus(); return }
+  if (event.key === 'Home' || event.key === 'End') { const order = entries.value.filter(itemEnabled); const next = event.key === 'Home' ? order[0] : order.at(-1); if (next) focusTab(next.Key); return }
   moveFocus(key, delta)
 }
 const keyDown = (event: KeyboardEvent) => {
@@ -580,9 +640,9 @@ const ContentPanel = defineComponent({ props: { Entry: { type: Object as PropTyp
   // x:Name declarations. Repeated sample pages must not replace one another's
   // SourceElement/TextBox names in the outer Gallery page namescope.
   provide(xamlNameScopeKey, shallowReactive<Record<string, unknown>>({}))
-  return () => { const entry = panelProps.Entry; const current = containerOf(entry); const saved = realizedContent.get(entry.Key); return h('div', { class: 'win-tab-view-content-panel', hidden: entry.Key !== selectedKey.value, inert: entry.Key !== selectedKey.value ? true : undefined, 'aria-hidden': entry.Key !== selectedKey.value }, [renderTabViewPresenter(current ? current.Content : saved?.Content, [], current ? current.ContentTemplate : saved?.Template, [], instance)]) }
+  return () => { const entry = panelProps.Entry; const current = containerOf(entry); const saved = realizedContent.get(entry.Key); return h('div', { class: 'win-tab-view-content-panel', hidden: entry.Key !== selectedKey.value, inert: entry.Key !== selectedKey.value ? true : undefined, 'aria-hidden': entry.Key !== selectedKey.value }, [renderTabViewPresenter(current ? current.Content : saved?.Content, [], current ? current[tabViewItemEffectiveTemplateKey]??current[tabViewItemLiveControlKey]?.[tabViewItemEffectiveTemplateKey]??current.ContentTemplate : saved?.Template, [], instance)]) }
 } })
-const ContentOutlet = defineComponent({ setup: () => () => { const selected = selectedRecord.value; const container = containerOf(selected); if (selected && container) { const existing = realizedContent.get(selected.Key); if (!existing) realizedContent.set(selected.Key, { Content: container.Content, Template: container.ContentTemplate }) }; return h(Fragment, entries.value.filter(entry => realizedContent.has(entry.Key)).map(entry => h(ContentPanel, { key: entry.Key, Entry: entry }))) } })
+const ContentOutlet = defineComponent({ setup: () => () => { const selected = selectedRecord.value; const container = containerOf(selected); if (selected && container) { const existing = realizedContent.get(selected.Key); if (!existing) realizedContent.set(selected.Key, { Content: container.Content, Template: container[tabViewItemEffectiveTemplateKey]??container[tabViewItemLiveControlKey]?.[tabViewItemEffectiveTemplateKey]??container.ContentTemplate }) }; return h(Fragment, entries.value.filter(entry => realizedContent.has(entry.Key)).map(entry => h(ContentPanel, { key: entry.Key, Entry: entry }))) } })
 const ResourcesOutlet = defineComponent({ setup: () => () => { const local: Record<string, VNode> = {}; collectXamlResources(children('Resources'), local); for (const key of Object.keys(resources)) if (!Object.hasOwn(local, key)) delete resources[key]; Object.assign(resources, local); brushResources.sync(local); const nextNames = [...new Set(Object.entries(local).filter(([, node]) => (node.type as { __xamlBrush?: boolean }).__xamlBrush).map(([key]) => key.replace(/^(Light|Dark|Default|HighContrast):/, '')))]; if (nextNames.join('|') !== resourceNames.value.join('|')) resourceNames.value = nextNames; return h(Fragment, normalizeXamlNodes(children('KeyboardAccelerators'), instance)) } })
 const publicApi: Record<string | symbol, any> = {
   get Element() { return rootRef.value }, get TabItems() { return collection }, get SelectedIndex() { return selectedIndex.value }, set SelectedIndex(next: number) { void select(Number(next)) },
@@ -600,6 +660,7 @@ for (const name of Object.keys(props) as (keyof typeof props)[]) {
 function updateScroll() {
   const element = scrollerRef.value
   if (!element) return
+  tabViewportWidth.value = element.clientWidth
   scrollOffset.value = Math.abs(element.scrollLeft)
   scrollMaximum.value = Math.max(0, element.scrollWidth - element.clientWidth)
   // Compare with the capacity before the two template arrows are present.
@@ -633,20 +694,6 @@ function updateLayout() {
   })
 }
 const scroll = (delta: number) => scrollerRef.value?.scrollBy({ left: delta * 50 * (direction.value === 'rtl' ? -1 : 1), behavior: 'smooth' })
-const stripWheel = (event: WheelEvent) => {
-  // TabScrollViewerStyle enables only horizontal scrolling. Consume the
-  // gesture at both ends so the enclosing Gallery/page does not scroll.
-  if (event.cancelable) event.preventDefault()
-  event.stopPropagation()
-  const scroller = scrollerRef.value
-  if (!scroller || !enabled.value) return
-  const lineHeight = parseFloat(getComputedStyle(elements.values().next().value ?? scroller).lineHeight) || 16
-  const unit = event.deltaMode === 1 ? lineHeight : event.deltaMode === 2 ? scroller.clientWidth : 1
-  const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY)
-  const amount = horizontal ? event.deltaX : event.deltaY * (direction.value === 'rtl' ? -1 : 1)
-  scroller.scrollLeft += amount * unit
-  updateScroll()
-}
 const endScrollRepeat = () => { if (scrollRepeatTimer) clearTimeout(scrollRepeatTimer); if (scrollRepeatInterval) clearInterval(scrollRepeatInterval); scrollRepeatTimer = 0; scrollRepeatInterval = 0 }
 const beginScrollRepeat = (event: PointerEvent, delta: number) => {
   if (!enabled.value || event.button !== 0) return
@@ -713,14 +760,17 @@ defineExpose(publicApi)
     :style="[attrs.style, rootStyle]" v-acrylic-brush="rootStyle" :dir="direction" :data-theme="requestedTheme" :aria-disabled="!enabled" @keydown="keyDown">
     <ResourcesOutlet />
     <div ref="stripRef" class="win-tab-view-tab-container-grid" data-part="TabContainerGrid" @pointerenter="stripHovered = isHoverPointer($event)" @pointerleave="leaveStrip" @lostpointercapture="pendingPointer = null"
-      @dragenter="nativeDragOver" @dragover="nativeDragOver" @drop="nativeDrop" @dragleave="nativeDragLeave" @wheel="stripWheel">
+      @dragenter="nativeDragOver" @dragover="nativeDragOver" @drop="nativeDrop" @dragleave="nativeDragLeave">
       <div ref="headerRef" class="win-tab-view-left-content-presenter" data-part="LeftContentPresenter"><HeaderOutlet /></div>
       <div ref="listRef" class="win-tab-view-list-view" data-part="TabListView" :style="listStyle">
         <div v-if="overflow" class="win-tab-view-scroll-button-container is-decrease"><button ref="scrollDecreaseButtonRef" class="win-tab-view-scroll-button" type="button" tabindex="-1" :disabled="!enabled || scrollOffset <= 0" :aria-label="t('TabViewScrollDecreaseButtonTooltip')" data-part="ScrollDecreaseButton" @pointerdown="beginScrollRepeat($event, -1)" @pointerup="endScrollRepeat" @pointercancel="endScrollRepeat" @lostpointercapture="endScrollRepeat" @click="scrollClick(-1)"><FontIcon class="win-tab-view-glyph" Glyph="&#xEDD9;" MirroredWhenRightToLeft="True" FontSize="{ThemeResource TabViewItemScrollButonFontSize}" FontFamily="{ThemeResource SymbolThemeFontFamily}" /></button></div>
         <div ref="scrollerRef" class="win-tab-view-scroll-viewer" data-part="ScrollViewer" @scroll.passive="updateScroll">
           <div ref="itemsPresenterRef" class="win-tab-view-items-presenter" role="tablist" data-part="TabsItemsPresenter">
             <div class="win-tab-view-items-edge is-start" :class="{ 'is-short': selectedIndex === 0 }" aria-hidden="true"></div>
-            <ItemHost v-for="entry in entries" :key="entry.Key" :Entry="entry" />
+            <template v-for="segment in tabWindowBand" :key="segment.key">
+              <ItemHost v-if="segment.type === 'tab'" :Entry="segment.entry" />
+              <div v-else aria-hidden="true" class="win-tab-view-items-edge tab-window-spacer" :style="{flexBasis: segment.width + 'px'}" />
+            </template>
             <div class="win-tab-view-items-edge is-end" :class="{ 'is-short': selectedIndex >= 0 && selectedIndex === entries.length - 1 }" aria-hidden="true"></div>
           </div>
           <div v-if="dropIndex >= 0" class="win-tab-view-drop-indicator" :style="{ left: `${dropIndex < entries.length ? (elements.get(entries[dropIndex]?.Key)?.offsetLeft ?? 4) : (scrollerRef?.scrollWidth ?? 4) - 4}px` }" aria-hidden="true"></div>
@@ -736,3 +786,5 @@ defineExpose(publicApi)
     <TabViewTemplateToolTip :Owner="scrollIncreaseButtonRef" :Content="t('TabViewScrollIncreaseButtonTooltip')" :IsEnabled="enabled && scrollOffset < scrollMaximum - 1" />
   </div>
 </template>
+
+

@@ -1,6 +1,6 @@
 <template>
-  <button v-if="visible" ref="buttonRef" v-bind="buttonAttrs" class="win-appbar-button" :class="buttonClasses" :style="buttonStyle" v-acrylic-brush="buttonBrush"
-    type="button" :disabled="!enabled" :tabindex="isTabStop ? undefined : -1"
+  <button v-if="visible" ref="buttonRef" v-bind="buttonAttrs" class="win-appbar-button" :data-win-accelerator-text="!inFlyout && value('KeyboardAcceleratorPlacementMode')!=='Hidden'?acceleratorText||undefined:undefined" :class="buttonClasses" :style="buttonStyle" v-acrylic-brush="buttonBrush" v-reveal="revealVisual" v-pixel-snap="revealVisual && pixelRoundingEnabled(resolveXamlValue(attrs.UseLayoutRounding, instance)) ? 'outline' : false"
+    type="button" :disabled="!enabled && !allowDisabledFocus" :aria-disabled="!enabled ? true : undefined" :tabindex="isTabStop ? undefined : -1"
     :aria-label="automationName || label || undefined"
     :aria-pressed="toggleContext ? (checked === null ? 'mixed' : checked) : undefined"
     :aria-haspopup="hasFlyout ? (flyoutIsMenu ? 'menu' : 'dialog') : undefined" :aria-expanded="hasFlyout ? flyoutOpen : undefined"
@@ -24,21 +24,28 @@
       <span v-if="hasFlyout" class="appbar-button-chevron" aria-hidden="true">&#xE974;</span>
       <span v-if="hasFlyout" class="appbar-button-overflow-chevron" aria-hidden="true">&#xE974;</span>
     </span>
+    <RevealOutline v-if="revealVisual" />
   </button>
   <FlyoutOutlet />
 </template>
 
 <script lang="ts">
 import { appBarProperty } from './appBarRuntime'
+import { buttonContentProperty } from './buttonContentRuntime'
 export const AppBarButtonFlyout = appBarProperty('AppBarButton', 'Flyout')
 export const AppBarButtonIcon = appBarProperty('AppBarButton', 'Icon')
 export const AppBarButtonContent = appBarProperty('AppBarButton', 'Content')
 export const AppBarButtonKeyboardAccelerators = appBarProperty('AppBarButton', 'KeyboardAccelerators')
-export default { Flyout: AppBarButtonFlyout, Icon: AppBarButtonIcon, Content: AppBarButtonContent, KeyboardAccelerators: AppBarButtonKeyboardAccelerators }
+export default { Flyout: AppBarButtonFlyout, Icon: AppBarButtonIcon, Content: AppBarButtonContent, KeyboardAccelerators: AppBarButtonKeyboardAccelerators,ContentTemplate:buttonContentProperty('AppBarButton','ContentTemplate'),ContentTemplateSelector:buttonContentProperty('AppBarButton','ContentTemplateSelector'),ContentTransitions:buttonContentProperty('AppBarButton','ContentTransitions') }
 </script>
 
 <script setup lang="ts">
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
+import { buttonReveal, revealStyle, vReveal } from './revealVisual'
+import { pixelRoundingEnabled, vPixelSnap } from './pixelRounding'
+import RevealOutline from './RevealOutline.vue'
+import { revealPressContains } from './revealTilt'
+import { contactContains } from './pressContact'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { resolveBrushStyle, useAcrylicBrushTheme } from './AcrylicBrush'
 import { cloneVNode, Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, onBeforeUnmount, onMounted, provide, ref, shallowReactive, Text, unref, useAttrs, useSlots, watch, type CSSProperties, type PropType, type VNode } from 'vue'
@@ -53,11 +60,16 @@ import { frameworkLayoutStyle } from './frameworkLayout'
 import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlControlIdentityKey, xamlScopeKey } from './xamlRuntime'
 import './appBarStyles.css'
 import { useUICommand } from './uiCommandRuntime'
+import { normalizeClickMode } from './buttonClickMode'
+import { isHoverPointer } from './pointerInput'
+import { getButtonContentProperty,useButtonContent } from './buttonContentRuntime'
+import ContentPresenter from './ContentPresenter.vue'
 
 defineOptions({ name: 'AppBarButton', inheritAttrs: false })
 type FlyoutController = { ShowAt?: (target: HTMLElement, options?: Record<string, unknown>) => unknown; Hide?: () => void; readonly IsOpen?: boolean }
 const props = defineProps({
   Label: { type: String, default: undefined }, Icon: { type: null as unknown as PropType<unknown>, default: undefined as unknown }, Content: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
+  ClickMode:{type:[String,Number],default:'Release'},ContentTemplate:{type:null as unknown as PropType<unknown>,default:undefined},ContentTemplateSelector:{type:null as unknown as PropType<unknown>,default:undefined},ContentTransitions:{type:null as unknown as PropType<unknown>,default:undefined},
   Command: { type: null as unknown as PropType<unknown>, default: undefined as unknown }, CommandParameter: { type: null as unknown as PropType<unknown>, default: undefined as unknown }, Flyout: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
   IsCompact: { type: [Boolean, String], default: undefined }, LabelPosition: { type: String, default: 'Default' },
   DynamicOverflowOrder: { type: [Number, String], default: 0 }, IsEnabled: { type: [Boolean, String], default: true },
@@ -76,7 +88,7 @@ const props = defineProps({
   FlowDirection: { type: String, default: 'LeftToRight' }, Style: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
   'AutomationProperties.Name': { type: String, default: '' }, 'ToolTipService.ToolTip': { type: null as unknown as PropType<unknown>, default: undefined as unknown }
 })
-const emit = defineEmits(['Click', 'PointerEntered', 'PointerExited', 'PointerPressed', 'PointerReleased', 'PointerMoved', 'PointerCanceled', 'PointerCaptureLost', 'KeyDown', 'KeyUp', 'GotFocus', 'LostFocus', 'update:Label', 'update:Icon', 'update:Content', 'update:Command', 'update:CommandParameter', 'update:Flyout', 'update:IsCompact', 'update:LabelPosition', 'update:DynamicOverflowOrder', 'update:IsEnabled', 'update:IsTabStop', 'update:Visibility', 'update:AllowFocusOnInteraction', 'update:AllowFocusWhenDisabled', 'update:KeyboardAccelerators', 'update:KeyboardAcceleratorTextOverride', 'update:KeyboardAcceleratorPlacementMode', 'update:Background', 'update:Foreground', 'update:BorderBrush', 'update:BorderThickness', 'update:CornerRadius', 'update:Padding', 'update:Margin', 'update:Width', 'update:Height', 'update:MinWidth', 'update:MinHeight', 'update:MaxWidth', 'update:MaxHeight', 'update:FontFamily', 'update:FontWeight', 'update:FontSize', 'update:HorizontalAlignment', 'update:VerticalAlignment', 'update:HorizontalContentAlignment', 'update:VerticalContentAlignment', 'update:FlowDirection', 'update:Style', 'update:AutomationProperties.Name', 'update:ToolTipService.ToolTip'])
+const emit = defineEmits(['Click', 'PointerEntered', 'PointerExited', 'PointerPressed', 'PointerReleased', 'PointerMoved', 'PointerCanceled', 'PointerCaptureLost', 'KeyDown', 'KeyUp', 'GotFocus', 'LostFocus', 'update:Label', 'update:Icon', 'update:Content', 'update:ClickMode', 'update:ContentTemplate','update:ContentTemplateSelector','update:ContentTransitions','update:Command', 'update:CommandParameter', 'update:Flyout', 'update:IsCompact', 'update:LabelPosition', 'update:DynamicOverflowOrder', 'update:IsEnabled', 'update:IsTabStop', 'update:Visibility', 'update:AllowFocusOnInteraction', 'update:AllowFocusWhenDisabled', 'update:KeyboardAccelerators', 'update:KeyboardAcceleratorTextOverride', 'update:KeyboardAcceleratorPlacementMode', 'update:Background', 'update:Foreground', 'update:BorderBrush', 'update:BorderThickness', 'update:CornerRadius', 'update:Padding', 'update:Margin', 'update:Width', 'update:Height', 'update:MinWidth', 'update:MinHeight', 'update:MaxWidth', 'update:MaxHeight', 'update:FontFamily', 'update:FontWeight', 'update:FontSize', 'update:HorizontalAlignment', 'update:VerticalAlignment', 'update:HorizontalContentAlignment', 'update:VerticalContentAlignment', 'update:FlowDirection', 'update:Style', 'update:AutomationProperties.Name', 'update:ToolTipService.ToolTip'])
 const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
@@ -93,6 +105,7 @@ const setValue = (name: keyof typeof props, next: unknown) => { overrides[name] 
 for (const name of Object.keys(props) as (keyof typeof props)[]) watch(() => resolve(props[name]), () => { delete overrides[name] })
 const command = useUICommand(() => value('Command'))
 const label = computed(() => String(value('Label') ?? command.value?.Label ?? ''))
+const allowDisabledFocus = computed(() => appBarBoolean(value('AllowFocusWhenDisabled')))
 const enabled = computed(() => appBarBoolean(value('IsEnabled')) && barContext?.isEnabled?.value !== false && (command.value?.CanExecute?.(value('CommandParameter')) ?? true))
 const visible = computed(() => value('Visibility') !== 'Collapsed')
 const isTabStop = computed(() => appBarBoolean(value('IsTabStop')))
@@ -125,9 +138,12 @@ const flyoutOpen = ref(false)
 const automationName = computed(() => String(value('AutomationProperties.Name') || ''))
 const childNodes = (node: VNode): VNode[] => Array.isArray(node.children) ? node.children as VNode[] : (node.children as { default?: () => VNode[] })?.default?.() ?? []
 const flatten = (nodes: VNode[]): VNode[] => nodes.flatMap(node => node.type === Fragment ? flatten(childNodes(node)) : node.type === Comment || (node.type === Text && !String(node.children ?? '').trim()) ? [] : [node])
+const {ContentTemplate,ContentTemplateSelector,ContentTransitions,renderTemplate}=useButtonContent(props,()=>slots.default?.()??[],instance)
+const clickMode=computed(()=>normalizeClickMode(value('ClickMode')))
 const declarations = computed(() => {
   const properties: Record<string, VNode[]> = { Content: [], Icon: [], Flyout: [], KeyboardAccelerators: [] }
   for (const node of flatten(slots.default?.() ?? [])) {
+    if(getButtonContentProperty(node))continue;
     const marker = node.type as { __appBarButtonProperty?: string; __buttonProperty?: string }
     const property = marker?.__appBarButtonProperty ?? (marker?.__buttonProperty === 'flyout' ? 'Flyout' : marker?.__buttonProperty === 'content' ? 'Content' : undefined)
     if (property && property in properties) properties[property]!.push(...flatten(childNodes(node)))
@@ -167,9 +183,10 @@ const buttonAttrs = computed(() => {
   if (toolTip.value) values['tooltipservice.tooltip'] = toolTip.value
   return values
 })
-const ContentOutlet = defineComponent({ name: 'AppBarButtonContentPresenter', setup() { return () => {
+const PlainContent = defineComponent({ name: 'AppBarButtonPlainContent', setup() { return () => {
   if (contentNodes.value.length) return h(Fragment, normalizeXamlNodes(contentNodes.value, instance))
   const content = value('Content')
+  if(content!==undefined&&content!==null){const template=renderTemplate(content);if(template)return template;}
   if (content !== undefined && content !== null && !isVNode(content)) return h('span', { class: 'appbar-button-content' }, typeof content === 'object' ? '' : String(content))
   if (iconNodes.value.length) return h(Fragment, normalizeXamlNodes(iconNodes.value, instance))
   const source = icon.value
@@ -183,6 +200,7 @@ const ContentOutlet = defineComponent({ name: 'AppBarButtonContentPresenter', se
   }
   return null
 } } })
+const ContentOutlet=defineComponent({setup:()=>()=>ContentTransitions.value?h(ContentPresenter,{ContentTransitions:ContentTransitions.value},{default:()=>h(PlainContent)}):h(PlainContent)})
 const FlyoutOutlet = defineComponent({ name: 'AppBarButtonFlyoutPresenter', setup() { return () => h(Fragment, normalizeXamlNodes(flyoutNodes.value, instance).map(node => cloneVNode(node, {
   ref: (controller: unknown) => { structuralFlyout.value = controller as FlyoutController | null },
   onOpened: () => { flyoutOpen.value = true }, onClosed: () => { flyoutOpen.value = false }
@@ -193,6 +211,11 @@ const applicationViewState = computed(() => {
   if (labelPosition.value === 'Collapsed') return 'LabelCollapsed'
   return compact.value ? 'Compact' : 'FullSize'
 })
+const revealVisual = computed(() => buttonReveal(
+  value('Style') ? revealStyle(value('Style')) : barContext?.reveal?.value
+    ? toggleContext ? 'AppBarToggleButton' : 'AppBarButton' : undefined,
+  !enabled.value ? 'Disabled' : pressed.value ? 'Pressed' : hovered.value || flyoutOpen.value ? 'PointerOver' : undefined,
+  checked.value, resolve, value('Background'), value('BorderBrush')))
 const commonState = computed(() => {
   const prefix = inOverflow.value ? 'Overflow' : ''
   const suffix = !enabled.value ? 'Disabled' : pressed.value ? 'Pressed' : flyoutOpen.value ? 'SubMenuOpened' : hovered.value ? 'PointerOver' : 'Normal'
@@ -226,7 +249,7 @@ const buttonStyle = computed<CSSProperties>(() => {
 } as CSSProperties })
 const exposedProperties = Object.fromEntries((Object.keys(props) as (keyof typeof props)[]).map(name => [name, computed({ get: () => value(name), set: next => setValue(name, next) })]))
 const publicProperties = {
-  ...exposedProperties,
+  ...exposedProperties,ContentTemplate,ContentTemplateSelector,ContentTransitions,
   [xamlControlIdentityKey]: true,
   Name: computed(() => String(resolve(attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''))),
   IsInOverflow: inOverflow,
@@ -265,7 +288,7 @@ const dispatchInput = (name: InputEventName, event: Event) => {
   if (args.Handled) { event.preventDefault(); event.stopPropagation() }
   return args
 }
-const invoke = (event: MouseEvent) => {
+const invoke = (event: Event) => {
   if (!enabled.value || !visible.value) return
   sound.play(ElementSoundKind.Invoke, buttonRef.value)
   toggleContext?.toggle(event)
@@ -281,44 +304,45 @@ const invoke = (event: MouseEvent) => {
 }
 const onClick = (event: MouseEvent) => {
   clearPressed()
+  if (clickMode.value!=='Release' && event.detail>0) return;
   if (event.detail > 0 && buttonRef.value) {
     const hit = document.elementFromPoint(event.clientX, event.clientY)
-    if (!hit || !buttonRef.value.contains(hit)) return
+    if (!(revealPressContains(buttonRef.value,event.clientX,event.clientY) ?? (!!hit && buttonRef.value.contains(hit)))) return
   }
   invoke(event)
 }
 const clearPressed = () => { pointerPressed.value = false; keyboardPressed.value = false; pointerId.value = null }
 const clearPointerState = () => { clearPressed(); hovered.value = false }
-const onPointerEnter = (event: PointerEvent) => { if (!enabled.value) return; hovered.value = event.pointerType !== 'touch'; if (pointerId.value === event.pointerId && event.buttons === 1) pointerPressed.value = true; dispatchInput('PointerEntered', event) }
+const onPointerEnter = (event: PointerEvent) => { if (!enabled.value) return; hovered.value = event.pointerType !== 'touch'; if (pointerId.value === event.pointerId && event.buttons === 1) pointerPressed.value = true; if(!dispatchInput('PointerEntered', event).Handled&&clickMode.value==='Hover'&&isHoverPointer(event))invoke(event) }
 const onPointerLeave = (event: PointerEvent) => { hovered.value = false; pointerPressed.value = false; dispatchInput('PointerExited', event) }
 const onPointerMove = (event: PointerEvent) => {
   if (!enabled.value) return
   if (pointerId.value === event.pointerId && event.buttons === 1) {
-    const hit = document.elementFromPoint(event.clientX, event.clientY)
-    pointerPressed.value = !!hit && !!buttonRef.value?.contains(hit)
+    pointerPressed.value = contactContains(buttonRef.value,event.clientX,event.clientY)
     hovered.value = event.pointerType !== 'touch' && pointerPressed.value
   }
   dispatchInput('PointerMoved', event)
 }
 const onPointerUp = (event: PointerEvent) => { clearPressed(); if (enabled.value) dispatchInput('PointerReleased', event) }
 const onPointerCancel = (event: PointerEvent) => { clearPointerState(); dispatchInput('PointerCanceled', event) }
-const onCaptureLost = (event: PointerEvent) => { clearPressed(); dispatchInput('PointerCaptureLost', event) }
+const onCaptureLost = (event: PointerEvent) => { if (event.target !== buttonRef.value) return; clearPressed(); dispatchInput('PointerCaptureLost', event) }
 const onFocus = (event: FocusEvent) => dispatchInput('GotFocus', event)
 const onBlur = (event: FocusEvent) => { clearPressed(); dispatchInput('LostFocus', event) }
 const onPointerDown = (event: PointerEvent) => {
-  if (!enabled.value || event.button !== 0) return
+  if (!enabled.value || !event.isPrimary || event.button !== 0) return
   pointerId.value = event.pointerId; pointerPressed.value = true; hovered.value = event.pointerType !== 'touch'
   if (dispatchInput('PointerPressed', event).Handled) { clearPressed(); return }
   try { buttonRef.value?.setPointerCapture(event.pointerId) } catch {}
   if (!allowFocusOnInteraction.value) event.preventDefault()
+  if(clickMode.value==='Press')invoke(event)
 }
 const onButtonKeyDown = (event: KeyboardEvent) => {
   if (dispatchInput('KeyDown', event).Handled) return
-  if (event.key === ' ' || event.key === 'Enter') keyboardPressed.value = true
+  if (event.key === ' ' || event.key === 'Enter') {keyboardPressed.value = true;if(clickMode.value==='Press'){event.preventDefault();if(!event.repeat)invoke(event)}else if(clickMode.value==='Hover')event.preventDefault();}
   if (hasFlyout.value && (event.key === 'ArrowDown' || (inOverflow.value && event.key === 'ArrowRight'))) { event.preventDefault(); if (buttonRef.value) void flyout.value?.ShowAt?.(buttonRef.value) }
   if (event.key === 'Escape' && flyoutOpen.value) { event.preventDefault(); flyout.value?.Hide?.(); buttonRef.value?.focus() }
 }
-const onButtonKeyUp = (event: KeyboardEvent) => { keyboardPressed.value = false; dispatchInput('KeyUp', event) }
+const onButtonKeyUp = (event: KeyboardEvent) => { keyboardPressed.value = false; dispatchInput('KeyUp', event);if((event.key===' '||event.key==='Enter')&&clickMode.value!=='Release')event.preventDefault() }
 const onAccelerator = (event: KeyboardEvent) => {
   if (!enabled.value || !visible.value || event.defaultPrevented || event.repeat) return
   const matches = acceleratorObjects.value.some(accelerator => {

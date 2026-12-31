@@ -8,6 +8,9 @@ export type ScrollViewerVerticalAlignment = 'Top' | 'Center' | 'Bottom' | 'Stret
 // Dependency properties from the WinUI ScrollViewer default template.
 export interface Props {
   Template?: string
+  LeftHeader?: unknown
+  TopHeader?: unknown
+  TopLeftHeader?: unknown
   ZoomMode?: ScrollViewerZoomMode | string
   MinZoomFactor?: number | string
   MaxZoomFactor?: number | string
@@ -21,7 +24,19 @@ export interface Props {
   IsEnabled?: boolean | string
   IsHorizontalRailEnabled?: boolean | string
   IsVerticalRailEnabled?: boolean | string
+  HorizontalSnapPointsType?: string | number
+  VerticalSnapPointsType?: string | number
+  ZoomSnapPointsType?: string | number
+  ZoomSnapPoints?: number[] | string
+  HorizontalSnapPointsAlignment?: string | number
+  VerticalSnapPointsAlignment?: string | number
   IsDeferredScrollingEnabled?: boolean | string
+  HorizontalAnchorRatio?: number | string
+  VerticalAnchorRatio?: number | string
+  BringIntoViewOnFocusChange?: boolean | string
+  IsScrollInertiaEnabled?: boolean | string
+  IsZoomInertiaEnabled?: boolean | string
+  IsZoomChainingEnabled?:boolean|string
   Width?: number | string
   Height?: number | string
   MinWidth?: number | string

@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="visible" class="date-time-picker-overlay" :class="themeClasses" :style="overlayStyle" @pointerdown="OnLightDismiss" />
-    <div v-if="visible" ref="presenterRef" class="date-time-picker-presenter" :class="themeClasses" :style="presenterStyle" v-acrylic-brush.host-backdrop="presenterBackgroundStyle" v-theme-shadow="{ Translation: 32 }" role="dialog" aria-modal="true" :aria-label="dialogLabel" @keydown="OnKeyDown">
+    <div v-if="visible" ref="presenterRef" class="date-time-picker-presenter" :class="themeClasses" :style="presenterStyle" v-acrylic-brush.host-backdrop="presenterBackgroundStyle" v-theme-shadow="{ Translation: 32 }" role="dialog" tabindex="-1" aria-modal="true" :aria-label="dialogLabel" @keydown="OnKeyDown">
       <Grid class="picker-content-panel">
         <Grid.RowDefinitions>
           <RowDefinition Height="*" />
@@ -41,6 +41,7 @@
 </template>
 
 <script setup lang="ts">
+import { focusInitialPopupControl, getFocusOpeningInput } from './pointerInput'
 import { ElementSoundKind, focusWithoutSound, useInteractionSound } from './useInteractionSound'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import Button from './Button.vue'
@@ -229,6 +230,7 @@ const OnKeyDown = (event: KeyboardEvent) => {
 }
 const ShowAt = async (target: HTMLElement) => {
   if (disposed || isOpen.value) return
+  const openingInput = getFocusOpeningInput()
   const token = ++revision
   sound.play(ElementSoundKind.Show, target)
   anchor = target
@@ -249,8 +251,8 @@ const ShowAt = async (target: HTMLElement) => {
     const current = animation
     void current.finished.catch(() => {}).then(() => { if (animation === current) animation = null })
   }
-  if (firstRef.value) firstRef.value.Focus()
-  else presenter.querySelector<HTMLButtonElement>('.picker-accept')?.focus({ preventScroll: true })
+  if (firstRef.value) firstRef.value.Focus(openingInput, presenter)
+  else focusInitialPopupControl(presenter.querySelector<HTMLButtonElement>('.picker-accept'), presenter, openingInput)
   observer = new MutationObserver(syncTheme)
   for (let element: HTMLElement | null = target; element; element = element.parentElement) observer.observe(element, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] })
   resizeObserver = new ResizeObserver(reposition)

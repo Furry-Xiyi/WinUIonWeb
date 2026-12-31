@@ -1,5 +1,5 @@
 import { XamlUICommand, type KeyboardAccelerator, type XamlUICommandOptions } from './XamlUICommand';
-import { componentResources, normalizeLocale } from './i18n/index';
+import { componentResources, normalizeLocale, getDefaultLanguage } from './i18n/index';
 
 export const StandardUICommandKind = {
   None: 'None', Cut: 'Cut', Copy: 'Copy', Paste: 'Paste', SelectAll: 'SelectAll', Delete: 'Delete', Share: 'Share',
@@ -34,9 +34,7 @@ const defaults: Record<Exclude<StandardUICommandKind, 'None'>, StandardCommandDe
 };
 
 const getLocalizedProperty = (Kind: Exclude<StandardUICommandKind, 'None'>, description = false): string => {
-  const language = typeof document !== 'undefined'
-    ? document.documentElement.lang
-    : typeof navigator !== 'undefined' ? navigator.language : 'en-US';
+  const language = getDefaultLanguage();
   const locale = normalizeLocale(language);
   const key = `command.standard.${Kind}${description ? '.description' : ''}`;
   return componentResources[locale][key] ?? componentResources['en-US'][key] ?? '';
@@ -77,6 +75,12 @@ export class StandardUICommand extends XamlUICommand {
     if (property === 'Label') this.ownsLabel = false;
     if (property === 'Description') this.ownsDescription = false;
     if (property === 'IconSource') this.ownsIcon = false;
+  }
+
+  /** Hosts may localize system defaults without mutating a shared command. */
+  public GetLocalizedProperty(property: 'Label' | 'Description', translate: (key:string)=>string): string {
+    if(this.Kind==='None'||(property==='Label'?!this.ownsLabel:!this.ownsDescription))return this[property];
+    return translate('command.standard.'+this.Kind+(property==='Description'?'.description':''));
   }
 
   private PopulateForKind(): void {

@@ -1,6 +1,7 @@
 import { defineComponent, type InjectionKey, type Ref } from 'vue'
 
 export interface CommandBarContext {
+  reveal?: Readonly<Ref<boolean>>
   isOpen: Readonly<Ref<boolean>>
   defaultLabelPosition: Readonly<Ref<string>>
   isInOverflow: Readonly<Ref<boolean>>
@@ -17,7 +18,7 @@ export const commandBarContextKey: InjectionKey<CommandBarContext> = Symbol('Win
 
 export interface AppBarToggleContext {
   checked: Readonly<Ref<boolean | null>>
-  toggle: (event: MouseEvent) => void
+  toggle: (event: Event) => void
   sender: () => unknown
 }
 

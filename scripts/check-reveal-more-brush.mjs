@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict'
+import {createServer} from 'vite';import vue from '@vitejs/plugin-vue'
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright')
+const server=await createServer({configFile:false,plugins:[vue()],server:{host:'127.0.0.1',port:0},optimizeDeps:{include:['vue']}});await server.listen()
+const browser=await chromium.launch({channel:'msedge'})
+try{
+ for(const theme of ['light','dark'])for(const dpr of [1,1.25,2]){
+  const page=await browser.newPage({viewport:{width:900,height:900},deviceScaleFactor:dpr,reducedMotion:'reduce',colorScheme:theme});const errors=[];page.on('pageerror',e=>errors.push(e.message))
+  await page.goto('http://127.0.0.1:'+server.httpServer.address().port+'/scripts/reveal-tilt-fixture.html',{waitUntil:'domcontentloaded',timeout:90000})
+  const more=page.locator('.commandbar-more-button:not([aria-haspopup])');await more.waitFor();await page.evaluate(theme=>document.documentElement.className='theme-'+theme,theme)
+  const read=()=>more.evaluate(el=>{const r=el.getBoundingClientRect(),face=el.querySelector('.commandbar-ellipsis-content'),f=face.getBoundingClientRect(),icon=el.querySelector('.commandbar-ellipsis-icon').getBoundingClientRect(),st=getComputedStyle(el),before=getComputedStyle(el,'::before'),after=getComputedStyle(el,'::after'),svg=el.querySelector('.win-button-reveal-outline'),grad=svg.querySelector('[data-win-reveal-outline-light]'),edge=svg.querySelector('[data-outline-edge]');return {w:r.width,h:r.height,face:[f.left-r.left,f.top-r.top,r.right-f.right,r.bottom-f.bottom],center:[(f.left+f.right-icon.left-icon.right)/2,(f.top+f.bottom-icon.top-icon.bottom)/2],fill:[before.top,before.right,before.bottom,before.left],fillPos:before.backgroundPosition,fillSize:before.backgroundSize,outline:st.getPropertyValue('--win-pixel-outline-insets').trim(),outer:st.backgroundColor,inner:getComputedStyle(face).backgroundColor,svg:!!el.dataset.winPixelSvgOutline||el.hasAttribute('data-win-pixel-svg-outline'),after:after.display,x:parseFloat(st.getPropertyValue('--rv-x')),y:parseFloat(st.getPropertyValue('--rv-y')),cx:Number(grad.getAttribute('cx')),cy:Number(grad.getAttribute('cy')),edgeY:Number(edge.getAttribute('y'))}})
+  const box=await more.boundingBox();await page.mouse.move(box.x+15,box.y+11);await page.waitForTimeout(300);const a=await read();console.log(theme,dpr,a)
+  assert.equal(a.w,48);assert.equal(a.h,48);assert.deepEqual(a.face,[1,0,0,0]);assert.ok(a.center.every(x=>Math.abs(x)<.5));assert.deepEqual(a.fill,['0px','0px','0px','1px']);assert.equal(a.fillPos,'-1px 0px');assert.match(a.fillSize,/calc\(100% \+ 1px\)/);assert.equal(a.outline,'0px 0px 0px 1px');assert.equal(a.outer,'rgba(0, 0, 0, 0)');assert.equal(a.inner,'rgba(0, 0, 0, 0)');assert.ok(a.svg);assert.equal(a.after,'none');assert.ok(Math.abs(a.x-15)<=1&&Math.abs(a.y-11)<=1);assert.equal(a.x,a.cx);assert.equal(a.y,a.cy);assert.ok(Math.abs(a.edgeY)<=1)
+  await more.click();await page.waitForTimeout(500);const b=await read();assert.deepEqual(b.face,[1,0,0,0]);assert.ok(b.center.every(x=>Math.abs(x)<.5));assert.equal(await more.getAttribute('aria-expanded'),'true');assert.equal(await page.locator('.commandbar-overflow-content-root:visible').count(),0);await more.click();assert.deepEqual(errors,[]);await page.close()
+ }
+ console.log('PASS native EllipsisButtonRevealStyle Root face, coordinates, single fill, snapped border, light/dark and compact/open')
+}finally{await browser.close();await server.close()}

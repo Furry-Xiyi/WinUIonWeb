@@ -6,10 +6,12 @@
 
 <script lang="ts">
 export const RelativePanelResources = defineComponent({ name: 'RelativePanel.Resources', __relativePanelResources: true, setup: () => () => null })
-export default { Resources: RelativePanelResources }
+export default { Resources: RelativePanelResources, BackgroundTransition:brushProperty('RelativePanel','BackgroundTransition') }
 </script>
 
 <script setup lang="ts">
+import { useBrushTransition } from './BrushTransition'
+import {brushProperty,useBrushProperty,isBrushProperty} from './brushProperties'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { resolveBrushStyle } from './AcrylicBrush'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, useSlots } from 'vue'
@@ -24,7 +26,7 @@ const rawProps = defineProps({
   Width: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' },
   MinWidth: { type: [String, Number], default: '' }, MinHeight: { type: [String, Number], default: '' },
   MaxWidth: { type: [String, Number], default: '' }, MaxHeight: { type: [String, Number], default: '' },
-  Background: { type: String, default: '' }, BackgroundSizing: { type: String, default: 'InnerBorderEdge' },
+  Background: { type: [String, Object], default: '' }, BackgroundTransition:{type:[String,Object],default:null}, BackgroundSizing: { type: String, default: 'InnerBorderEdge' },
   BorderBrush: { type: String, default: '' }, BorderThickness: { type: [String, Number], default: 0 },
   CornerRadius: { type: [String, Number], default: 0 }, Padding: { type: [String, Number], default: 0 },
   Margin: { type: [String, Number], default: 0 }, HorizontalAlignment: { type: String, default: 'Stretch' },
@@ -42,10 +44,12 @@ const resourceChildren = () => (slots.default?.() ?? []).map(node => {
 })
 const ChildrenOutlet = defineComponent({
   name: 'RelativePanelChildrenOutlet',
-  setup() { return () => h(Fragment, normalizeXamlNodes(layoutResourceChildren(resourceChildren(), '__relativePanelResources'), instance)) }
+  setup() { return () => h(Fragment, normalizeXamlNodes(layoutResourceChildren(resourceChildren().filter(node=>!isBrushProperty(node)), '__relativePanelResources'), instance)) }
 })
 const props = computed(() => Object.fromEntries(Object.entries(rawProps).map(([name, value]) => [name, resolveXamlValue(value, instance)])) as typeof rawProps)
 const root = ref<HTMLElement | null>(null)
+const backgroundTransition=useBrushProperty('BackgroundTransition',()=>rawProps.BackgroundTransition,()=>slots.default?.()??[],instance)
+useBrushTransition(root,()=>props.value.Background,()=>backgroundTransition.value.value)
 const desiredSize = ref({ width: 0, height: 0 })
 const hasLength = (value: unknown) => value !== '' && value !== undefined && !/^(auto|nan)$/i.test(String(value))
 const cornerRadius = (value: string | number) => {

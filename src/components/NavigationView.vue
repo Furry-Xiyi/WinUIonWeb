@@ -75,6 +75,7 @@ export default {
 };
 </script>
 <script setup>
+import { isKeyboardFocusVisible } from './focusInput'
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { ref, reactive, computed, defineComponent, Fragment, h, getCurrentInstance, onMounted, onBeforeUnmount, watch, nextTick, useSlots, useAttrs, toRaw, inject, provide, isVNode, markRaw, shallowReactive } from 'vue';
 import Flyout from './Flyout.vue';
@@ -87,6 +88,7 @@ import AnimatedIcon from './AnimatedIcon.vue';
 import { FontIconSource } from './IconSource';
 import { createAnimatedIconSource } from './animatedIconVisuals';
 import { useAnimatedIconInput } from './animatedIconInput';
+import { SetState } from './animatedIconRuntime';
 import { captureFrameNavigationCommit, hasPendingRouteNavigation, navigationInputFrozen, pendingNavigationCompletion, pendingRouteNavigationCompletion } from './frameNavigationRuntime';
 import { useI18n } from './i18n/index';
 import { getNavigationViewProperty, navigationItemType, navigationVNodeChildren, navigationViewItemRendererKey } from './NavigationViewProperties';
@@ -106,16 +108,21 @@ const slots = useSlots();
 const sound = useInteractionSound()
 const attrs = useAttrs();
 const commandIconInput = useAnimatedIconInput();
-const itemIconInput = useAnimatedIconInput();
+// Keep the visual state on the actual presenter. Top navigation also renders
+// measuring copies, and pressing one row should not re-render the whole menu.
+const itemIconInput = useAnimatedIconInput(false, (state, element) => {
+  const base = state === 'Disabled' ? 'Normal' : state;
+  element.toggleAttribute('data-pressed', base === 'Pressed');
+  if (element.classList.contains('win-nav-group-header')) {
+    const chevron = element.querySelector('.win-nav-group-chevron');
+    if (chevron) SetState(chevron, base + (chevron.dataset.expanded === 'true' ? 'On' : 'Off'));
+  }
+  return base;
+});
 const backVisualSource = createAnimatedIconSource('AnimatedBackVisualSource');
 const hamburgerVisualSource = createAnimatedIconSource('AnimatedGlobalNavigationButtonVisualSource');
 const settingsVisualSource = createAnimatedIconSource('AnimatedSettingsVisualSource');
 const groupChevronVisualSource = createAnimatedIconSource('AnimatedChevronUpDownSmallVisualSource');
-const groupChevronInput = useAnimatedIconInput(false, (state, element) => {
-  const expanded = element.dataset.expanded === 'true';
-  const base = state === 'Disabled' ? 'Normal' : state;
-  return `${base}${expanded ? 'On' : 'Off'}`;
-});
 provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), backVisualSource, hamburgerVisualSource });
 
 const declaredProps = defineProps({
@@ -496,6 +503,8 @@ const shellRef = ref(null);
 const navRef = ref(null);
 const indicatorTrack = ref(null);
 const outgoingIndicatorTrack = ref(null);
+let restingIndicatorItem = null;
+let lastIndicatorScrollTop = null;
 const scrollArea = ref(null);
 const paneAutoSuggestPresenterRef = ref(null);
 const topPrimaryMenuRef = ref(null);
@@ -506,7 +515,6 @@ const topBackButtonRef = ref(null);
 const indicatorStyle = ref({ opacity: '0' });
 const indicatorIsChild = ref(false);
 const indicatorLeftPx = ref(4);
-const pressedItemValue = ref(null);
 const groupExpanded = reactive({});
 const manuallyCollapsedGroups = reactive({});
 const groupHeights = reactive({});
@@ -882,7 +890,31 @@ const setIndicatorRestingStyle = (indicatorEl, style) => {
   indicatorStyle.value = style;
 };
 
+// The resting marker belongs to the actual item, not the pane overlay.
+// Native compositor scrolling therefore moves both in the same frame.
+const clearRestingIndicator = () => {
+  if (restingIndicatorItem) {
+    restingIndicatorItem.removeAttribute('data-resting-indicator');
+    restingIndicatorItem.style.removeProperty('--win-nav-resting-indicator-left');
+    restingIndicatorItem = null;
+  }
+  if (indicatorTrack.value) indicatorTrack.value.style.visibility = '';
+};
+const attachRestingIndicator = (element, track) => {
+  if (isTopNavigation.value || !element || !navRef.value?.contains(element)) {
+    clearRestingIndicator();
+    return;
+  }
+  if (restingIndicatorItem !== element) clearRestingIndicator();
+  const rect = getTrackRelativeRect(element, track);
+  element.style.setProperty('--win-nav-resting-indicator-left', `${indicatorLeftForElement(element) - rect.left}px`);
+  element.setAttribute('data-resting-indicator', '');
+  restingIndicatorItem = element;
+  track.style.visibility = 'hidden';
+};
+
 const nextIndicatorAnimation = (indicatorEl) => {
+  clearRestingIndicator();
   indicatorAnimationId += 1;
   indicatorEl?.getAnimations().forEach(a => a.cancel());
   const outgoingIndicator = outgoingIndicatorTrack.value?.querySelector('.win-nav-indicator');
@@ -1043,48 +1075,11 @@ const createRecommendedNavigationTransitionInfo = (value, isSettings = false) =>
 let pendingSelectionRequest = null;
 let selectionVisualGeneration = 0;
 let navigationViewUnmounted = false;
-let invocationPress = null;
-let pressedElement = null;
-let pressedReleaseFrame = null;
 
-const clearCommittedItemPress = () => {
-  if (pressedReleaseFrame) cancelAnimationFrame(pressedReleaseFrame);
-  pressedReleaseFrame = null;
-  pressedItemValue.value = null;
-  if (!pressedElement) return;
-  pressedElement.classList.remove('is-pressed');
-  itemIconInput.PointerReleased({ currentTarget: pressedElement });
-  const chevron = pressedElement.querySelector('.win-nav-group-chevron');
-  if (chevron) groupChevronInput.PointerReleased({ currentTarget: chevron });
-  pressedElement = null;
-};
-
-const invokeNavigationItem = (element, event, action) => {
-  if (!element.classList.contains('is-disabled') && !element.matches(':disabled, [aria-disabled="true"]')) sound.play(ElementSoundKind.Invoke, element);
-  const previousPress = invocationPress;
-  invocationPress = { element, value: getValueForElement(element), pointerType: event.pointerType ?? 'mouse' };
-  try { return action(); }
-  finally { invocationPress = previousPress; }
-};
-
-const showCommittedItemPress = (press, targetValue) => {
-  clearCommittedItemPress();
-  if (!press || navigationViewUnmounted) return;
-  const element = press.element?.isConnected ? press.element : itemRefs[press.value] ?? itemRefs[targetValue];
-  if (!element || element.classList.contains('is-disabled')) return;
-  pressedElement = element;
-  pressedItemValue.value = getValueForElement(element);
-  element.classList.add('is-pressed');
-  const input = { currentTarget: element, button: 0, pointerType: press.pointerType };
-  if (element.matches(':hover')) itemIconInput.PointerEntered(input);
-  if (!element.classList.contains('win-nav-settings-item')) itemIconInput.PointerPressed(input);
-  const chevron = element.querySelector('.win-nav-group-chevron');
-  if (chevron) groupChevronInput.PointerPressed({ ...input, currentTarget: chevron });
-  // The click has already released. Present its deferred Pressed state for
-  // a paint, then restore the current pointer/keyboard state.
-  pressedReleaseFrame = requestAnimationFrame(() => {
-    pressedReleaseFrame = requestAnimationFrame(clearCommittedItemPress);
-  });
+const invokeNavigationItem = (element, action) => {
+  if (element.matches('.is-disabled, :disabled, [aria-disabled="true"]')) return;
+  sound.play(ElementSoundKind.Invoke, element);
+  return action();
 };
 
 const completeNavigationSelection = async (request) => {
@@ -1118,15 +1113,16 @@ const completeNavigationSelection = async (request) => {
     if (request.value === null || request.value === undefined || request.value === '') {
       lastSelectedEl = null;
       lastIsChild = false;
+      clearRestingIndicator();
       indicatorStyle.value = { opacity: '0', transition: 'none' };
       return;
     }
     const target = getIndicatorTargetForValue(request.value);
-    showCommittedItemPress(request.press, target.value);
     const compactPaneCollapsed = request.collapsePane && !isLeftMinimalMode.value && collapseOverlayAfterNavigation();
     if (isLeftMinimalMode.value && isCompact.value && paneTransition.value !== 'closing') {
       lastSelectedEl = itemRefs[target.value] || null;
       lastIsChild = target.isChild;
+      clearRestingIndicator();
       indicatorStyle.value = { opacity: '0', transition: 'none' };
     } else if (!compactPaneCollapsed) {
       moveIndicatorTo(target.value, target.isChild);
@@ -1146,10 +1142,9 @@ const completeNavigationSelection = async (request) => {
 // until the browser's Frame/router has committed the destination Page.
 const dispatchNavigationSelection = (value, action, collapsePane = false, externalBinding = false) => {
   if (pendingSelectionRequest || navigationViewUnmounted) return false;
-  clearCommittedItemPress();
-  releaseAnimatedIconPresses();
+  itemIconInput.ReleasePresses();
+  commandIconInput.ReleasePresses();
   const request = {
-    press: invocationPress,
     value, collapsePane, boundRouteNavigation: externalBinding && hasPendingRouteNavigation(), previousValue: selectedValue.value,
     previousItem: internalSelectedItem.value,
     hadLocalSelectedItem: Object.prototype.hasOwnProperty.call(localProperties, 'SelectedItem'),
@@ -1175,7 +1170,6 @@ const dispatchNavigationSelection = (value, action, collapsePane = false, extern
   if (request.commit.result === false) {
     request.collapsePane = false;
     request.value = request.previousValue;
-    request.press = null;
   }
   void completeNavigationSelection(request);
   return request.commit.result !== false;
@@ -1462,6 +1456,7 @@ const syncIndicatorForSelectedItem = (value, { collapsePane = false } = {}) => {
     lastSelectedEl = null;
     lastIsChild = false;
     indicatorHiddenByScroll = false;
+    clearRestingIndicator();
     indicatorStyle.value = { opacity: '0', transition: 'none' };
     return;
   }
@@ -1478,6 +1473,7 @@ const syncIndicatorForSelectedItem = (value, { collapsePane = false } = {}) => {
         lastIsChild = target.isChild;
         indicatorIsChild.value = target.isChild;
         indicatorHiddenByScroll = false;
+        clearRestingIndicator();
         indicatorStyle.value = { opacity: '0', transition: 'none' };
         return;
       }
@@ -1520,6 +1516,7 @@ const onNavigationKeydown = (event) => {
     .filter(element => element.getClientRects().length && !element.closest('[inert]') && !element.closest('.win-nav-top-measure'));
   const index = interactive.indexOf(target);
   const value = getValueForElement(target);
+  if (navigateWindowedMenu(event, interactive, target, value)) return;
   const item = findNormalizedItem(value);
   const horizontal = isTopNavigation.value && !target.closest('.win-nav-more-panel');
   if (event.key === 'Escape') {
@@ -1552,7 +1549,7 @@ const onNavigationKeydown = (event) => {
   event.preventDefault();
   if (target === moreButtonRef.value) { toggleMoreFlyout(); return; }
   if (!value) return;
-  invokeNavigationItem(target, event, () => {
+  invokeNavigationItem(target, () => {
     if (value === settingsValue.value) { selectSettings(); return; }
     if (!item || !item.isEnabled) return;
     const parentGroup = findParentGroup(value);
@@ -1573,6 +1570,7 @@ const onNavigationPointerDown = () => {
 };
 
 const onNavigationFocusIn = (event) => {
+  if (canWindowNavigation.value && event.target?.closest?.('.win-nav-windowed-menu .win-nav-item')) navWindowFocus.value = getValueForElement(event.target.closest('.win-nav-item'));
   if (event.target?.matches?.('.win-nav-item, .win-nav-back-button, .win-nav-hamburger')) sound.focus(event);
   if (officialProps.SelectionFollowsFocus !== 'Enabled') return;
   const target = event.target?.closest?.('.win-nav-item');
@@ -1582,7 +1580,7 @@ const onNavigationFocusIn = (event) => {
   // WebKit can report touch focus as :focus-visible, so input modality must be
   // tracked independently instead of relying on that selector alone.
   if (performance.now() - lastNavigationPointerDownTime < 1000) return;
-  if (!target.matches(':focus-visible')) return;
+  if (!isKeyboardFocusVisible(target)) return;
   const value = getValueForElement(target);
   if (!value || value === selectedValue.value || isTopNavigation.value && target.closest('.win-nav-overflow-panel')) return;
 
@@ -1949,6 +1947,7 @@ const setCompact = (compact, emitUpdate = true) => {
         const indicator = indicatorTrack.value?.querySelector('.win-nav-indicator');
         if (isLeftMinimalMode.value) {
           nextIndicatorAnimation(indicator);
+          clearRestingIndicator();
           indicatorStyle.value = { opacity: '0', transition: 'none' };
         } else if (activeIndicatorGeometry?.source && findParentGroup(getValueForElement(activeIndicatorGeometry.source))) {
           retireOutgoingIndicator();
@@ -2075,22 +2074,36 @@ const onBackLeave = commandIconInput.PointerExited;
 const releaseAnimatedIconPresses = () => {
   itemIconInput.Reset();
   commandIconInput.Reset();
-  groupChevronInput.Reset();
 };
 const onWindowBlur = () => {
-  clearCommittedItemPress();
   releaseAnimatedIconPresses();
   closeFlyout();
   closeMoreFlyout();
 };
 
 const onScroll = () => {
+  readNavigationWindow();
   if (isRestoringPaneScroll) return;
   const scrollElement = getScrollAreaElement();
   if (scrollElement && !isCompact.value) {
     expandedPaneVerticalOffset = scrollElement.scrollTop;
   }
-  if (!lastSelectedEl || !navRef.value?.contains(lastSelectedEl) || indicatorScrollFrame) return;
+  const scrollTop = scrollElement?.scrollTop ?? null;
+  const offsetChanged = scrollTop !== lastIndicatorScrollTop;
+  lastIndicatorScrollTop = scrollTop;
+  if (!lastSelectedEl || !navRef.value?.contains(lastSelectedEl)) return;
+  // If scrolling interrupts a shared selection animation, settle onto the
+  // selected row immediately instead of chasing a moving scroll viewport.
+  if (offsetChanged && activeIndicatorGeometry && scrollElement?.contains(lastSelectedEl)) {
+    nextIndicatorAnimation(indicatorTrack.value?.querySelector('.win-nav-indicator'));
+    prevSelectedEl = lastSelectedEl;
+    skipTransition = true;
+    calcIndicator();
+    requestAnimationFrame(() => { skipTransition = false; });
+    return;
+  }
+  if (restingIndicatorItem === lastSelectedEl && !isTopNavigation.value) return;
+  if (indicatorScrollFrame) return;
   // ScrollViewer's ViewChanged callback is not guaranteed to run for every
   // native scroll frame. Measure after the browser applies the scroll offset
   // so the resting indicator stays aligned during wheel, touch, and scrollbar
@@ -2119,13 +2132,86 @@ const queueLayoutRefresh = () => {
 };
 
 const getScrollAreaElement = () => scrollArea.value?.scrollViewerRef?.value ?? scrollArea.value?.scrollViewerRef ?? scrollArea.value ?? null;
+const navWindowTop = ref(0);
+const navWindowHeight = ref(0);
+const navWindowStride = ref(40);
+const navWindowFocus = ref(null);
+const canWindowNavigation = computed(() => {
+  // The normal Gallery navigation uses declarations, expandable groups and
+  // animated icons; those must retain their complete existing visual tree.
+  // Opt in only large simple data sources in the bounded left scroll pane.
+  if (isTopNavigation.value || menuItems.value.length < 100 ||
+      !Array.isArray(officialProps.MenuItemsSource) || officialProps.MenuItemsSource.length !== menuItems.value.length ||
+      readPropertyItems('menuItems').length || propertyNodes('menuItemTemplate').length ||
+      propertyNodes('menuItemTemplateSelector').length || declaredProps.MenuItemTemplate || declaredProps.MenuItemTemplateSelector) return false;
+  return menuItems.value.every(item => item.type === 'Item' && !item.hasChildren && !item.icon && !item.iconNodes?.length &&
+    !item.contentNodes?.length && !item.infoBadge && ['string','number'].includes(typeof item.label));
+});
+const readNavigationWindow = (viewport = getScrollAreaElement(), measure = false) => {
+  if (!canWindowNavigation.value || !viewport) return;
+  navWindowTop.value = viewport.scrollTop;
+  navWindowHeight.value = viewport.clientHeight;
+  if (measure) {
+    const item = viewport.querySelector('.win-nav-windowed-menu > .win-nav-item');
+    if (item) {
+      const style = getComputedStyle(item);
+      const stride = item.offsetHeight + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+      if (stride > 0) navWindowStride.value = stride;
+    }
+  }
+};
+const navWindowBand = computed(previous => {
+  if (!canWindowNavigation.value) return null;
+  const items = menuItems.value, stride = navWindowStride.value;
+  const start = Math.max(0,Math.floor(navWindowTop.value / stride)-3);
+  const end = Math.min(items.length,Math.ceil((navWindowTop.value + (navWindowHeight.value || 480))/stride)+3);
+  const pinned = [selectedValue.value, visualSelectedValue.value, pendingTopSelectionValue.value, navWindowFocus.value]
+    .map(value => items.findIndex(item => item.value === value)).filter(index=>index>=0);
+  const indices = [...new Set([...Array.from({length:Math.max(0,end-start)},(_,i)=>start+i), ...pinned])].sort((a,b)=>a-b);
+  const result = [];
+  let cursor=0;
+  for (const index of indices) {
+    if (cursor<index) result.push({key:`spacer-${cursor}-${index}`,height:(index-cursor)*stride});
+    if (items[index]) result.push({key:items[index].value,item:items[index]});
+    cursor=index+1;
+  }
+  if (cursor<items.length) result.push({key:`spacer-${cursor}-end`,height:(items.length-cursor)*stride});
+  return previous && previous.length===result.length && previous.every((old,i)=>old.key===result[i].key&&old.height===result[i].height&&old.item===result[i].item) ? previous : result;
+});
+const focusNavigationWindowItem = value => {
+  const index = menuItems.value.findIndex(item => item.value === value);
+  if (index < 0) { itemRefs[value]?.focus({preventScroll:true}); return; }
+  navWindowFocus.value = value;
+  const viewport = getScrollAreaElement(), stride = navWindowStride.value;
+  if (viewport) {
+    const top=index*stride, bottom=top+stride;
+    if (top<viewport.scrollTop) viewport.scrollTop=top;
+    else if (bottom>viewport.scrollTop+viewport.clientHeight) viewport.scrollTop=bottom-viewport.clientHeight;
+    readNavigationWindow(viewport);
+  }
+  nextTick(()=>itemRefs[value]?.focus({preventScroll:true}));
+};
+const navigateWindowedMenu = (event, interactive, target, value) => {
+  if (!canWindowNavigation.value || !['ArrowDown','ArrowUp','Home','End','Tab'].includes(event.key)) return false;
+  const menu = menuItems.value.filter(item=>item.isEnabled).map(item=>item.value);
+  const footer = interactive.filter(element=>!element.closest('.win-nav-windowed-menu')).map(getValueForElement).filter(Boolean);
+  const values=[...menu,...footer], index=values.indexOf(value);
+  if (index<0) return false;
+  const next=event.key==='Home'?0:event.key==='End'?values.length-1:index+((event.key==='ArrowUp'||event.key==='Tab'&&event.shiftKey)?-1:1);
+  if (event.key==='Tab'&&(next<0||next>=values.length)) return false;
+  event.preventDefault();
+  focusNavigationWindowItem(values[Math.max(0,Math.min(values.length-1,next))]);
+  return true;
+};
 
 const bindIndicatorScrollListener = () => {
   const nextElement = getScrollAreaElement();
   if (nextElement === indicatorScrollElement) return;
   indicatorScrollElement?.removeEventListener('scroll', onScroll);
   indicatorScrollElement = nextElement;
+  lastIndicatorScrollTop = nextElement?.scrollTop ?? null;
   indicatorScrollElement?.addEventListener('scroll', onScroll, { passive: true });
+  readNavigationWindow(nextElement, true);
 };
 
 watch(scrollArea, () => nextTick(bindIndicatorScrollListener), { flush: 'post' });
@@ -2213,6 +2299,7 @@ const calcIndicator = ({ animateSelectionChange = false, sourceSnapshot = null, 
     activeIndicatorTarget = null;
     indicatorHiddenByScroll = true;
     setIndicatorRestingStyle(indicatorEl, { transform: `translate3d(${toX}px,${toY}px,0)`, [size]: '16px', opacity: '0', transition: 'none' });
+    attachRestingIndicator(lastSelectedEl, track);
     return;
   }
   const snap = () => {
@@ -2222,6 +2309,7 @@ const calcIndicator = ({ animateSelectionChange = false, sourceSnapshot = null, 
     indicatorIsChild.value = lastIsChild;
     setIndicatorVisibility(track, axis, getIndicatorClip(lastSelectedEl, track));
     setIndicatorRestingStyle(indicatorEl, { transform: `translate3d(${x}px,${y}px,0)`, transformOrigin: '0 0', [size]: '16px', opacity: '1', transition: 'none' });
+    attachRestingIndicator(lastSelectedEl, track);
   };
   indicatorHiddenByScroll = false;
   const outgoingTrack = outgoingIndicatorTrack.value;
@@ -2331,6 +2419,7 @@ const restoreIndicatorAfterPaneLayout = () => {
 
 let resizeTimer = null;
 const onResize = () => {
+  readNavigationWindow(getScrollAreaElement(), true);
   const nextShellWidth = shellRef.value?.clientWidth || shellRef.value?.offsetWidth || window.innerWidth;
   const shellWidthChanged = Math.abs(nextShellWidth - lastResizeShellWidth) >= 0.5;
   lastResizeShellWidth = nextShellWidth;
@@ -2477,6 +2566,18 @@ const initIndicator = () => {
 // NavigationViewItem.xaml owns the presenter and a nested ItemsRepeater.
 // One renderer is shared by left, top, overflow and standalone pane items so
 // their selection and hierarchy contracts cannot drift between visual trees.
+const itemInputHandlers = {
+  onPointerenter: itemIconInput.PointerEntered,
+  onPointerdown: itemIconInput.PointerPressed,
+  onPointerup: itemIconInput.PointerReleased,
+  onPointerleave: itemIconInput.PointerExited,
+  onPointercancel: itemIconInput.PointerExited,
+  onLostpointercapture: itemIconInput.PointerExited,
+  onKeydown: itemIconInput.KeyDown,
+  onKeyup: itemIconInput.KeyUp,
+  onFocusout: itemIconInput.LostFocus
+};
+
 const renderNavigationItem = (item, mode = 'Left', depth = 0) => {
   const measure = mode === 'Measure';
   const overflow = mode === 'Overflow' || mode === 'ChildrenFlyout';
@@ -2517,7 +2618,6 @@ const renderNavigationItem = (item, mode = 'Left', depth = 0) => {
     'data-expanded': String(expanded),
     'aria-disabled': !item.isEnabled || undefined,
     'AnimatedIcon.State': expanded ? 'NormalOn' : 'NormalOff',
-    ref: element => { groupChevronInput.Attach(element); },
     onClick: event => {
       event.stopPropagation();
       if (overflow) onMoreGroupChevronClick(item); else onGroupChevronClick(item);
@@ -2533,29 +2633,9 @@ const renderNavigationItem = (item, mode = 'Left', depth = 0) => {
       Glyph: '\uE70D', FontFamily: '{StaticResource SymbolThemeFontFamily}'
     })
   }) })]));
-  const handleItemInput = (name, event) => {
-    // Item navigation replays Pressed after the Page commits. The chevron's
-    // separate expand/collapse command keeps its own immediate feedback.
-    if (name === 'PointerPressed' || name === 'KeyDown') {
-      const chevron = event.target?.closest?.('.win-nav-group-chevron');
-      if (chevron && event.currentTarget?.contains(chevron)) groupChevronInput[name]({
-        currentTarget: chevron, pointerType: event.pointerType, button: event.button,
-        pointerId: event.pointerId, key: event.key, repeat: event.repeat
-      });
-      return;
-    }
-    if (event.currentTarget === pressedElement && ['PointerExited', 'LostFocus'].includes(name)) clearCommittedItemPress();
-    itemIconInput[name](event);
-    const chevron = event.currentTarget?.querySelector('.win-nav-group-chevron');
-    if (chevron) groupChevronInput[name]({
-      currentTarget: chevron,
-      pointerType: event.pointerType, button: event.button, pointerId: event.pointerId,
-      key: event.key, repeat: event.repeat
-    });
-  };
   const presenter = h('div', {
     key: item.value,
-    class: ['win-nav-item', { 'win-nav-group-header': item.hasChildren, 'win-nav-group-child': depth > 0, 'is-selected': selected, 'is-disabled': !item.isEnabled, 'is-pressed': !measure && pressedItemValue.value === item.value }],
+    class: ['win-nav-item', { 'win-nav-group-header': item.hasChildren, 'win-nav-group-child': depth > 0, 'is-selected': selected, 'is-disabled': !item.isEnabled }],
     role: 'menuitem', 'aria-current': selected ? 'page' : undefined,
     'aria-disabled': !item.isEnabled || undefined, 'aria-expanded': item.hasChildren ? expanded : undefined,
     'aria-level': depth + 1,
@@ -2565,20 +2645,12 @@ const renderNavigationItem = (item, mode = 'Left', depth = 0) => {
     'data-template-part': 'LayoutRoot',
     style: depth ? { paddingLeft: `${(overflow ? 0 : 12) + depth * 31}px` } : undefined,
     ...(!measure ? itemToolTipAttrs(item) : {}),
-    ref: element => {
+    ref: measure ? undefined : element => {
       itemIconInput.Attach(element);
-      if (!measure && !overflow) setItemRef(item.value, element);
+      if (!overflow) setItemRef(item.value, element);
     },
-    onPointerenter: event => handleItemInput('PointerEntered', event),
-    onPointerleave: event => handleItemInput('PointerExited', event),
-    onPointerdown: event => handleItemInput('PointerPressed', event),
-    onPointerup: event => handleItemInput('PointerReleased', event),
-    onPointercancel: event => handleItemInput('PointerExited', event),
-    onLostpointercapture: event => handleItemInput('PointerExited', event),
-    onKeydown: event => handleItemInput('KeyDown', event),
-    onKeyup: event => handleItemInput('KeyUp', event),
-    onFocusout: event => handleItemInput('LostFocus', event),
-    onClick: measure ? undefined : event => invokeNavigationItem(event.currentTarget, event, () => {
+    ...(!measure ? itemInputHandlers : {}),
+    onClick: measure ? undefined : event => invokeNavigationItem(event.currentTarget, () => {
       if (!item.isEnabled) return;
       if (overflow) {
         if (item.hasChildren) onMoreGroupHeaderClick(item); else { closeFlyout(); onMoreItemClick(item); }
@@ -2600,20 +2672,15 @@ const renderNavigationItem = (item, mode = 'Left', depth = 0) => {
   }, (item.children ?? []).map(child => renderNavigationItem(child, mode, depth + 1)))]) : null]);
 };
 const renderSettingsItem = mode => h('div', {
-  class: ['win-nav-item', 'win-nav-settings-item', { 'is-selected': visualSelectedValue.value === settingsValue.value, 'is-disabled': !officialProps.IsEnabled, 'is-pressed': pressedItemValue.value === settingsValue.value }],
+  class: ['win-nav-item', 'win-nav-settings-item', { 'is-selected': visualSelectedValue.value === settingsValue.value, 'is-disabled': !officialProps.IsEnabled }],
   role: 'menuitem', tabindex: officialProps.IsEnabled ? 0 : -1,
   'ToolTipService.ToolTip': isTopNavigation.value || isCompact.value ? resolvedSettingsLabel.value : undefined,
   'aria-label': resolvedSettingsLabel.value, 'aria-current': visualSelectedValue.value === settingsValue.value ? 'page' : undefined,
   'data-template-part': 'SettingsNavPaneItem', 'data-navigation-value': settingsValue.value,
   ref: element => { setItemRef(settingsValue.value, element); itemIconInput.Attach(element); },
-  onPointerenter: itemIconInput.PointerEntered,
-  onPointerdown: itemIconInput.PointerPressed, onKeydown: itemIconInput.KeyDown,
-  onKeyup: itemIconInput.KeyUp, onFocusout: event => { clearCommittedItemPress(); itemIconInput.LostFocus(event); },
-  onClick: event => invokeNavigationItem(event.currentTarget, event, selectSettings),
-  onPointerup: itemIconInput.PointerReleased,
-  onPointerleave: event => { clearCommittedItemPress(); itemIconInput.PointerExited(event); },
-  onPointercancel: event => { clearCommittedItemPress(); itemIconInput.PointerExited(event); },
-  onLostpointercapture: event => { clearCommittedItemPress(); itemIconInput.PointerExited(event); }
+  'aria-disabled': !officialProps.IsEnabled || undefined,
+  ...itemInputHandlers,
+  onClick: event => invokeNavigationItem(event.currentTarget, selectSettings)
 }, [h(AnimatedIcon, { class: 'icon', Source: settingsVisualSource, Width: 16, Height: 16, HorizontalAlignment: 'Center', VerticalAlignment: 'Center', IsHitTestVisible: 'False' }), h(TextBlock, { class: 'label', Text: resolvedSettingsLabel.value })]);
 const NavigationItems = defineComponent({
   props: { Mode: { type: String, default: 'Left' } },
@@ -2623,7 +2690,8 @@ const NavigationItems = defineComponent({
       const items = mode === 'Top' ? topVisibleMenuItems.value : mode === 'Overflow' ? moreFlyoutItems.value
         : mode === 'Footer' || mode === 'TopFooter' ? footerItems.value
         : mode === 'ChildrenFlyout' ? findNormalizedItem(flyoutGroupValue.value)?.children ?? [] : menuItems.value;
-      const nodes = items.map(item => renderNavigationItem(item, mode));
+      const band = mode === 'Left' && navWindowBand.value;
+      const nodes = band ? band.map(segment => segment.item ? renderNavigationItem(segment.item, mode) : h('div', { key:segment.key, 'aria-hidden':'true', style: { height:segment.height+'px',flex:'0 0 auto',pointerEvents:'none' } })) : items.map(item => renderNavigationItem(item, mode));
       if ((mode === 'Footer' || mode === 'TopFooter') && isSettingsVisible.value) nodes.push(renderSettingsItem(mode));
       return h(Fragment, nodes);
     };
@@ -2637,7 +2705,7 @@ const PaneItemsScrollHost = defineComponent({
       VerticalScrollMode: 'Auto', VerticalScrollBarVisibility: 'Auto',
       HorizontalScrollMode: 'Disabled', HorizontalScrollBarVisibility: 'Disabled',
       ViewChanged: 'OnPaneViewChanged', IsTabStop: 'False'
-    }, { default: () => h('div', { class: 'win-nav-menu', 'data-template-part': 'MenuItemsHost' }, [h(NavigationItems, { Mode: 'Left' })]) });
+    }, { default: () => h('div', { class: ['win-nav-menu', { 'win-nav-windowed-menu': canWindowNavigation.value }], 'data-template-part': 'MenuItemsHost' }, [h(NavigationItems, { Mode: 'Left' })]) });
   }
 });
 const NavigationFlyouts = defineComponent({
@@ -2720,7 +2788,7 @@ const attachCommandIconHosts = () => {
 watch(() => [isTopNavigation.value, showBackButtonResolved.value, showBackButtonInLeftNav.value, isPaneToggleButtonVisible.value, officialProps.IsEnabled, canGoBack.value], () => {
   nextTick(attachCommandIconHosts);
 }, { flush: 'post' });
-watch(groupExpanded, () => { groupChevronInput.Refresh(); }, { deep: true, flush: 'post' });
+watch(groupExpanded, () => { itemIconInput.Refresh(); }, { deep: true, flush: 'post' });
 
 onMounted(() => {
   attachCommandIconHosts();
@@ -2729,7 +2797,10 @@ onMounted(() => {
   lastResizeShellWidth = containerWidth.value;
   syncDisplayMode();
   rebindRo();
-  layoutObserver = new MutationObserver(queueLayoutRefresh);
+  layoutObserver = new MutationObserver(records => {
+    if (canWindowNavigation.value && records.every(record => record.target?.closest?.('.win-nav-windowed-menu'))) return;
+    queueLayoutRefresh();
+  });
   // Page content is a sibling of the navigation tree. Observing the shell
   // caused every page switch to refresh navigation layout unnecessarily.
   rebindLayoutMutationObserver();
@@ -2742,7 +2813,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (paneShadowTimer) clearTimeout(paneShadowTimer);
   navigationViewUnmounted = true;
-  clearCommittedItemPress();
   selectionVisualGeneration += 1;
   pendingSelectionRequest?.commit?.release();
   pendingSelectionRequest = null;
@@ -2777,7 +2847,6 @@ watch(() => props.paneDisplayMode, (value, oldValue) => {
 
 watch(resolvedPaneDisplayMode, (value, oldValue) => {
   if (value !== oldValue) {
-    clearCommittedItemPress();
     closeFlyout();
     closeMoreFlyout();
     releaseAnimatedIconPresses();
@@ -3784,7 +3853,7 @@ watch(() => props.selectedValue, (val) => {
     min-height: var(--NavigationViewItemOnLeftMinHeight, 36px);
   }
 
-  .win-nav-item.is-pressed {
+  .win-nav-item[data-pressed] {
     transition: none;
   }
 
@@ -3793,15 +3862,11 @@ watch(() => props.selectedValue, (val) => {
       color: var(--NavigationViewItemForegroundPointerOver);
     }
 
-    .win-nav-item:not(.is-disabled).is-pressed,
+    .win-nav-item:not(.is-disabled)[data-pressed],
     .win-nav-more-button:not(.is-disabled):active {
       background: var(--NavigationViewItemBackgroundPressed);
       color: var(--NavigationViewItemForegroundPressed);
     }
-
-  .win-nav-left-panel .win-nav-item:not(.is-disabled).is-pressed {
-    color: var(--TextFillColorSecondaryBrush);
-  }
 
   .win-nav-item.is-selected {
     background: var(--NavigationViewItemBackgroundSelected);
@@ -3811,9 +3876,9 @@ watch(() => props.selectedValue, (val) => {
       background: var(--NavigationViewItemBackgroundSelectedPointerOver);
     }
 
-    .win-nav-item.is-selected:not(.is-disabled).is-pressed {
+    .win-nav-item.is-selected:not(.is-disabled)[data-pressed] {
       background: var(--NavigationViewItemBackgroundSelectedPressed);
-      color: var(--TextFillColorSecondaryBrush);
+      color: var(--NavigationViewItemForegroundSelectedPressed);
     }
 
   .win-nav-item.is-disabled {
@@ -3823,14 +3888,14 @@ watch(() => props.selectedValue, (val) => {
 
     .win-nav-item.is-disabled:not(.is-selected),
     .win-nav-item.is-disabled:not(.is-selected):hover,
-    .win-nav-item.is-disabled:not(.is-selected).is-pressed {
+    .win-nav-item.is-disabled:not(.is-selected)[data-pressed] {
       background: transparent;
       color: var(--TextFillColorDisabledBrush);
     }
 
     .win-nav-item.is-disabled.is-selected,
     .win-nav-item.is-disabled.is-selected:hover,
-    .win-nav-item.is-disabled.is-selected.is-pressed {
+    .win-nav-item.is-disabled.is-selected[data-pressed] {
       background: var(--SubtleFillColorSecondaryBrush);
       color: var(--TextFillColorDisabledBrush);
     }
@@ -3947,6 +4012,20 @@ watch(() => props.selectedValue, (val) => {
     will-change: transform, width, height;
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
+  }
+
+  .win-nav-left-panel .win-nav-item[data-resting-indicator]::after {
+    content: '';
+    position: absolute;
+    left: var(--win-nav-resting-indicator-left, 0px);
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 16px;
+    border-radius: 2px;
+    background: var(--AccentFillColorDefaultBrush);
+    pointer-events: none;
+    z-index: 10;
   }
 
   .win-nav-left-panel .win-nav-indicator {
@@ -4073,10 +4152,10 @@ watch(() => props.selectedValue, (val) => {
       color: var(--TextFillColorPrimaryBrush);
     }
 
-    .win-nav-top-bar .win-nav-item:not(.is-disabled).is-pressed,
+    .win-nav-top-bar .win-nav-item:not(.is-disabled)[data-pressed],
     .win-nav-top-bar .win-nav-more-button:not(.is-disabled):active {
-      background: var(--SubtleFillColorTertiaryBrush);
-      color: var(--TextFillColorSecondaryBrush);
+      background: var(--TopNavigationViewItemBackgroundPressed);
+      color: var(--TopNavigationViewItemForegroundPressed);
     }
 
     .win-nav-top-bar .win-nav-item.is-selected {
@@ -4089,9 +4168,9 @@ watch(() => props.selectedValue, (val) => {
         color: var(--TextFillColorPrimaryBrush);
       }
 
-      .win-nav-top-bar .win-nav-item.is-selected:not(.is-disabled).is-pressed {
-        background: transparent;
-        color: var(--TextFillColorSecondaryBrush);
+      .win-nav-top-bar .win-nav-item.is-selected:not(.is-disabled)[data-pressed] {
+        background: var(--TopNavigationViewItemBackgroundSelectedPressed);
+        color: var(--TopNavigationViewItemForegroundSelectedPressed);
       }
 
   .win-nav-top-bar .win-nav-settings-item .label {
@@ -4164,15 +4243,15 @@ watch(() => props.selectedValue, (val) => {
       margin-right: 16px;
     }
 
-  .win-nav-left-panel .win-nav-group.is-child-selected > .win-nav-group-header {
+  .win-nav-left-panel .win-nav-group.is-child-selected > .win-nav-group-header:where(:not([data-pressed])) {
     background: transparent;
   }
 
-    .win-nav-left-panel .win-nav-group.is-child-selected > .win-nav-group-header:not(.is-disabled):hover {
+    .win-nav-left-panel .win-nav-group.is-child-selected > .win-nav-group-header:where(:not([data-pressed])):not(.is-disabled):hover {
       background: var(--SubtleFillColorSecondaryBrush);
     }
 
-  .win-nav-left-panel.is-closed-compact .win-nav-group.is-child-selected > .win-nav-group-header {
+  .win-nav-left-panel.is-closed-compact .win-nav-group.is-child-selected > .win-nav-group-header:where(:not([data-pressed])) {
     background: transparent;
   }
 
@@ -4191,7 +4270,7 @@ watch(() => props.selectedValue, (val) => {
     margin-left: -16px;
   }
 
-  .win-nav-top-bar .win-nav-group.is-child-selected > .win-nav-group-header {
+  .win-nav-top-bar .win-nav-group.is-child-selected > .win-nav-group-header:where(:not([data-pressed])) {
     background: transparent;
   }
 
@@ -4291,7 +4370,7 @@ watch(() => props.selectedValue, (val) => {
     color: var(--TextFillColorPrimaryBrush);
   }
 
-  .win-nav-more-panel .win-nav-item:not(.is-disabled).is-pressed {
+  .win-nav-more-panel .win-nav-item:not(.is-disabled)[data-pressed] {
     background: var(--SubtleFillColorTertiaryBrush);
     color: var(--TextFillColorSecondaryBrush);
   }
@@ -4306,7 +4385,7 @@ watch(() => props.selectedValue, (val) => {
     color: var(--TextFillColorPrimaryBrush);
   }
 
-  .win-nav-more-panel .win-nav-item.is-selected:not(.is-disabled).is-pressed {
+  .win-nav-more-panel .win-nav-item.is-selected:not(.is-disabled)[data-pressed] {
     background: var(--SubtleFillColorSecondaryBrush);
     color: var(--TextFillColorSecondaryBrush);
   }

@@ -1,6 +1,6 @@
 {
   "name": "winuionweb",
-  "version": "2026.1216.4-motion.1",
+  "version": "2027.101.1",
   "description": "WinUI-style Vue 3 components for the web",
   "license": "MIT",
   "repository": {
@@ -47,7 +47,15 @@
     },
     "./fluent-system.css": "./src/assets/FluentSystem/fluent-system.css",
     "./fluent-system-catalog": "./src/assets/FluentSystem/catalog.json",
-    "./fluent-system-vectors": "./src/assets/FluentSystem/vectors.json"
+    "./fluent-system-vectors": "./src/assets/FluentSystem/vectors.json",
+    "./startup-splash": {
+      "types": "./dist-lib/types/startupSplash.d.ts",
+      "import": "./dist-lib/startup-splash.js"
+    },
+    "./startup-splash-plugin": {
+      "types": "./dist-lib/types/startupSplashPlugin.d.ts",
+      "import": "./dist-lib/startup-splash-plugin.js"
+    }
   },
   "files": [
     "dist-lib",
@@ -65,6 +73,7 @@
     "docs/system-backdrop-host-adapter.md",
     "docs/copy-feedback-animation.md",
     "docs/public-api.md",
+    "docs/settings-controls.md",
     "docs/multiple-window-host-adapter.md",
     "src/assets/FluentSystem",
     "docs/MicaForUWP.LICENSE.txt"
@@ -75,7 +84,8 @@
   "scripts": {
     "build": "npm run build:lib",
     "build:lib": "vite build --config vite.lib.config.ts && vue-tsc -p tsconfig.lib.json --declaration --emitDeclarationOnly && node scripts/finalize-library-types.mjs && npm run verify:lib",
-    "verify:lib": "node scripts/check-library-package.mjs",
+    "verify:lib": "node scripts/check-library-package.mjs && npm run verify:consumer",
+    "verify:consumer": "tsc -p scripts/tsconfig.strict-consumer.json",
     "prepack": "node scripts/check-ink-controls.mjs && npm run build:lib",
     "type-check": "vue-tsc --noEmit -p tsconfig.app.json",
     "lint": "npm run lint:oxlint && npm run lint:eslint",
@@ -109,5 +119,6 @@
   },
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
-  }
+  },
+  "releaseVersion": "2027.0101.1.0"
 }

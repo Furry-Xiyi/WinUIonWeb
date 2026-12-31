@@ -1,6 +1,6 @@
 <template>
   <SplitButton ref="split" v-bind="splitAttrs" class="win-toggle-split-button" :aria-pressed="IsChecked"
-    IsEnabled="{x:Bind IsEnabled}" Content="{x:Bind Content}" ContentTemplate="{x:Bind ContentTemplate}" ContentTransitions="{x:Bind ContentTransitions}" Flyout="{x:Bind Flyout}" RequestedTheme="{x:Bind RequestedTheme}" Click="OnSplitClick">
+    IsEnabled="{x:Bind IsEnabled}" Content="{x:Bind Content}" ContentTemplate="{x:Bind ContentTemplate}" :ContentTemplateSelector="ContentTemplateSelector" ContentTransitions="{x:Bind ContentTransitions}" Flyout="{x:Bind Flyout}" RequestedTheme="{x:Bind RequestedTheme}" Click="OnSplitClick">
     <slot v-if="hasContent" />
   </SplitButton>
 </template>
@@ -10,7 +10,7 @@ import { defineComponent } from 'vue'
 import { buttonContentProperty } from './buttonContentRuntime'
 export const ToggleSplitButtonFlyout = defineComponent({ name: 'ToggleSplitButton.Flyout', __splitButtonProperty: 'flyout', setup() { return () => null } })
 export const ToggleSplitButtonContent = defineComponent({ name: 'ToggleSplitButton.Content', __splitButtonProperty: 'content', setup() { return () => null } })
-export default { Flyout: ToggleSplitButtonFlyout, Content: ToggleSplitButtonContent, ContentTemplate: buttonContentProperty('ToggleSplitButton', 'ContentTemplate'), ContentTransitions: buttonContentProperty('ToggleSplitButton', 'ContentTransitions'), Resources: buttonContentProperty('ToggleSplitButton', 'Resources') }
+export default { Flyout: ToggleSplitButtonFlyout, Content: ToggleSplitButtonContent, ContentTemplate: buttonContentProperty('ToggleSplitButton', 'ContentTemplate'), ContentTemplateSelector: buttonContentProperty('ToggleSplitButton', 'ContentTemplateSelector'), ContentTransitions: buttonContentProperty('ToggleSplitButton', 'ContentTransitions'), Resources: buttonContentProperty('ToggleSplitButton', 'Resources') }
 </script>
 
 <script setup lang="ts">
@@ -22,14 +22,14 @@ import { useUICommand } from './uiCommandRuntime'
 import { useButtonContent } from './buttonContentRuntime'
 
 defineOptions({ name: 'ToggleSplitButton', inheritAttrs: false })
-const props = defineProps({ Content: { type: null, default: '' }, ContentTemplate: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined }, Flyout: { type: null, default: undefined }, IsChecked: { type: [Boolean, String], default: false }, IsEnabled: { type: [Boolean, String], default: true }, RequestedTheme: { type: String, default: 'Default' } })
+const props = defineProps({ Content: { type: null, default: '' }, ContentTemplate: { type: null, default: undefined }, ContentTemplateSelector: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined }, Flyout: { type: null, default: undefined }, IsChecked: { type: [Boolean, String], default: false }, IsEnabled: { type: [Boolean, String], default: true }, RequestedTheme: { type: String, default: 'Default' } })
 const emit = defineEmits(['Click', 'IsCheckedChanged'])
 const attrs = useAttrs()
 const slots = useSlots()
 const instance = getCurrentInstance()
 const split = ref<any>(null)
 const resolve = (value: unknown) => resolveXamlValue(value, instance)
-const { ContentTemplate, ContentTransitions } = useButtonContent(props, () => slots.default?.() ?? [], instance)
+const { ContentTemplate, ContentTemplateSelector, ContentTransitions } = useButtonContent(props, () => slots.default?.() ?? [], instance)
 const Command = useUICommand(() => resolve(attrs.Command))
 const CommandParameter = computed(() => resolve(attrs.CommandParameter))
 const Content = computed(() => resolve(props.Content))
@@ -46,7 +46,7 @@ const localEnabled = ref<boolean | undefined>()
 const IsEnabled = computed({ get: () => (localEnabled.value ?? sourceEnabled.value) && (Command.value?.CanExecute?.(CommandParameter.value) ?? true), set: value => { localEnabled.value = boolValue(value); updateXamlBinding(props.IsEnabled, localEnabled.value, instance) } })
 const splitAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([key]) => !['Click', 'onClick', 'IsCheckedChanged', 'onIsCheckedChanged'].includes(key))))
 const hasContent = computed(() => Boolean(slots.default))
-const api = proxyRefs({ IsChecked, IsEnabled, RequestedTheme, ContentTemplate, ContentTransitions, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Content: computed({ get: () => split.value?.Content ?? Content.value, set: value => { if (split.value) split.value.Content = value; updateXamlBinding(props.Content, value, instance) } }), Flyout: computed({ get: () => split.value?.Flyout, set: value => { if (split.value) split.value.Flyout = value; updateXamlBinding(props.Flyout, value, instance) } }), Element: computed(() => split.value?.Element), Focus: () => split.value?.Focus?.() })
+const api = proxyRefs({ IsChecked, IsEnabled, RequestedTheme, ContentTemplate, ContentTemplateSelector, ContentTransitions, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Content: computed({ get: () => split.value?.Content ?? Content.value, set: value => { if (split.value) split.value.Content = value; updateXamlBinding(props.Content, value, instance) } }), Flyout: computed({ get: () => split.value?.Flyout, set: value => { if (split.value) split.value.Flyout = value; updateXamlBinding(props.Flyout, value, instance) } }), Element: computed(() => split.value?.Element), Focus: () => split.value?.Focus?.() })
 defineExpose(api)
 function raiseChanged(event?: Event) {
   const args = { OriginalSource: api, OriginalEvent: event }
@@ -67,5 +67,5 @@ function onSplitClick(_sender: unknown, args: { OriginalEvent?: Event }) {
 watch(sourceChecked, (value, previous) => { const alreadyRaised = localChecked.value !== undefined && localChecked.value === value; localChecked.value = undefined; if (!alreadyRaised && value !== previous) raiseChanged() })
 watch(sourceEnabled, () => { localEnabled.value = undefined })
 provide('toggleSplitButtonState', { IsChecked, Invoke: (event?: Event) => setChecked(!IsChecked.value, event) })
-provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), IsEnabled, Content, ContentTemplate, ContentTransitions, Flyout, RequestedTheme, OnSplitClick: onSplitClick })
+provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), IsEnabled, Content, ContentTemplate, ContentTemplateSelector, ContentTransitions, Flyout, RequestedTheme, OnSplitClick: onSplitClick })
 </script>

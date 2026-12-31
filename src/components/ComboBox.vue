@@ -24,8 +24,8 @@
     @focusout="AnimatedGlyphInput.LostFocus">
     <ContentPresenter v-if="resolvedHeader" x:Name="HeaderContentPresenter" class="win-combo-header" Content="{x:Bind resolvedHeader, Mode=OneWay}" ContentTemplate="{x:Bind resolvedHeaderTemplate, Mode=OneWay}" Margin="{ThemeResource ComboBoxTopHeaderMargin}" Foreground="{ThemeResource ComboBoxHeaderForeground}" VerticalAlignment="Top" />
 
-    <div v-if="resolvedIsEditable" ref="backgroundRef" class="win-combo-editable" :class="{ 'is-editing': isEditing }">
-      <span v-if="isEditing" class="win-combo-background" aria-hidden="true" />
+    <div v-if="resolvedIsEditable" ref="backgroundRef" class="win-combo-editable" :style="editorFaceStyle" :class="{ 'is-editing': isEditing }">
+      <span class="win-combo-background" aria-hidden="true" />
       <button
         v-if="!isEditing"
         class="win-combo-btn win-combo-edit-display"
@@ -38,8 +38,7 @@
         :tabindex="resolvedIsTabStop ? undefined : -1"
         @click="beginEditing"
         @keydown="onEditableDisplayKeyDown">
-        <span class="win-combo-background" aria-hidden="true" />
-        <span class="win-combo-content" :class="{ 'is-placeholder': !currentText && currentSelectedItem === undefined }" :style="selectionBoxStyle">
+        <span class="win-combo-content" :class="{ 'is-placeholder': !currentText && currentSelectedItem === undefined }" :style="[selectionBoxStyle,editorDisplayStyle]">
           {{ editableDisplayLabel }}
         </span>
       </button>
@@ -53,10 +52,11 @@
         :aria-label="resolvedHeader || resolvedPlaceholderText"
         x:Name="EditableText"
         IsEnabled="{x:Bind resolvedIsEnabled, Mode=OneWay}"
-        Padding="{ThemeResource ComboBoxEditableTextPadding}"
+        v-bind="editorProps"
+        :Padding="editorTextPadding"
         PlaceholderText="{x:Bind resolvedPlaceholderText, Mode=OneWay}"
         ShowDeleteButton="False"
-        Text="{x:Bind currentText, Mode=TwoWay}"
+        :Text="currentText"
         LostFocus="onEditableLostFocus"
         TextChanged="onEditableTextChanged" />
       <button
@@ -92,7 +92,7 @@
       <ContentPresenter x:Name="ContentPresenter" class="win-combo-content" :class="{ 'is-placeholder': currentSelectedIndex < 0 && currentSelectedItem === undefined }" Margin="{x:Bind SelectionBoxPadding, Mode=OneWay}" Opacity="{x:Bind SelectionBoxOpacity, Mode=OneWay}" HorizontalAlignment="{x:Bind props.HorizontalContentAlignment, Mode=OneWay}" VerticalAlignment="{x:Bind props.VerticalContentAlignment, Mode=OneWay}">
         <SelectionBoxRenderer />
       </ContentPresenter>
-      <span class="win-combo-focus-pill" aria-hidden="true" />
+      <span v-pixel-snap="useLayoutRounding && 'x'" class="win-combo-focus-pill" :class="{ 'pixel-rounded': useLayoutRounding }" aria-hidden="true"><svg focusable="false"><rect class="pill-center" /><ellipse class="pill-cap start" /><ellipse class="pill-cap end" /></svg></span>
       <AnimatedIcon class="win-combo-chevron" x:Name="DropDownGlyph" Width="12" Height="12" Margin="0,0,14,0" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{ThemeResource ComboBoxDropDownGlyphForeground}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
         <AnimatedIcon.Source><animatedvisuals:AnimatedChevronDownSmallVisualSource /></AnimatedIcon.Source>
         <AnimatedIcon.FallbackIconSource><FontIconSource Foreground="{ThemeResource ComboBoxDropDownGlyphForeground}" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="12" Glyph="&#xE70D;" /></AnimatedIcon.FallbackIconSource>
@@ -118,14 +118,14 @@
           'is-positioned': flyoutReady,
           'is-closing': isClosing,
           'opens-up': openedUp,
-          'touch-input': inputDeviceTypeUsedToOpen === 'Touch',
-          'edge-square-top': resolvedIsEditable && !openedUp,
-          'edge-square-bottom': resolvedIsEditable && openedUp
+          'touch-input': inputDeviceTypeUsedToOpen === 'Touch'
         }]"
         :style="[flyoutStyle, dropDownBackgroundStyle]"
+        :dir="popupDirection"
         v-acrylic-brush.host-backdrop="dropDownBackgroundStyle"
         v-theme-shadow="{ Translation: 32, Enabled: defaultShadowEnabled }"
         role="listbox"
+        tabindex="-1"
         @keydown="onFlyoutKeyDown"
         @pointerdown.stop="onFlyoutPointerDown"
         @pointerleave="onFlyoutPointerLeave">
@@ -143,12 +143,16 @@
           IsHorizontalRailEnabled="{x:Bind ComboBoxScrollSettings.IsHorizontalRailEnabled, Mode=OneWay}"
           IsVerticalRailEnabled="{x:Bind ComboBoxScrollSettings.IsVerticalRailEnabled, Mode=OneWay}"
           IsDeferredScrollingEnabled="{x:Bind ComboBoxScrollSettings.IsDeferredScrollingEnabled, Mode=OneWay}"
+          BringIntoViewOnFocusChange="{x:Bind ComboBoxScrollSettings.BringIntoViewOnFocusChange, Mode=OneWay}"
+          IsScrollInertiaEnabled="{x:Bind ComboBoxScrollSettings.IsScrollInertiaEnabled, Mode=OneWay}"
           ZoomMode="Disabled"
           IsVerticalScrollChainingEnabled="False"
-          IsTabStop="False">
+          IsTabStop="False"
+          @ViewChanged="updateVirtualRows">
           <div ref="itemsPresenterRef" class="win-combo-items-presenter">
+            <div v-if="virtualBefore" :style="{ height: virtualBefore + 'px' }" aria-hidden="true"></div>
             <button
-              v-for="(item, index) in resolvedItemsSource"
+              v-for="{ item, index } in virtualRows"
               :key="getItemKey(item, index)"
               :ref="(element) => setItemRef(element, index)"
               class="win-combo-item"
@@ -157,19 +161,21 @@
               role="option"
               :aria-selected="currentSelectedIndex === index"
               :disabled="!IsItemEnabled(item)"
-              :style="itemContainerStyle(item)"
+              :style="virtualEnabled ? { height: virtualRowHeight + 'px' } : itemContainerStyle(item)"
+              :aria-posinset="index + 1"
+              :aria-setsize="resolvedItemsSource.length"
               :tabindex="currentSelectedIndex === index ? 0 : -1"
               @click="select(index)">
               <span class="win-combo-item-layout">
-                <svg v-if="visualSelectedIndex === index" class="win-combo-item-pill" width="3" height="16" viewBox="0 0 3 16" aria-hidden="true" focusable="false">
-                  <rect width="3" height="16" rx="1.5" fill="currentColor" />
-                </svg>
-                <ContentPresenter class="win-combo-item-content" Margin="{ThemeResource ComboBoxItemThemePadding}" HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                <span v-if="visualSelectedIndex === index" v-pixel-snap="useLayoutRounding && 'x'" class="win-combo-item-pill" :class="{ 'pixel-rounded': useLayoutRounding }" aria-hidden="true"><svg focusable="false"><rect class="pill-center" /><ellipse class="pill-cap start" /><ellipse class="pill-cap end" /></svg></span>
+                <span v-if="virtualEnabled" class="win-combo-item-content win-combo-virtual-text">{{ GetItemLabel(item) }}</span>
+                <ContentPresenter v-else class="win-combo-item-content" Margin="{ThemeResource ComboBoxItemThemePadding}" HorizontalAlignment="Stretch" VerticalAlignment="Top">
                   <ItemRenderer v-if="hasItemTemplate" :item="item" :index="index" />
                   <InlineItemRenderer v-else :item="item" />
                 </ContentPresenter>
               </span>
             </button>
+            <div v-if="virtualAfter" :style="{ height: virtualAfter + 'px' }" aria-hidden="true"></div>
           </div>
         </ScrollViewer>
         </div>
@@ -188,7 +194,7 @@
 
 <script>
 import { CollectionItemTemplate, CollectionItems, CollectionResources, CollectionItemContainerStyle } from './CollectionProperties';
-import { ComboBoxHeader, ComboBoxHeaderTemplate, ComboBoxDescription } from './ComboBoxProperties';
+import { ComboBoxHeader, ComboBoxHeaderTemplate, ComboBoxDescription,ComboBoxTextBoxStyle } from './ComboBoxProperties';
 export { ComboBoxItem, XamlString } from './inlineControlProperties';
 
 // XAML's x:String is a structural inline item marker. Registering it as a
@@ -202,24 +208,28 @@ export default {
   ItemContainerStyle: CollectionItemContainerStyle,
   Header: ComboBoxHeader,
   HeaderTemplate: ComboBoxHeaderTemplate,
-  Description: ComboBoxDescription
+  Description: ComboBoxDescription,TextBoxStyle:ComboBoxTextBoxStyle
 };
 </script>
 
 <script setup>
+import { useSelectorCurrency } from './selectorCurrency'
+import {resolveFrameworkStyle} from './frameworkStyles'
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { useScopedPopupTheme } from './actualTheme'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, unref, useAttrs, useSlots, watch } from 'vue';
 import { useI18n } from './i18n/index';
 import ScrollViewer from './ScrollViewer.vue';
+import { usePopupRows } from './usePopupRows';
 import { getCollectionProperty, getVNodeChildren } from './CollectionProperties';
 import { xamlResourceDictionaryKey } from './Page.vue';
 import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlItemContextKey, xamlScopeKey, xamlTemplateComponent } from './xamlRuntime';
+import { pixelRoundingEnabled, vPixelSnap } from './pixelRounding';
 import { scrollViewerTemplateBindings } from './scrollViewerTemplateBindings';
 import TextBlock from './TextBlock.vue';
 import TextBoxControl from './TextBox.vue';
 import ContentPresenter from './ContentPresenter.vue';
-import { boolValue, xamlThickness, alignment } from './layout';
+import { boolValue, xamlThickness, alignment, xamlCornerRadius } from './layout';
 import { getComboBoxProperty, isComboBoxProperty } from './ComboBoxProperties';
 import { collectXamlResources, useXamlBrushResources } from './xamlBrushResources';
 import { useBrushProperty, isBrushProperty } from './brushProperties';
@@ -235,7 +245,6 @@ import { primitiveResourceScope } from './xamlPrimitives';
 
 const ComboBoxPopupMaxNumberOfItems = 15;
 const ComboBoxPopupMaxNumberOfItemsThatCanBeShownOnOneSide = 7;
-const ComboBoxDropdownContentMargin = { Top: 4, Bottom: 4 };
 const DefaultComboBoxItemHeight = 36;
 
 const { t } = useI18n();
@@ -249,9 +258,12 @@ const props = defineProps({
   ItemContainerStyle: { type: null, default: undefined },
   PlaceholderText: { type: [String, Number], default: '' },
   IsEditable: { type: [Boolean, String], default: false },
+  UseLayoutRounding: { type: [Boolean, String], default: true },
+  TextBoxStyle:{type:null,default:undefined},
   IsEnabled: { type: [Boolean, String], default: true },
   IsDropDownOpen: { type: [Boolean, String], default: undefined },
   SelectedIndex: { type: [Number, String], default: undefined },
+  IsSynchronizedWithCurrentItem:{type:[Boolean,String],default:null},
   SelectedItem: { type: null, default: undefined },
   SelectedValue: { type: null, default: undefined },
   SelectedValuePath: { type: [String, Number], default: '' },
@@ -302,7 +314,7 @@ const defaultShadowEnabled = computed(() => boolValue(localPrimitiveResources.va
 const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance);
 const inheritedResources = inject(xamlResourceDictionaryKey, {});
 const propertyNodes = computed(() => {
-  const result = { Header: [], HeaderTemplate: [], Description: [], resources: [], items: [], itemTemplate: [], itemContainerStyle: [] };
+  const result = { Header: [], HeaderTemplate: [], Description: [], TextBoxStyle:[], resources: [], items: [], itemTemplate: [], itemContainerStyle: [] };
   const collect = nodes => { for (const node of nodes) {
     if (node.type === Fragment && Array.isArray(node.children)) { collect(node.children); continue; }
     const name = getComboBoxProperty(node) || getCollectionProperty(node);
@@ -328,6 +340,34 @@ const templateValue = value => {
   const key = typeof value === 'string' ? value.match(/^\{(?:StaticResource|ThemeResource)\s+([^\s}]+)\}/)?.[1] : undefined;
   return key && resources[key] ? resources[key] : resolveXamlValue(value, instance);
 };
+const textBoxStyleOverride=shallowRef()
+const textBoxStyleSource=computed(()=>textBoxStyleOverride.value!==undefined?textBoxStyleOverride.value:props.TextBoxStyle!==undefined?props.TextBoxStyle:propertyNodes.value.TextBoxStyle[0])
+const textBoxStyle=computed(()=>templateValue(textBoxStyleSource.value))
+watch(()=>templateValue(props.TextBoxStyle),()=>{textBoxStyleOverride.value=undefined})
+const editorSetters=computed(()=>resolveFrameworkStyle(textBoxStyle.value,instance,'TextBox')?.setters??{})
+const editorProps=computed(()=>Object.fromEntries(['FontSize','FontFamily','FontWeight','FontStyle','CharacterSpacing','Foreground','PlaceholderForeground','TextAlignment','HorizontalTextAlignment','MaxLength','IsReadOnly','CharacterCasing','IsSpellCheckEnabled','IsTextPredictionEnabled','SelectionHighlightColor','SelectionHighlightColorWhenNotFocused'].filter(name=>editorSetters.value[name]!==undefined).map(name=>[name,resolveXamlValue(editorSetters.value[name],instance)])))
+const editorTextPadding=computed(()=>editorSetters.value.Padding===undefined?'{ThemeResource ComboBoxEditableTextPadding}':resolveXamlValue(editorSetters.value.Padding,instance))
+const editorFaceStyle=computed(()=>{
+ const s=editorSetters.value,style={}
+ const v=k=>resolveXamlValue(s[k],instance)
+ for(const name of ['FontFamily','FontSize','FontWeight','FontStyle'])if(s[name]!==undefined)style[name[0].toLowerCase()+name.slice(1)]=name==='FontSize'?cssLength(v(name)):v(name)
+ if(s.Background!==undefined){const color=v('Background');if(typeof color==='string'){for(const key of ['Background','BackgroundFocused','BackgroundPointerOver','BackgroundPressed'])style['--ComboBox'+key]=color;style['--ComboBoxEditorBackgroundFocused']=color}}
+ if(s.Foreground!==undefined)style['--ComboBoxForeground']=v('Foreground')
+ if(s.BorderBrush!==undefined){const color=v('BorderBrush');if(typeof color==='string')style['--ComboBoxEditorBorderBrush']=color;if(typeof color==='string')for(const key of ['BorderBrush','BorderBrushPointerOver','BorderBrushPressed','BorderTop','BorderSide','BorderBottom'])style['--ComboBox'+key]=color}
+ if(s.BorderThickness!==undefined){const stroke=xamlThickness(v('BorderThickness'));style['--ComboBoxBorderThemeThickness']=stroke;const parts=String(stroke).split(/\s+/);style['--ComboBoxBottomStrokeThickness']=parts[2]??parts[0]}
+ if(s.CornerRadius!==undefined)style['--ComboBoxCornerRadius']=xamlCornerRadius(v('CornerRadius'))
+ if(s.Height!==undefined||s.MinHeight!==undefined){const size=Number(v(s.Height!==undefined?'Height':'MinHeight'));if(Number.isFinite(size)&&size>0)style['--ComboBoxMinHeight']=cssLength(size)}
+ if(s.Padding!==undefined){let raw=xamlThickness(v('Padding')).split(' ');if(raw.length===1)raw=[raw[0],raw[0],raw[0],raw[0]];if(raw.length===2)raw=[raw[0],raw[1],raw[0],raw[1]];if(raw.length===4){style['--ComboBoxEditableTextPadding']=raw[0]+' max(38px, '+raw[1]+') '+raw[2]+' '+raw[3];style['--ComboBoxEditorPaddingTop']=raw[0];style['--ComboBoxEditorPaddingBottom']=raw[2]}}
+ return style
+})
+const editorDisplayStyle=computed(()=>{const s=editorSetters.value,style={}
+ if(s.Foreground!==undefined)style.color=resolveXamlValue(s.Foreground,instance)
+ if(s.FontSize!==undefined)style.fontSize=cssLength(resolveXamlValue(s.FontSize,instance))
+ if(s.FontFamily!==undefined)style.fontFamily=resolveXamlValue(s.FontFamily,instance)
+ if(s.FontWeight!==undefined)style.fontWeight=resolveXamlValue(s.FontWeight,instance)
+ if(s.TextAlignment!==undefined||s.HorizontalTextAlignment!==undefined)style.textAlign=String(resolveXamlValue(s.HorizontalTextAlignment??s.TextAlignment,instance)).toLowerCase()
+ return style
+})
 const itemTemplateNodes = computed(() => {
   const value = templateValue(props.ItemTemplate);
   if (value && typeof value === 'object' && value.type) return getVNodeChildren(value);
@@ -457,6 +497,7 @@ const resolvedHeaderTemplate = computed(() => propertyNodes.value.HeaderTemplate
 const resolvedDescription = computed(() => propertyNodes.value.Description[0] ?? resolveXamlValue(props.Description, instance));
 const resolvedPlaceholderText = computed(() => resolveXamlValue(props.PlaceholderText, instance));
 const resolvedIsEditable = computed(() => boolValue(resolveXamlValue(props.IsEditable, instance)));
+const useLayoutRounding = computed(() => pixelRoundingEnabled(resolveXamlValue(props.UseLayoutRounding, instance)));
 const localIsEnabled = ref(undefined);
 const sourceIsEnabled = computed(() => boolValue(resolveXamlValue(props.IsEnabled, instance)));
 watch(sourceIsEnabled, () => { localIsEnabled.value = undefined; });
@@ -483,6 +524,10 @@ const emit = defineEmits([
   'DropDownClosed',
   'SelectionChanged',
   'TextSubmitted',
+  'update:SelectedIndex',
+  'update:SelectedItem',
+  'update:SelectedValue',
+  'update:Text',
   'Loaded'
 ]);
 
@@ -509,7 +554,7 @@ const TextBox = defineComponent({
 const flyoutRef = ref(null);
 const scrollViewerRef = ref(null);
 const itemsPresenterRef = ref(null);
-const itemRefs = ref([]);
+const itemRefs = new Map();
 const hoveredIndex = ref(-1);
 const focusedIndex = ref(-1);
 const visualSelectedIndex = computed(() => isOpen.value && focusedIndex.value >= 0 ? focusedIndex.value : currentSelectedIndex.value);
@@ -521,11 +566,28 @@ const isEditing = ref(false);
 const flyoutReady = ref(false);
 const openedUp = ref(false);
 const flyoutStyle = ref({ visibility: 'hidden' });
+const popupDirection = ref('ltr');
 const inputDeviceTypeUsedToOpen = ref('Mouse');
 const isOverlayVisible = computed(() => resolveXamlValue(props.LightDismissOverlayMode, instance) === 'On');
 const currentSelectedIndex = ref(-1);
 const currentSelectedItem = shallowRef(undefined);
 const currentText = ref(resolvedText.value === undefined ? '' : String(resolvedText.value));
+const virtualEnabled = computed(() => resolvedItemsSource.value.length > 100 && !isUsingInlineItems && !hasItemTemplate.value
+  && !propertyNodes.value.itemContainerStyle?.length && !props.ItemContainerStyle
+  && resolvedItemsSource.value.every(item => !item?.__contentNodes?.length && !isVNode(item?.Content)));
+const virtualRowHeight = computed(() => inputDeviceTypeUsedToOpen.value === 'Touch' ? 48 : 36);
+const virtual = usePopupRows(resolvedItemsSource, virtualEnabled, virtualRowHeight);
+const { rows: virtualRows, before: virtualBefore, after: virtualAfter } = virtual;
+const virtualViewport = () => flyoutRef.value?.querySelector('.win-scroll-viewer-viewport');
+const updateVirtualRows = () => { const viewport = virtualViewport(); if (!viewport || !virtualEnabled.value) return; const active = document.activeElement; virtual.update(viewport.scrollTop, viewport.clientHeight); if (active && Array.from(itemRefs.values()).includes(active)) nextTick(() => { if (!active.isConnected && document.activeElement === document.body) flyoutRef.value?.focus({ preventScroll: true }); }); };
+const realizeVirtualItem = async (index) => {
+  if (!virtualEnabled.value) return;
+  const viewport = virtualViewport(); if (!viewport) return;
+  const offset = virtual.offsetFor(index, viewport.scrollTop, viewport.clientHeight);
+  virtual.update(offset, viewport.clientHeight, true);
+  await nextTick();
+  if (offset !== viewport.scrollTop) scrollViewerRef.value?.ChangeView(null, offset, null, true);
+};
 const listBoxId = `win-combo-box-${Math.random().toString(36).slice(2)}`;
 
 const flyoutAnimation = useFlyoutAnimation(flyoutRef, {
@@ -601,7 +663,7 @@ const rootStyle = computed(() => {
   if (resolveXamlValue(props.HorizontalAlignment, instance) === 'Stretch' && resolvedWidth.value === '') style.width = '100%';
   for (const name of ['Background', 'Foreground', 'BorderBrush']) if (props[name]) style[`--ComboBox${name}`] = resolveXamlValue(props[name], instance);
   const borderBrush = resolveXamlValue(props.BorderBrush, instance);
-  if (borderBrush !== undefined && borderBrush !== null && typeof borderBrush !== 'object' && !/gradient\(/i.test(String(borderBrush))) {
+  if (borderBrush !== undefined && borderBrush !== null && String(borderBrush).trim() !== '' && typeof borderBrush !== 'object' && !/gradient\(/i.test(String(borderBrush))) {
     style['--ComboBoxBorderSide'] = String(borderBrush);
     style['--ComboBoxBorderTop'] = String(borderBrush);
     style['--ComboBoxBorderBottom'] = String(borderBrush);
@@ -609,8 +671,10 @@ const rootStyle = computed(() => {
   if (backgroundBrush.value.value && typeof backgroundBrush.value.value !== 'object') style['--ComboBoxBackground'] = backgroundBrush.value.value;
   if (props.PlaceholderForeground) style['--ComboBoxPlaceHolderForeground'] = resolveXamlValue(props.PlaceholderForeground, instance);
   style['--ComboBoxBorderThemeThickness'] = xamlThickness(resolveXamlValue(props.BorderThickness, instance));
+  const strokeParts = String(style['--ComboBoxBorderThemeThickness']).split(/\s+/);
+  style['--ComboBoxBottomStrokeThickness'] = strokeParts[2] ?? strokeParts[0];
   if (props.Padding !== '') style['--ComboBoxPadding'] = xamlThickness(resolveXamlValue(props.Padding, instance));
-  style['--ComboBoxCornerRadius'] = xamlThickness(resolveXamlValue(props.CornerRadius, instance));
+  style['--ComboBoxCornerRadius'] = xamlCornerRadius(resolveXamlValue(props.CornerRadius, instance));
   for (const name of ['FontFamily', 'FontSize', 'FontWeight']) if (props[name] !== '') style[name[0].toLowerCase() + name.slice(1)] = name === 'FontSize' ? cssLength(resolveXamlValue(props[name], instance)) : resolveXamlValue(props[name], instance);
   if (resolveXamlValue(props.Visibility, instance) === 'Collapsed') style.display = 'none';
   return [attrs.style, style];
@@ -731,10 +795,15 @@ const SyncSelectionFromProperties = () => {
 
 const RaiseSelectionChanged = (oldItem, selectedItem, selectedIndex) => {
   pendingSelectionFromProperties = false;
+  const selectedValue = selectedItem === undefined ? undefined : GetItemValue(selectedItem);
   updateXamlBinding(props.SelectedIndex, selectedIndex, instance);
   updateXamlBinding(props.SelectedItem, selectedItem, instance);
-  updateXamlBinding(props.SelectedValue, selectedItem === undefined ? undefined : GetItemValue(selectedItem), instance);
+  updateXamlBinding(props.SelectedValue, selectedValue, instance);
   updateXamlBinding(props.Text, currentText.value, instance);
+  emit('update:SelectedIndex', selectedIndex);
+  emit('update:SelectedItem', selectedItem);
+  emit('update:SelectedValue', selectedValue);
+  emit('update:Text', currentText.value);
   lastSelectionProperties = GetSelectionProperties();
   raiseEvent('SelectionChanged', {
     AddedItems: selectedItem === undefined ? [] : [selectedItem],
@@ -766,8 +835,11 @@ const SetSelectedItem = (item) => {
 };
 
 const SetText = (value) => {
-  currentText.value = value === null || value === undefined ? '' : String(value);
+  const next = value === null || value === undefined ? '' : String(value);
+  if (currentText.value === next) return;
+  currentText.value = next;
   updateXamlBinding(props.Text, currentText.value, instance);
+  emit('update:Text', currentText.value);
 };
 
 const SetSelectedValue = (value) => SetSelectedIndex(FindValueIndex(value));
@@ -775,7 +847,7 @@ const SetSelectedValue = (value) => SetSelectedIndex(FindValueIndex(value));
 
 
 const GetItemLayoutHeight = (index) => {
-  const element = itemRefs.value[index];
+  const element = itemRefs.get(index);
   if (!element) return DefaultComboBoxItemHeight;
   const style = window.getComputedStyle(element);
   return element.getBoundingClientRect().height
@@ -783,230 +855,48 @@ const GetItemLayoutHeight = (index) => {
     + Number.parseFloat(style.marginBottom || '0');
 };
 
-const GetNonPannablePopupLayout = (
-  centerItemIndex,
-  itemCount,
-  cbY,
-  cbHeight,
-  cbPopupContentMargin,
-  rootWindowSize,
-  initialPopupMaxHeight
-) => {
-  let popupMaxHeight = initialPopupMaxHeight;
-  let offset = 0;
-
-  if (itemCount < centerItemIndex || centerItemIndex < 0) {
-    centerItemIndex = Math.floor(itemCount / 2);
-  }
-
-  if (itemCount === 0) {
-    return { popupY: cbY, popupMaxHeight: cbHeight, offset };
-  }
-
-  let currentItemHeight = GetItemLayoutHeight(centerItemIndex);
-
-  if ((cbY + cbHeight) >= rootWindowSize.Height) {
-    cbY = rootWindowSize.Height - cbHeight;
-  }
-
-  const calculatedLayoutLocationAbove = cbY + cbHeight / 2 - currentItemHeight / 2 - cbPopupContentMargin.Top;
-  let layoutLocationAbove = Math.max(calculatedLayoutLocationAbove, 0);
-  const upperLimit = Math.max(cbY + cbHeight / 2 - popupMaxHeight / 2, 0);
-  const calculatedLayoutLocationBelow = layoutLocationAbove + currentItemHeight + cbPopupContentMargin.Top + cbPopupContentMargin.Bottom;
-  let layoutLocationBelow = Math.min(calculatedLayoutLocationBelow, rootWindowSize.Height);
-  const lowerLimit = Math.min(upperLimit + popupMaxHeight, rootWindowSize.Height);
-  let itemIndexAbove = centerItemIndex - 1;
-  let itemIndexBelow = centerItemIndex + 1;
-  let totalItemsLayed = 1;
-  const maxNumberOfItemsAllowedOnOneSide = Math.min(ComboBoxPopupMaxNumberOfItemsThatCanBeShownOnOneSide, itemCount);
-  const maxNumberOfItemsAllowed = Math.min(ComboBoxPopupMaxNumberOfItems, itemCount);
-
-  if (calculatedLayoutLocationBelow > rootWindowSize.Height) {
-    layoutLocationAbove = Math.max(layoutLocationAbove - calculatedLayoutLocationBelow + rootWindowSize.Height, 0);
-  }
-
-  if (itemIndexAbove >= 0) {
-    currentItemHeight = GetItemLayoutHeight(itemIndexAbove);
-
-    while (itemIndexAbove >= 0
-      && layoutLocationAbove - currentItemHeight >= upperLimit
-      && totalItemsLayed < maxNumberOfItemsAllowedOnOneSide) {
-      layoutLocationAbove -= currentItemHeight;
-      totalItemsLayed++;
-      itemIndexAbove--;
-      if (itemIndexAbove >= 0) currentItemHeight = GetItemLayoutHeight(itemIndexAbove);
-    }
-  }
-
-  if (itemIndexBelow < itemCount) {
-    currentItemHeight = GetItemLayoutHeight(itemIndexBelow);
-
-    while (itemIndexBelow < itemCount
-      && layoutLocationBelow + currentItemHeight < lowerLimit
-      && layoutLocationBelow - layoutLocationAbove < popupMaxHeight
-      && totalItemsLayed < maxNumberOfItemsAllowed) {
-      layoutLocationBelow += currentItemHeight;
-      totalItemsLayed++;
-      itemIndexBelow++;
-      if (itemIndexBelow < itemCount) currentItemHeight = GetItemLayoutHeight(itemIndexBelow);
-    }
-  }
-
-  if (itemIndexAbove >= 0 || itemIndexBelow < itemCount) {
-    let isAbove = itemIndexAbove >= 0;
-    let currentItemIndex = isAbove ? itemIndexAbove : itemIndexBelow;
-    currentItemHeight = GetItemLayoutHeight(currentItemIndex);
-
-    while (layoutLocationBelow - layoutLocationAbove + currentItemHeight <= popupMaxHeight
-      && (layoutLocationBelow + currentItemHeight < rootWindowSize.Height || layoutLocationAbove - currentItemHeight >= 0)
-      && totalItemsLayed < maxNumberOfItemsAllowed) {
-      if (isAbove) itemIndexAbove--;
-      else itemIndexBelow++;
-
-      if (layoutLocationAbove - currentItemHeight <= 0) layoutLocationBelow += currentItemHeight;
-      else layoutLocationAbove -= currentItemHeight;
-
-      totalItemsLayed++;
-      if (itemIndexAbove >= 0 || itemIndexBelow < itemCount) {
-        isAbove = itemIndexAbove >= 0;
-        currentItemIndex = isAbove ? itemIndexAbove : itemIndexBelow;
-        currentItemHeight = GetItemLayoutHeight(currentItemIndex);
-      }
-    }
-  }
-
-  offset = itemIndexAbove + 1;
-  const popupY = layoutLocationAbove;
-  popupMaxHeight = layoutLocationBelow - layoutLocationAbove;
-  return { popupY, popupMaxHeight, offset };
-};
-
-const GetEditableComboBoxPopupLayout = (
-  itemCount,
-  cbY,
-  cbHeight,
-  cbPopupContentMargin,
-  rootWindowSize
-) => {
-  if (itemCount === 0) {
-    return { popupY: cbY, popupMaxHeight: cbHeight, offset: 0, openedUp: false };
-  }
-
-  const calculatedLayoutLocationAbove = cbY + cbHeight;
-  const layoutLocationAbove = Math.max(calculatedLayoutLocationAbove, 0);
-  let layoutLocationBelow = layoutLocationAbove + cbPopupContentMargin.Top + cbPopupContentMargin.Bottom;
-  let currentIndex = 0;
-  let totalItemsLayed = 0;
-  const maxNumberOfItemsAllowed = Math.min(ComboBoxPopupMaxNumberOfItems, itemCount);
-
-  while (currentIndex < itemCount && totalItemsLayed < maxNumberOfItemsAllowed) {
-    layoutLocationBelow += GetItemLayoutHeight(currentIndex);
-    totalItemsLayed++;
-    currentIndex++;
-  }
-
-  let popupY = layoutLocationAbove;
-  const popupMaxHeight = layoutLocationBelow - layoutLocationAbove;
-  let opensUp = false;
-
-  if (popupY + popupMaxHeight > rootWindowSize.Height) {
-    if (cbY - popupMaxHeight >= 0) {
-      popupY = Math.max(cbY - popupMaxHeight, 0);
-      opensUp = true;
-    }
-  }
-
-  return { popupY, popupMaxHeight, offset: 0, openedUp: opensUp };
-};
-
-const GetPannablePopupLayout = (
-  centerItemIndex,
-  itemCount,
-  cbY,
-  cbHeight,
-  childHeight,
-  rootWindowSize,
-  initialPopupMaxHeight
-) => {
-  let popupMaxHeight = initialPopupMaxHeight;
-
-  if (itemCount < centerItemIndex || centerItemIndex < 0) {
-    centerItemIndex = Math.floor(itemCount / 2);
-  }
-
-  let popupSize = GetItemLayoutHeight(centerItemIndex);
-  let roomAvailableAbove = Math.min((popupMaxHeight - cbHeight) / 2, cbY);
-  let roomAvailableBelow = Math.min(
-    popupMaxHeight - roomAvailableAbove - cbHeight,
-    Math.max(0, rootWindowSize.Height - cbY - popupSize)
-  );
-
-  const maxItemsAllowedAbove = Math.floor(Math.min(
-    ComboBoxPopupMaxNumberOfItemsThatCanBeShownOnOneSide,
-    (itemCount - 1) / 2
-  ));
-  const maxItemsAllowedBelow = Math.floor(Math.min(
-    ComboBoxPopupMaxNumberOfItemsThatCanBeShownOnOneSide,
-    (itemCount - 1) / 2
-  ));
-
-  let itemsAddedAbove = 0;
-  let nextItemHeight = 0;
-  let nextItemIndex = centerItemIndex - 1 >= 0 ? centerItemIndex - 1 : itemCount - 1;
-  if (nextItemIndex >= 0) nextItemHeight = GetItemLayoutHeight(nextItemIndex);
-
-  let popupY = Math.max(Math.min(cbY, rootWindowSize.Height - popupSize), 0);
-
-  while (popupSize + nextItemHeight <= popupMaxHeight
-    && itemsAddedAbove < maxItemsAllowedAbove
-    && roomAvailableAbove - nextItemHeight > 0) {
-    itemsAddedAbove++;
-    popupSize += nextItemHeight;
-    roomAvailableAbove -= nextItemHeight;
-    popupY -= nextItemHeight;
-    nextItemIndex = nextItemIndex - 1 >= 0 ? nextItemIndex - 1 : itemCount - 1;
-    if (nextItemIndex >= 0) nextItemHeight = GetItemLayoutHeight(nextItemIndex);
-  }
-
-  let offset = centerItemIndex - itemsAddedAbove;
-  let itemsAddedBelow = 0;
-  nextItemHeight = 0;
-  nextItemIndex = centerItemIndex + 1 < itemCount ? centerItemIndex + 1 : 0;
-  if (nextItemIndex < itemCount) nextItemHeight = GetItemLayoutHeight(nextItemIndex);
-
-  while (popupSize + nextItemHeight <= popupMaxHeight
-    && itemsAddedBelow < maxItemsAllowedBelow
-    && roomAvailableBelow - nextItemHeight > 0) {
-    itemsAddedBelow++;
-    popupSize += nextItemHeight;
-    roomAvailableBelow -= nextItemHeight;
-    nextItemIndex = nextItemIndex + 1 < itemCount ? nextItemIndex + 1 : 0;
-    if (nextItemIndex < itemCount) nextItemHeight = GetItemLayoutHeight(nextItemIndex);
-  }
-
-  if (roomAvailableAbove >= nextItemHeight / 2) {
-    popupSize += nextItemHeight / 2;
-    popupY -= nextItemHeight / 2;
-    offset -= 0.5;
-  }
-
-  popupMaxHeight = Math.min(popupMaxHeight, popupSize);
-  while (offset < 0) offset += itemCount + 1;
-  while (offset >= itemCount + 1) offset -= itemCount + 1;
-
-  return { popupY, popupMaxHeight, offset, childHeight };
-};
-
-const UpdateIsPopupPannable = (itemCount, maxAllowedPopupHeight, availableSize, contentMargin = ComboBoxDropdownContentMargin) => {
-  if (itemCount <= 0) return false;
-  if (itemCount > ComboBoxPopupMaxNumberOfItems) return true;
-
-  maxAllowedPopupHeight = Math.min(maxAllowedPopupHeight, availableSize.Height);
-  const childHeight = resolvedItemsSource.value.reduce(
-    (height, _item, index) => height + GetItemLayoutHeight(index),
-    contentMargin.Top + contentMargin.Bottom
-  );
-  return childHeight > maxAllowedPopupHeight;
+// WinUI's selected-item faceplate alignment, using measured DOM rows and
+// the final capped popup viewport. Touch uses its larger realized row sizes.
+// Unlike the native carousel, the web scroll presenter remains a finite list.
+const GetCenteredPopupLayout = (centerIndex, face, viewport, maximumHeight) => {
+  const count = resolvedItemsSource.value.length;
+  const fixed = virtualEnabled.value ? virtualRowHeight.value : 0;
+  const heights = fixed ? [] : Array.from({ length: count }, (_, i) => GetItemLayoutHeight(i));
+  const presenter = itemsPresenterRef.value;
+  const popup = flyoutRef.value;
+  const style = getComputedStyle(popup);
+  const borderTop = parseFloat(style.borderTopWidth) || 0;
+  const borderBottom = parseFloat(style.borderBottomWidth) || 0;
+  const borderHeight = borderTop + borderBottom;
+  const paddingTop = presenter ? parseFloat(getComputedStyle(presenter).paddingTop) || 0 : 4;
+  const paddingBottom = presenter ? parseFloat(getComputedStyle(presenter).paddingBottom) || 0 : 4;
+  const index = count ? Math.max(0, Math.min(count - 1, centerIndex)) : 0;
+  const first = Math.max(0, Math.min(index - ComboBoxPopupMaxNumberOfItemsThatCanBeShownOnOneSide,
+    count - ComboBoxPopupMaxNumberOfItems));
+  const maxRows = fixed ? Math.min(count, ComboBoxPopupMaxNumberOfItems) * fixed : heights.slice(first, first + ComboBoxPopupMaxNumberOfItems).reduce((sum, h) => sum + h, 0);
+  const total = fixed ? count * fixed + paddingTop + paddingBottom : heights.reduce((sum, h) => sum + h, paddingTop + paddingBottom);
+  const natural = count ? maxRows + paddingTop + paddingBottom + borderHeight : face.height;
+  const center = Math.max(viewport.top, Math.min(viewport.bottom, face.top + face.height / 2));
+  const selected = itemRefs.get(index);
+  const rowCenter = fixed ? paddingTop + (index + .5) * fixed : selected && presenter
+    ? selected.getBoundingClientRect().top - presenter.getBoundingClientRect().top + selected.getBoundingClientRect().height / 2
+    : paddingTop + heights.slice(0, index).reduce((sum, h) => sum + h, 0) + (heights[index] || face.height) / 2;
+  const unscrolledY = center - borderTop - rowCenter;
+  // Near window edges, limit the visible subset rather than detaching the
+  // selected row from its faceplate. Leave the remaining rows scrollable.
+  const maxHeightAtTop = total + borderHeight - Math.max(0, viewport.top - unscrolledY);
+  const maxHeightAtBottom = viewport.bottom - Math.max(viewport.top, unscrolledY);
+  const fit = count ? Math.min(maxHeightAtTop, maxHeightAtBottom) : natural;
+  const outerHeight = Math.max(0, Math.min(natural, maximumHeight + borderHeight, viewport.bottom - viewport.top, fit));
+  const innerHeight = Math.max(0, outerHeight - borderHeight);
+  const maxScroll = Math.max(0, total - innerHeight);
+  const minY = viewport.top, maxY = Math.max(minY, viewport.bottom - outerHeight);
+  const low = Math.max(minY, unscrolledY), high = Math.min(maxY, unscrolledY + maxScroll);
+  const middle = center - outerHeight / 2;
+  const popupY = low <= high ? Math.max(low, Math.min(high, middle))
+    : Math.max(minY, Math.min(maxY, unscrolledY));
+  const verticalOffset = Math.max(0, Math.min(maxScroll, popupY - unscrolledY));
+  return { popupY, outerHeight, verticalOffset };
 };
 
 const positionFlyout = async () => {
@@ -1020,83 +910,64 @@ const positionFlyout = async () => {
   const rootWindowSize = { Width: window.innerWidth, Height: window.innerHeight };
   if (rootWindowSize.Width === 0 || rootWindowSize.Height === 0 || comboBoxRect.width === 0 || comboBoxRect.height === 0) return;
 
-  const maximumDropDownHeight = Math.min(resolvedMaxDropDownHeight.value, rootWindowSize.Height);
+  const vv = window.visualViewport;
+  const viewport = { top: Math.max(0, vv?.offsetTop ?? 0), bottom: Math.min(rootWindowSize.Height, (vv?.offsetTop ?? 0) + (vv?.height ?? rootWindowSize.Height)), left: Math.max(0, vv?.offsetLeft ?? 0), right: Math.min(rootWindowSize.Width, (vv?.offsetLeft ?? 0) + (vv?.width ?? rootWindowSize.Width)) };
+  const viewportWidth = Math.max(0, viewport.right - viewport.left);
+  const maximumDropDownHeight = Math.min(resolvedMaxDropDownHeight.value, viewport.bottom - viewport.top);
   const touchInput = inputDeviceTypeUsedToOpen.value === 'Touch';
-  const popupContentMargin = ComboBoxDropdownContentMargin;
-  const popupMinWidth = Math.max(touchInput ? 240 : 80, comboBoxRect.width);
+  const desiredPopupMinWidth = Math.max(touchInput ? 240 : 80, comboBoxRect.width);
+  const popupMinWidth = Math.min(viewportWidth, desiredPopupMinWidth);
   flyoutReady.value = false;
   flyoutStyle.value = {
     top: '0px',
     left: '0px',
     minWidth: `${popupMinWidth}px`,
-    maxWidth: `${rootWindowSize.Width}px`,
+    maxWidth: `${viewportWidth}px`,
     maxHeight: `${maximumDropDownHeight}px`,
     visibility: 'hidden'
   };
 
-  await nextTick();
-  const childWidth = Math.max(comboBoxRect.width, Math.min(flyoutRef.value.getBoundingClientRect().width, rootWindowSize.Width));
-  const flowDirection = window.getComputedStyle(backgroundRef.value).direction;
-  const alignedPopupLeft = flowDirection === 'rtl' ? comboBoxRect.right - childWidth : comboBoxRect.left;
-  const popupLeft = Math.round(Math.max(0, Math.min(alignedPopupLeft, rootWindowSize.Width - childWidth)));
-
-  const isPopupPannable = UpdateIsPopupPannable(resolvedItemsSource.value.length, maximumDropDownHeight, rootWindowSize, popupContentMargin);
-  const layout = resolvedIsEditable.value
-    ? GetEditableComboBoxPopupLayout(
-      resolvedItemsSource.value.length,
-      comboBoxRect.top,
-      comboBoxRect.height,
-      popupContentMargin,
-      rootWindowSize
-    )
-    : touchInput && isPopupPannable
-      ? GetPannablePopupLayout(
-        currentSelectedIndex.value,
-        resolvedItemsSource.value.length,
-        comboBoxRect.top,
-        comboBoxRect.height,
-        flyoutRef.value.getBoundingClientRect().height,
-        rootWindowSize,
-        maximumDropDownHeight
-      )
-      : GetNonPannablePopupLayout(
-        currentSelectedIndex.value,
-        resolvedItemsSource.value.length,
-        comboBoxRect.top,
-        comboBoxRect.height,
-        popupContentMargin,
-        rootWindowSize,
-        maximumDropDownHeight
-      );
-
-  let popupY = layout.popupY;
-  const popupMaxHeight = Math.max(comboBoxRect.height, Math.min(layout.popupMaxHeight, maximumDropDownHeight));
-  if (popupY + popupMaxHeight > rootWindowSize.Height) {
-    popupY = Math.max(popupY - (popupY + popupMaxHeight - rootWindowSize.Height), 0);
+  if (virtualEnabled.value) {
+    const index = Math.max(0, currentSelectedIndex.value);
+    virtual.update(index * virtualRowHeight.value, maximumDropDownHeight, true);
   }
-
-  const popupTop = Math.round(popupY);
-  openedUp.value = layout.openedUp ?? popupTop < comboBoxRect.top;
+  await nextTick();
+  const measuredWidth = Math.max(comboBoxRect.width, Math.min(flyoutRef.value.getBoundingClientRect().width, rootWindowSize.Width));
+  let naturalWidth = measuredWidth;
+  if (virtualEnabled.value) {
+    const context = document.createElement('canvas').getContext('2d');
+    const first = itemRefs.values().next().value;
+    if (context && first) {
+      context.font = getComputedStyle(first).font;
+      for (const item of resolvedItemsSource.value) naturalWidth = Math.max(naturalWidth, context.measureText(GetItemLabel(item)).width + 44);
+    }
+  }
+  const childWidth = Math.min(viewportWidth, Math.ceil(naturalWidth));
+  const flowDirection = window.getComputedStyle(backgroundRef.value).direction;
+  popupDirection.value = flowDirection;
+  const alignedPopupLeft = flowDirection === 'rtl' ? comboBoxRect.right - childWidth : comboBoxRect.left;
+  const popupLeft = Math.max(viewport.left, Math.min(alignedPopupLeft, viewport.right - childWidth));
+  const layout = GetCenteredPopupLayout(currentSelectedIndex.value, comboBoxRect, viewport, maximumDropDownHeight);
+  const popupTop = layout.popupY;
+  const outerHeight = layout.outerHeight;
+  openedUp.value = popupTop < comboBoxRect.top;
   flyoutStyle.value = {
     top: `${popupTop}px`,
     left: `${popupLeft}px`,
     width: `${Math.ceil(childWidth)}px`,
     minWidth: `${popupMinWidth}px`,
-    maxWidth: `${rootWindowSize.Width}px`,
-    height: `${Math.ceil(popupMaxHeight + 2)}px`,
-    maxHeight: `${Math.ceil(popupMaxHeight + 2)}px`,
+    maxWidth: `${viewportWidth}px`,
+    height: `${outerHeight}px`,
+    maxHeight: `${outerHeight}px`,
     visibility: 'visible'
   };
 
   await nextTick();
-  if (itemsPresenterRef.value) {
-    const firstItemIndex = Math.floor(layout.offset);
-    const fractionalOffset = layout.offset - firstItemIndex;
-    const verticalOffset = Array.from({ length: firstItemIndex }, (_, index) => GetItemLayoutHeight(index))
-      .reduce((total, height) => total + height, 0)
-      + (fractionalOffset > 0 ? GetItemLayoutHeight(firstItemIndex) * fractionalOffset : 0);
-    scrollViewerRef.value?.ChangeView(null, verticalOffset, null);
-  }
+  // Set the scroll offset before painting the opening animation, rather than
+  // animating through an incorrect initial row for 300ms.
+  if (virtualEnabled.value) { virtual.update(layout.verticalOffset, layout.outerHeight, true); await nextTick(); }
+  scrollViewerRef.value?.ChangeView(null, layout.verticalOffset, null, true);
+  await nextTick();
   flyoutReady.value = true;
   if (resolvedItemsSource.value.length > 0) {
     flyoutAnimation.play();
@@ -1111,6 +982,8 @@ const schedulePositionFlyout = () => {
     positionFlyout();
   });
 };
+
+const onVisualViewportChange = () => schedulePositionFlyout();
 
 const onWindowScroll = (event) => {
   if (flyoutRef.value?.contains(event.target)) return;
@@ -1208,8 +1081,7 @@ const select = (index) => {
 const itemIndexAtPoint = (event) => {
   const x = event.clientX;
   const y = event.clientY;
-  for (let index = 0; index < itemRefs.value.length; index += 1) {
-    const item = itemRefs.value[index];
+  for (const [index, item] of itemRefs) {
     if (!item) continue;
     const rect = item.getBoundingClientRect();
     if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return index;
@@ -1295,8 +1167,10 @@ const onEditableLostFocus = () => {
 // All ComboBox events carry the same dependency-property-shaped sender.
 const controlSender = {};
 Object.defineProperties(controlSender, {
+  IsSynchronizedWithCurrentItem:{get:()=>currencySync.value,set:value=>{currencySync.value=value}},
   Element: { get: () => comboRef.value },
   Name: { get: () => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? '' },
+  TextBoxStyle:{get:()=>textBoxStyle.value,set:value=>{textBoxStyleOverride.value=value;updateXamlBinding(props.TextBoxStyle,value,instance)}},
   IsEnabled: { get: () => resolvedIsEnabled.value, set: value => { localIsEnabled.value = boolValue(value); updateXamlBinding(props.IsEnabled, boolValue(value), instance); } },
   Text: {
     get: () => currentText.value,
@@ -1351,15 +1225,17 @@ const MoveSelection = (delta) => {
   if (enabledIndex >= 0 && enabledIndex < resolvedItemsSource.value.length) SetSelectedIndex(enabledIndex);
 };
 
-const FocusItem = (index, direction = 1) => {
+const FocusItem = async (index, direction = 1) => {
   if (resolvedItemsSource.value.length === 0) return;
   let boundedIndex = Math.min(resolvedItemsSource.value.length - 1, Math.max(0, index));
   while (boundedIndex >= 0 && boundedIndex < resolvedItemsSource.value.length && !IsItemEnabled(resolvedItemsSource.value[boundedIndex])) boundedIndex += direction;
   if (boundedIndex < 0 || boundedIndex >= resolvedItemsSource.value.length) return;
   focusedIndex.value = boundedIndex;
   if (resolveXamlValue(props.SelectionChangedTrigger, instance) === 'Always') SetSelectedIndex(boundedIndex);
-  itemRefs.value[boundedIndex]?.focus();
-  itemRefs.value[boundedIndex]?.scrollIntoView({ block: 'nearest' });
+  if (virtualEnabled.value) await realizeVirtualItem(boundedIndex);
+  if (focusedIndex.value !== boundedIndex || !isOpen.value) return;
+  itemRefs.get(boundedIndex)?.focus({ preventScroll: virtualEnabled.value });
+  if (!virtualEnabled.value) itemRefs.get(boundedIndex)?.scrollIntoView({ block: 'nearest' });
 };
 
 const onButtonKeyDown = (event) => {
@@ -1422,7 +1298,7 @@ const onEditableKeyDown = (event) => {
     if (next >= 0 && IsItemEnabled(resolvedItemsSource.value[next])) {
       SetText(GetItemLabel(resolvedItemsSource.value[next]));
       if (resolveXamlValue(props.SelectionChangedTrigger, instance) === 'Always') SetSelectedIndex(next);
-      itemRefs.value[next]?.scrollIntoView({ block: 'nearest' });
+      if (virtualEnabled.value) void realizeVirtualItem(next); else itemRefs.get(next)?.scrollIntoView({ block: 'nearest' });
     }
   } else if (event.key === 'Tab') {
     commitEditableText();
@@ -1432,7 +1308,7 @@ const onEditableKeyDown = (event) => {
 };
 
 const onFlyoutKeyDown = (event) => {
-  const activeIndex = itemRefs.value.indexOf(document.activeElement);
+  const activeIndex = [...itemRefs.entries()].find(([,element]) => element === document.activeElement)?.[0] ?? focusedIndex.value;
   if (ProcessTextSearch(event)) return;
   if (event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
     event.preventDefault();
@@ -1503,7 +1379,7 @@ const onPointerWheelChanged = event => {
 };
 
 const setItemRef = (element, index) => {
-  itemRefs.value[index] = element;
+  if (element) itemRefs.set(index, element); else itemRefs.delete(index);
 };
 
 const onPointerDown = (event) => {
@@ -1609,6 +1485,8 @@ onMounted(() => {
   resizeObserver = new ResizeObserver(schedulePositionFlyout);
   if (backgroundRef.value) resizeObserver.observe(backgroundRef.value);
   window.addEventListener('resize', schedulePositionFlyout);
+  window.visualViewport?.addEventListener('resize', onVisualViewportChange);
+  window.visualViewport?.addEventListener('scroll', onVisualViewportChange);
   window.addEventListener('scroll', onWindowScroll, true);
   document.addEventListener('pointerdown', onDocumentPointerDown);
   document.addEventListener('pointermove', onDocumentPointerMove, true);
@@ -1626,6 +1504,8 @@ onBeforeUnmount(() => {
   flyoutAnimation.cancel();
   cancelOpacityAnimations();
   window.removeEventListener('resize', schedulePositionFlyout);
+  window.visualViewport?.removeEventListener('resize', onVisualViewportChange);
+  window.visualViewport?.removeEventListener('scroll', onVisualViewportChange);
   window.removeEventListener('scroll', onWindowScroll, true);
   document.removeEventListener('pointerdown', onDocumentPointerDown);
   document.removeEventListener('pointermove', onDocumentPointerMove, true);
@@ -1633,6 +1513,7 @@ onBeforeUnmount(() => {
 });
 
 provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), props, ComboBoxScrollSettings, SelectionBoxPadding, SelectionBoxOpacity, currentText, resolvedIsEnabled, resolvedPlaceholderText, resolvedHeader, resolvedHeaderTemplate, resolvedDescription, onEditableTextChanged, onEditableLostFocus });
+const currencySync=useSelectorCurrency(props,instance,()=>resolveXamlValue(props.ItemsSource,instance),()=>resolvedItemsSource.value,()=>currentSelectedIndex.value,index=>SetSelectedIndex(index));
 defineExpose(controlSender);
 
 </script>
@@ -1695,7 +1576,14 @@ defineExpose(controlSender);
   --ComboBoxPlaceholderCurrent: var(--ComboBoxPlaceHolderForeground);
 }
 .win-combo-background { position: absolute; inset: 0; box-sizing: border-box; border: var(--ComboBoxBorderThemeThickness, 1px) solid transparent; border-radius: inherit; background: var(--ComboBoxBackgroundCurrent); background-clip: padding-box; pointer-events: none; }
-.win-combo-btn::after { content: ''; position: absolute; inset: 0; box-sizing: border-box; border-style: solid; border-width: var(--ComboBoxBorderThemeThickness, 1px); border-color: var(--ComboBoxBorderSideCurrent); border-top-color: var(--ComboBoxBorderTopCurrent); border-bottom-color: var(--ComboBoxBorderBottomCurrent); border-radius: inherit; pointer-events: none; }
+.win-combo-btn::after, .win-combo-editable::after {
+  content: ''; position: absolute; inset: 0; box-sizing: border-box;
+  border-style: solid; border-width: var(--ComboBoxBorderThemeThickness, 1px);
+  border-color: var(--ComboBoxBorderSideCurrent);
+  border-top-color: var(--ComboBoxBorderTopCurrent);
+  border-bottom-color: var(--ComboBoxBorderBottomCurrent);
+  border-radius: inherit; pointer-events: none;
+}
 
 .win-combo-btn:hover {
   --ComboBoxBorderCurrent: var(--ComboBoxBorderBrushPointerOver);
@@ -1751,7 +1639,7 @@ html.winui-touch-input .win-combo-btn:focus-visible::before {
 .win-combo-box.is-drop-down-open .win-combo-btn::before {
   opacity: 0;
 }
-.win-combo-focus-pill { position: absolute; top: 50%; left: 1px; width: 3px; height: 16px; border-radius: 1.5px; background: var(--ComboBoxItemPillFillBrush); transform: translateY(-50%); opacity: 0; pointer-events: none; }
+.win-combo-focus-pill { position: absolute; top: calc(50% - 8px); inset-inline-start: 1px; width: 3px; height: 16px; opacity: 0; z-index: 2; pointer-events: none; }
 .win-combo-btn:focus-visible .win-combo-focus-pill { opacity: 1; }
 html.winui-touch-input .win-combo-btn:focus-visible .win-combo-focus-pill { opacity: 0; }
 .win-combo-box.is-drop-down-open .win-combo-focus-pill { opacity: 0; }
@@ -1792,7 +1680,8 @@ html.winui-touch-input .win-combo-btn:focus-visible .win-combo-focus-pill { opac
   grid-template-columns: minmax(0, 1fr) 38px;
   align-items: stretch;
   box-sizing: border-box;
-  overflow: hidden;
+  /* The display button's keyboard focus outline extends beyond the face. */
+  overflow: visible;
   border-radius: var(--ComboBoxCornerRadius, 4px);
   --ComboBoxBorderCurrent: var(--ComboBoxBorderBrush);
   --ComboBoxBorderSideCurrent: var(--ComboBoxBorderSide);
@@ -1801,22 +1690,10 @@ html.winui-touch-input .win-combo-btn:focus-visible .win-combo-focus-pill { opac
   --ComboBoxBackgroundCurrent: var(--ComboBoxBackground);
 }
 
-.win-combo-editable.is-editing::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  border-style: solid;
-  border-width: var(--ComboBoxBorderThemeThickness, 1px);
-  border-color: var(--ComboBoxBorderSideCurrent);
-  border-top-color: var(--ComboBoxBorderTopCurrent);
-  border-bottom-color: var(--ComboBoxBorderBottomCurrent);
-  border-radius: var(--ComboBoxCornerRadius, 4px);
-  pointer-events: none;
-  z-index: 4;
-}
+.win-combo-editable::after { z-index: 4; }
+.win-combo-edit-display::after { display: none; }
 
-.win-combo-editable.is-editing:hover {
+.win-combo-editable:hover {
   --ComboBoxBorderCurrent: var(--ComboBoxBorderBrushPointerOver);
   --ComboBoxBorderSideCurrent: var(--ComboBoxBorderSidePointerOver);
   --ComboBoxBorderTopCurrent: var(--ComboBoxBorderTopPointerOver);
@@ -1824,7 +1701,15 @@ html.winui-touch-input .win-combo-btn:focus-visible .win-combo-focus-pill { opac
   --ComboBoxBackgroundCurrent: var(--ComboBoxBackgroundPointerOver);
 }
 
-.win-combo-editable.is-editing:active {
+.win-combo-box:not(.is-disabled) .win-combo-editable:hover:not(:active):not(.is-editing:focus-within)::after {
+  border: 0;
+  padding: var(--ComboBoxBorderThemeThickness, 1px);
+  background: var(--ComboBoxEditorBorderBrush, var(--TextControlBorderBrush));
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.win-combo-editable:active {
   --ComboBoxBorderCurrent: var(--ComboBoxBorderBrushPressed);
   --ComboBoxBorderSideCurrent: var(--ComboBoxBorderSidePressed);
   --ComboBoxBorderTopCurrent: var(--ComboBoxBorderTopPressed);
@@ -1837,7 +1722,7 @@ html.winui-touch-input .win-combo-btn:focus-visible .win-combo-focus-pill { opac
   --ComboBoxBorderSideCurrent: var(--ComboBoxBorderSide);
   --ComboBoxBorderTopCurrent: var(--ComboBoxBorderTop);
   --ComboBoxBorderBottomCurrent: var(--ComboBoxBorderBottom);
-  --ComboBoxBackgroundCurrent: var(--ComboBoxBackgroundFocused);
+  --ComboBoxBackgroundCurrent: var(--ComboBoxEditorBackgroundFocused, var(--TextControlBackgroundFocused));
 }
 
 .win-combo-edit-display {
@@ -1850,31 +1735,55 @@ html.winui-touch-input .win-combo-btn:focus-visible .win-combo-focus-pill { opac
   grid-column: 1 / -1;
   width: 100%;
   min-width: 0;
-  height: var(--ComboBoxMinHeight, 32px);
-  min-height: var(--ComboBoxMinHeight, 32px);
+  /* Official ComboBoxTextBoxStyle: one-pixel template margin plus
+     11,5,38,6 padding, a 20px body line and a 32px minimum. The active
+     row naturally measures 33px (32px when using the display presenter). */
+  --ComboBoxEditorLineHeight: var(--winui-font-Body-line, 20px);
+  --ComboBoxEditorTop: var(--ComboBoxEditorPaddingTop, 5px);
+  --ComboBoxEditorBottom: var(--ComboBoxEditorPaddingBottom, 6px);
+  --ComboBoxEditorHeight: max(var(--ComboBoxMinHeight, 32px), calc(var(--ComboBoxEditorLineHeight) + var(--ComboBoxEditorTop) + var(--ComboBoxEditorBottom) + 2px));
+  height: var(--ComboBoxEditorHeight);
+  min-height: var(--ComboBoxEditorHeight);
   z-index: 1;
 }
-.win-combo-textbox .win-textbox-header { display: none; }
+.win-combo-textbox .win-textbox-header, .win-combo-textbox .win-textbox-focus-border { display: none !important; }
+/* The actual editable template uses an input-active background and the TextBox
+   focus brush. Only that special focused state has the straight accent band. */
+.win-combo-editable.is-editing:focus-within::after {
+  border: 0;
+  padding: var(--ComboBoxBorderThemeThickness, 1px);
+  padding-bottom: max(2px, var(--ComboBoxBottomStrokeThickness, 1px));
+  background: var(--TextControlBorderBrushFocused);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.win-combo-textbox.win-textbox {
+  /* The ComboBox owns the single background/border, including focused state. */
+  --textbox-background: transparent;
+  --textbox-background-focused: transparent;
+  --textbox-background-pointer-over: transparent;
+  --textbox-background-disabled: transparent;
+}
 
-.win-combo-textbox .win-textbox-border {
-  height: var(--ComboBoxMinHeight, 32px);
-  min-height: var(--ComboBoxMinHeight, 32px);
-  background: transparent;
+.win-combo-textbox.win-textbox .win-textbox-border {
+  height: var(--ComboBoxEditorHeight);
+  min-height: var(--ComboBoxEditorHeight);
+  background: transparent !important;
   border-color: transparent;
-  border-bottom-color: transparent;
   border-radius: var(--ComboBoxCornerRadius, 4px);
 }
 
 .win-combo-textbox .win-textbox-content {
-  height: calc(var(--ComboBoxMinHeight, 32px) - 2px);
-  min-height: calc(var(--ComboBoxMinHeight, 32px) - 2px);
+  height: calc(var(--ComboBoxEditorHeight) - 2px);
+  min-height: calc(var(--ComboBoxEditorHeight) - 2px);
 }
 
 .win-combo-textbox .win-textbox-field {
-  height: calc(var(--ComboBoxMinHeight, 32px) - 2px);
+  height: calc(var(--ComboBoxEditorHeight) - 2px);
   min-height: 0;
   padding: var(--ComboBoxEditableTextPadding, 5px 38px 6px 11px);
-  line-height: var(--winui-font-Body-line);
+  line-height: var(--ComboBoxEditorLineHeight);
+  font-family: var(--ContentControlThemeFontFamily, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
 }
 
 .win-combo-drop-down-button {
@@ -2036,7 +1945,7 @@ html.winui-touch-input .win-combo-btn:focus-visible .win-combo-focus-pill { opac
   cursor: pointer;
   font: inherit;
   line-height: 20px;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 
@@ -2051,6 +1960,8 @@ html.winui-touch-input .win-combo-btn:focus-visible .win-combo-focus-pill { opac
   border-radius: 3px;
   background: var(--ComboBoxItemBackground);
 }
+
+.win-combo-virtual-text { margin: var(--ComboBoxItemThemePadding); align-self: start; }
 
 .win-combo-item-content {
   min-width: 0;
@@ -2107,7 +2018,7 @@ html.winui-touch-input .win-combo-btn:focus-visible .win-combo-focus-pill { opac
 .win-combo-item-pill {
   position: absolute;
   inset-inline-start: 1px;
-  top: 50%;
+  top: calc(50% - 8px);
   display: block;
   box-sizing: border-box;
   width: 3px;
@@ -2116,16 +2027,50 @@ html.winui-touch-input .win-combo-btn:focus-visible .win-combo-focus-pill { opac
   height: 16px;
   min-height: 16px;
   max-height: 16px;
-  color: var(--ComboBoxItemPillFillBrush);
-  transform: translateY(-50%);
+  /* Keep a native 3×16 layout box; its paint child uses the common
+     device-pixel rounding coordinator, with a non-clipping SVG paint surface, as ListView does. */
+  z-index: 1;
+  transform: none;
   transform-origin: center;
   transform-box: border-box;
   transition: transform 167ms cubic-bezier(0, 0, 0, 1);
   pointer-events: none;
 }
 
+
+.win-combo-item-pill svg, .win-combo-focus-pill svg {
+  /* Snap the SVG surface itself. Extending a pixel-snapped rectangle outside
+     a fractional-width SVG/view box can still clip on the composited edge. */
+  position: absolute;
+  top: 0;
+  left: var(--win-pixel-offset, 0px);
+  display: block;
+  width: var(--win-pixel-size, 3px);
+  height: 100%;
+  overflow: visible;
+}
+.win-combo-item-pill .pill-center, .win-combo-focus-pill .pill-center {
+  x: 0;
+  y: 1.5px;
+  width: 100%;
+  height: 13px;
+  fill: var(--ComboBoxItemPillFillBrush);
+}
+.win-combo-item-pill.pixel-rounded .pill-center, .win-combo-focus-pill.pixel-rounded .pill-center { shape-rendering: crispEdges; }
+.win-combo-item-pill .pill-cap, .win-combo-focus-pill .pill-cap {
+  cx: 50%;
+  cy: 1.5px;
+  rx: 50%;
+  ry: 1.5px;
+  fill: var(--ComboBoxItemPillFillBrush);
+}
+.win-combo-item-pill .pill-cap.end, .win-combo-focus-pill .pill-cap.end { cy: 14.5px; }
+
 .win-combo-item.selected:active .win-combo-item-pill {
-  transform: translateY(-50%) scaleY(0.625);
+  transform: scaleY(0.625);
 }
 
+@media (forced-colors: active) {
+  .win-combo-btn::after, .win-combo-editable::after { forced-color-adjust:none; }
+}
 </style>

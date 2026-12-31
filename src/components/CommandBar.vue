@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="win-commandbar" :class="barClasses" :style="barStyle">
+  <div ref="root" class="win-commandbar" :class="[attrs.class,barClasses]" :style="barStyle">
     <DeclarationOutlet />
     <Teleport :to="overlayRoot || 'body'" :disabled="!surfacePresent || !overlayRoot">
     <div ref="layoutRoot" class="commandbar-layout-root" :style="layoutStyle" v-acrylic-backdrop="surfaceBackgroundStyle" role="toolbar" :aria-label="automationName" @keydown="onKeyDown">
@@ -8,8 +8,13 @@
           <div ref="contentRoot" class="commandbar-content-control"><ContentOutlet /></div>
           <div ref="primaryRoot" class="commandbar-primary-items-control"></div>
         </div>
-        <button v-if="showMore" ref="moreButton" class="commandbar-more-button commandbar-overflow-button" type="button" :disabled="!isEnabled" :aria-label="moreLabel" v-bind="{ 'ToolTipService.ToolTip': moreLabel }" :aria-expanded="isOpen" aria-haspopup="menu" @focus="sound.focus" @click="setOpen(!isOpen)">
+        <button v-if="showMore" ref="moreButton" v-reveal="moreReveal" v-pixel-snap="moreReveal && pixelRoundingEnabled(resolveXamlValue(attrs.UseLayoutRounding, instance)) ? 'outline' : false"
+          @pointerenter="moreOver = $event.pointerType !== 'touch'" @pointerleave="moreOver = moreDown = false"
+          @pointerdown="onMoreDown" @pointermove="onMoreMove" @pointerup="onMoreEnd" @pointercancel="onMoreEnd" @lostpointercapture="onMoreEnd"
+          @keydown.space.enter="moreDown = true" @keyup="moreDown = false" @blur="moreDown = false"
+          class="commandbar-more-button commandbar-overflow-button" type="button" :disabled="!isEnabled" :aria-label="moreLabel" v-bind="{ 'ToolTipService.ToolTip': moreLabel }" :aria-expanded="isOpen" :aria-haspopup="overflowNodes.length ? 'menu' : undefined" @focus="sound.focus" @click="onMoreClick">
           <span class="commandbar-ellipsis-content"><span class="commandbar-ellipsis-icon" aria-hidden="true">&#xE712;</span></span>
+          <RevealOutline v-if="moreReveal" />
         </button>
         <div v-if="!showMore" class="commandbar-more-column" aria-hidden="true"></div>
         <div class="commandbar-open-border" aria-hidden="true"></div>
@@ -18,11 +23,11 @@
     </Teleport>
     <CommandPortal v-for="entry in entries" :key="entry.id" :node="entry.node" :host="entry.host" :overflow="entry.secondary || overflowIds.has(entry.id)" :context="commandContext" />
     <Teleport to="body">
-      <div v-show="surfacePresent && !isSticky" ref="dismissLayer" class="commandbar-light-dismiss-layer" aria-hidden="true" @pointerdown.prevent="setOpen(false)"></div>
+      <div v-show="surfacePresent && !isSticky" ref="dismissLayer" class="commandbar-light-dismiss-layer" :class="[themeClass,{'is-darkened':String(value('LightDismissOverlayMode'))==='On'||Number(value('LightDismissOverlayMode'))===1}]" aria-hidden="true" @pointerdown.prevent="setOpen(false)"></div>
       <div v-show="surfacePresent" ref="overlayRoot" class="commandbar-overlay-root" :class="[barClasses, themeClass]" :style="[barStyle, overlayStyle]"></div>
-      <div v-show="overflowPresent" ref="overflowRoot" class="commandbar-overflow-content-root" :class="[themeClass, { 'is-positioning': !positioned, 'opens-up': opensUp }]" :style="overflowStyle" v-acrylic-backdrop="overflowBackgroundStyle" role="menu" @keydown="onOverflowKeyDown">
+      <div v-show="overflowPresent" ref="overflowRoot" class="commandbar-overflow-content-root" :class="[themeClass, { 'commandbar-reveal-overflow':reveal, 'is-positioning': !positioned, 'opens-up': opensUp }]" :style="overflowStyle" v-acrylic-backdrop="overflowBackgroundStyle" role="menu" @keydown="onOverflowKeyDown">
         <div class="commandbar-secondary-shadow-wrapper" v-theme-shadow="{ Translation: 32, Theme: effectiveTheme, Enabled: overflowPresent }">
-          <div class="commandbar-overflow-presenter" :style="overflowBackgroundStyle" v-acrylic-brush.no-backdrop="overflowBackgroundStyle"><div class="commandbar-overflow-scroll-viewer"><div ref="secondaryRoot" class="commandbar-secondary-items-presenter"></div></div></div>
+          <div class="commandbar-overflow-presenter" :style="[overflowBackgroundStyle,presenterStyle]" v-acrylic-brush.no-backdrop="overflowBackgroundStyle"><div class="commandbar-overflow-scroll-viewer"><div ref="secondaryRoot" class="commandbar-secondary-items-presenter"></div></div></div>
         </div>
       </div>
     </Teleport>
@@ -33,37 +38,48 @@
 import { commandBarProperty } from './commandBarRuntime';
 export default {
   Content: commandBarProperty('CommandBar', 'Content'),
+  ContentTemplate:commandBarProperty('CommandBar','ContentTemplate'),
+  ContentTemplateSelector:commandBarProperty('CommandBar','ContentTemplateSelector'),
+  ContentTransitions:commandBarProperty('CommandBar','ContentTransitions'),
+  CommandBarOverflowPresenterStyle:commandBarProperty('CommandBar','CommandBarOverflowPresenterStyle'),
   PrimaryCommands: commandBarProperty('CommandBar', 'PrimaryCommands'),
   SecondaryCommands: commandBarProperty('CommandBar', 'SecondaryCommands')
 };
 </script>
 
 <script setup lang="ts">
+import ContentPresenter from './ContentPresenter.vue'
+import { resolveFrameworkStyle } from './frameworkStyles'
+import { pixelRoundingEnabled, vPixelSnap } from './pixelRounding'
+import RevealOutline from './RevealOutline.vue'
+import { buttonReveal, vReveal } from './revealVisual'
+import {contactContains} from './pressContact'
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { useScopedPopupTheme } from './actualTheme'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, unref, useAttrs, useSlots, watch, type CSSProperties, type Ref, type VNode } from 'vue';
 import { CommandPortal, commandChildren, commandCollection, commandHasIcon, flattenCommandNodes, isAppBarCommand, isCommandSeparator, isCommandToggle } from './commandBarRuntime';
 import type { CommandBarContext } from './appBarRuntime';
-import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlControlIdentityKey } from './xamlRuntime';
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue,resolveXamlResourceObject, updateXamlBinding, xamlControlIdentityKey } from './xamlRuntime';
 import { cssLength, xamlThickness } from './layout';
 import { useI18n } from './i18n';
 import { flyoutContainsNode, hasOpenDescendantFlyout, hideDescendantFlyouts, registerFlyoutInputRegion, type FlyoutInputRegion } from './flyoutInput';
 import './commandBarResources.css';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
-import { xamlThemeKey } from './brushCore';
+import { xamlThemeKey, createAcrylicBrush } from './brushCore';
 import { vAcrylicBackdrop, vAcrylicBrush } from './acrylicBrushVisual';
 import { vThemeShadow } from './themeShadowVisual';
 
 defineOptions({ name: 'CommandBar', inheritAttrs: false });
 const props = defineProps({
-  Content: { default: undefined }, PrimaryCommands: { default: undefined }, SecondaryCommands: { default: undefined },
+  Style: { type: String, default: '' },
+  Content: { default: undefined },ContentTemplate:{type:null,default:undefined},ContentTemplateSelector:{type:null,default:undefined},ContentTransitions:{type:null,default:undefined},CommandBarOverflowPresenterStyle:{type:null,default:undefined},LightDismissOverlayMode:{type:[String,Number],default:'Auto'}, PrimaryCommands: { default: undefined }, SecondaryCommands: { default: undefined },
   IsOpen: { type: [Boolean, String], default: false }, IsSticky: { type: [Boolean, String], default: false },
   IsEnabled: { type: [Boolean, String], default: true }, IsDynamicOverflowEnabled: { type: [Boolean, String], default: true },
   DefaultLabelPosition: { type: String, default: 'Bottom' }, ClosedDisplayMode: { type: String, default: 'Compact' },
   OverflowButtonVisibility: { type: String, default: 'Auto' }, Background: { default: undefined }, Foreground: { default: undefined },
   Padding: { default: '4,0,0,0' }, CornerRadius: { default: undefined }, HorizontalAlignment: { type: String, default: 'Stretch' }
 });
-const emit = defineEmits(['Opening', 'Opened', 'Closing', 'Closed', 'DynamicOverflowItemsChanging', 'update:IsOpen', 'update:IsSticky', 'update:IsEnabled', 'update:IsDynamicOverflowEnabled', 'update:DefaultLabelPosition', 'update:ClosedDisplayMode', 'update:OverflowButtonVisibility', 'update:PrimaryCommands', 'update:SecondaryCommands', 'update:Content', 'update:Background', 'update:Foreground', 'update:Padding', 'update:CornerRadius', 'update:HorizontalAlignment']);
+const emit = defineEmits(['Opening', 'Opened', 'Closing', 'Closed', 'DynamicOverflowItemsChanging', 'update:Style', 'update:IsOpen', 'update:IsSticky', 'update:IsEnabled', 'update:IsDynamicOverflowEnabled', 'update:DefaultLabelPosition', 'update:ClosedDisplayMode', 'update:OverflowButtonVisibility', 'update:PrimaryCommands', 'update:SecondaryCommands', 'update:Content', 'update:ContentTemplate','update:ContentTemplateSelector','update:ContentTransitions','update:CommandBarOverflowPresenterStyle','update:LightDismissOverlayMode','update:Background', 'update:Foreground', 'update:Padding', 'update:CornerRadius', 'update:HorizontalAlignment']);
 const instance = getCurrentInstance();
 const sound = useInteractionSound()
 const attrs = useAttrs();
@@ -89,8 +105,10 @@ const effectiveTheme = useScopedPopupTheme(() => root.value?.parentElement, unde
 provide(xamlThemeKey, effectiveTheme);
 provide('winuiTheme', effectiveTheme);
 const themeClass = computed(() => effectiveTheme.value === 'light' || effectiveTheme.value === 'dark' ? `win-theme-scope theme-${effectiveTheme.value}` : '');
-const surfaceBackgroundStyle = useAcrylicBrushStyle(() => surfacePresent.value ? '{ThemeResource CommandBarBackgroundOpen}' : value('Background') ?? '{ThemeResource CommandBarBackground}', instance);
-const overflowBackgroundStyle = useAcrylicBrushStyle('{ThemeResource CommandBarOverflowPresenterBackground}', instance);
+const surfaceBackgroundStyle = useAcrylicBrushStyle(() => /\bCommandBarRevealStyle\b/.test(String(value('Style'))) ? value('Background') ?? 'var(--rv-commandbar-background)' : surfacePresent.value ? '{ThemeResource CommandBarBackgroundOpen}' : value('Background') ?? '{ThemeResource CommandBarBackground}', instance);
+const revealOverflowDark=createAcrylicBrush({TintColor:'#FF1C1C1C',TintOpacity:.8,FallbackColor:'#FF2B2B2B'})
+const revealOverflowLight=createAcrylicBrush({TintColor:'#FFFFFFFF',TintOpacity:.8,FallbackColor:'#FFF2F2F2'})
+const overflowBackgroundStyle = useAcrylicBrushStyle(() => presenterSetters.value.Background ?? (/\bCommandBarRevealStyle\b/.test(String(value('Style'))) ? (effectiveTheme.value==='light'?revealOverflowLight:revealOverflowDark) : '{ThemeResource CommandBarOverflowPresenterBackground}'), instance);
 const overflowPresent = ref(false);
 const positioned = ref(false);
 const opensUp = ref(false);
@@ -104,6 +122,29 @@ const verticalDelta = computed(() => closedHeight.value - contentHeight.value);
 const primaryCommands = commandCollection(shallowReactive<VNode[]>([]));
 const secondaryCommands = commandCollection(shallowReactive<VNode[]>([]));
 const declarations = shallowRef<VNode[]>([]);
+const propertyObject=(name:keyof typeof props,collection=false)=>{
+ const raw=name in overrides?overrides[name]:props[name]
+ const node=declarations.value.find(n=>(n.type as {__commandBarProperty?:string}).__commandBarProperty===name)
+ if(raw===undefined&&node)return collection?commandChildren(node):commandChildren(node)[0]
+ const key=typeof raw==='string'?raw.match(/^\{(?:StaticResource|ThemeResource)\s+([^}]+)\}$/)?.[1]:undefined
+ return key?resolveXamlResourceObject(key.trim(),instance)??raw:resolve(raw)
+}
+const presenterSetters=computed(()=>resolveFrameworkStyle(propertyObject('CommandBarOverflowPresenterStyle'),instance,'CommandBarOverflowPresenter')?.setters??{})
+const presenterStyle=computed<CSSProperties>(()=>{const s=presenterSetters.value;return {
+ padding:s.Padding===undefined?undefined:xamlThickness(resolve(s.Padding)),
+ margin:s.Margin===undefined?undefined:xamlThickness(resolve(s.Margin)),
+ borderColor:s.BorderBrush===undefined?undefined:String(resolve(s.BorderBrush)),
+ borderWidth:s.BorderThickness===undefined?undefined:xamlThickness(resolve(s.BorderThickness)),
+ fontWeight:s.FontWeight===undefined?undefined:String(resolve(s.FontWeight)) as CSSProperties['fontWeight']
+}})
+const overflowStyleOverrides=computed<CSSProperties>(()=>{const s=presenterSetters.value,o:CSSProperties={};const dims=['Width','MinWidth','MaxWidth','Height','MinHeight','MaxHeight'] as const
+ for(const name of dims){if(s[name]!==undefined){const css=(name[0]!.toLowerCase()+name.slice(1)) as 'width'|'height'|'minWidth'|'maxWidth'|'minHeight'|'maxHeight';o[css]=`min(${cssLength(resolve(s[name]))},var(--CommandBarOverflowAvailable${name.includes('Width')?'Width':'Height'}))`}}
+ if(s.CornerRadius!==undefined)o.borderRadius=cssLength(resolve(s.CornerRadius))
+ if(s.Foreground!==undefined){o.color=String(resolve(s.Foreground));(o as Record<string,unknown>)['--CommandBarForeground']=o.color;(o as Record<string,unknown>)['--AppBarButtonForeground']=o.color}
+ if(s.FontFamily!==undefined)o.fontFamily=String(resolve(s.FontFamily))
+ if(s.FontSize!==undefined){o.fontSize=cssLength(resolve(s.FontSize));(o as Record<string,unknown>)['--winui-font-Body-size']=o.fontSize}
+ return o
+})
 const initialized = new Set<string>();
 const nodeIds = new WeakMap<object, number>();
 let nextId = 0;
@@ -133,7 +174,32 @@ const moreLabel = computed(() => t(isOpen.value ? 'text.see-less' : 'text.see-mo
 const defaultLabelPosition = computed(() => String(value('DefaultLabelPosition')));
 const compact = computed(() => !surfacePresent.value && String(value('ClosedDisplayMode')) !== 'Hidden');
 const overflowNodes = computed(() => entries.value.filter(entry => entry.secondary || overflowIds.value.has(entry.id)).map(entry => entry.node));
+const reveal = computed(() => /\bCommandBarRevealStyle\b/.test(String(value('Style'))));
+const moreOver = ref(false);
+const moreDown = ref(false);
+let morePointer:number|undefined
+let moreSuppressClick=false
+const onMoreDown=(e:PointerEvent)=>{if(e.isPrimary&&e.button===0){morePointer=e.pointerId;moreDown.value=true;moreSuppressClick=false}}
+const onMoreMove=(e:PointerEvent)=>{
+ if(morePointer!==e.pointerId)return
+ const root=moreButton.value
+ const inside=contactContains(root,e.clientX,e.clientY)
+ moreDown.value=inside;moreOver.value=inside&&e.pointerType!=='touch'
+}
+const onMoreEnd=(e:PointerEvent)=>{
+ if(morePointer!==e.pointerId || (e.type==='lostpointercapture'&&e.target!==moreButton.value))return
+ if(e.type==='pointerup'){
+   const hit=contactContains(moreButton.value,e.clientX,e.clientY)
+   moreSuppressClick=!hit
+ } else if(e.type==='pointercancel')moreSuppressClick=true
+ morePointer=undefined;moreDown.value=false
+}
+const onMoreClick=(e:MouseEvent)=>{if(e.detail>0&&moreSuppressClick){moreSuppressClick=false;return}setOpen(!isOpen.value)}
+const moreReveal = computed(() => reveal.value ? buttonReveal('AppBarEllipsisButton',
+  !isEnabled.value ? 'Disabled' : moreDown.value ? 'Pressed' : moreOver.value ? 'PointerOver' : undefined,
+  false, resolve) : undefined);
 const commandContext: CommandBarContext = {
+  reveal,
   isOpen, isEnabled, defaultLabelPosition, compact, isInOverflow: computed(() => false),
   hasIcons: computed(() => overflowNodes.value.some(commandHasIcon)), hasToggleButtons: computed(() => overflowNodes.value.some(isCommandToggle)),
   closeOverflow: () => { if (!enabled(value('IsSticky'))) void setOpen(false); },
@@ -141,7 +207,7 @@ const commandContext: CommandBarContext = {
 };
 const showMore = computed(() => String(value('OverflowButtonVisibility')) === 'Visible' || (String(value('OverflowButtonVisibility')) !== 'Collapsed' && (primaryCommands.length > 0 || secondaryCommands.length > 0)));
 const automationName = computed(() => String(resolve(attrs['AutomationProperties.Name']) || t('text.command-bar')));
-const barClasses = computed(() => ({ 'is-open': surfacePresent.value, 'opens-up': opensUp.value, 'is-disabled': !isEnabled.value, 'labels-bottom': defaultLabelPosition.value === 'Bottom', 'labels-right': defaultLabelPosition.value === 'Right', 'labels-collapsed': defaultLabelPosition.value === 'Collapsed', 'closed-minimal': String(value('ClosedDisplayMode')) === 'Minimal', 'closed-hidden': String(value('ClosedDisplayMode')) === 'Hidden', 'dynamic-overflow-enabled': enabled(value('IsDynamicOverflowEnabled')) }));
+const barClasses = computed(() => ({ 'commandbar-reveal-style':reveal.value, 'is-open': surfacePresent.value, 'opens-up': opensUp.value, 'is-disabled': !isEnabled.value, 'labels-bottom': defaultLabelPosition.value === 'Bottom', 'labels-right': defaultLabelPosition.value === 'Right', 'labels-collapsed': defaultLabelPosition.value === 'Collapsed', 'closed-minimal': String(value('ClosedDisplayMode')) === 'Minimal', 'closed-hidden': String(value('ClosedDisplayMode')) === 'Hidden', 'dynamic-overflow-enabled': enabled(value('IsDynamicOverflowEnabled')) }));
 const barStyle = computed<CSSProperties>(() => ({
   '--CommandBarBackground': value('Background') as string, '--CommandBarForeground': value('Foreground') as string,
   '--CommandBarCornerRadius': value('CornerRadius') === undefined ? undefined : cssLength(value('CornerRadius')),
@@ -154,7 +220,7 @@ const barStyle = computed<CSSProperties>(() => ({
 const overlayStyle = computed<CSSProperties>(() => ({ left: `${anchor.value.left}px`, top: `${anchor.value.top}px`, width: `${anchor.value.width}px`, height: `${contentHeight.value}px`, direction: anchor.value.direction as 'ltr' | 'rtl', '--CommandBarVerticalDelta': `${verticalDelta.value}px` }));
 // AppBar measures its closed height while arranging the full content behind an animated clip.
 const layoutStyle = computed<CSSProperties>(() => ({ clipPath: surfacePresent.value ? opensUp.value ? `inset(${verticalDelta.value}px 0 ${-verticalDelta.value}px 0)` : 'inset(0px 0px 0px 0px)' : `inset(0px 0px ${Math.max(0, contentHeight.value - closedHeight.value)}px 0px)` }));
-const overflowStyle = computed(() => ({ left: `${position.value.left}px`, top: `${position.value.top}px`, clipPath: opensUp.value ? 'inset(-24px -16px 0px -16px)' : 'inset(0px -16px -24px -16px)', '--CommandBarOverflowAvailableWidth': `${Math.max(0, window.innerWidth - 16)}px`, '--CommandBarOverflowAvailableHeight': `${Math.max(0, window.innerHeight * 0.5)}px` }));
+const overflowStyle = computed(() => ({ ...overflowStyleOverrides.value,left: `${position.value.left}px`, top: `${position.value.top}px`, clipPath: opensUp.value ? 'inset(-24px -16px 0px -16px)' : 'inset(0px -16px -24px -16px)', '--CommandBarOverflowAvailableWidth': `${Math.max(0, window.innerWidth - 16)}px`, '--CommandBarOverflowAvailableHeight': `${Math.max(0, window.innerHeight * 0.5)}px` }));
 const collectionNodes = (name: 'PrimaryCommands' | 'SecondaryCommands', raw: VNode[]) => {
   const explicit = resolve(props[name]);
   if (Array.isArray(explicit)) return explicit.filter(isVNode);
@@ -178,7 +244,9 @@ const ContentOutlet = defineComponent({
   setup() { return () => {
     const property = declarations.value.find(node => (node.type as { __commandBarProperty?: string }).__commandBarProperty === 'Content');
     const content = value('Content');
-    const nodes = isVNode(content) ? [content] : property ? commandChildren(property) : [];
+    const nodes = isVNode(content) ? [content] : property && !('Content' in overrides)&&props.Content===undefined ? commandChildren(property) : [];
+    const template=propertyObject('ContentTemplate'),selector=propertyObject('ContentTemplateSelector'),transitions=propertyObject('ContentTransitions',true)
+    if(template||selector||transitions)return h(ContentPresenter,{Content:content,ContentTemplate:template,ContentTemplateSelector:selector,ContentTransitions:transitions},nodes.length?{default:()=>normalizeXamlNodes(nodes,instance)}:undefined)
     return h(Fragment, nodes.length ? normalizeXamlNodes(nodes, instance) : typeof content === 'string' || typeof content === 'number' ? [String(content)] : []);
   }; }
 });
@@ -344,7 +412,7 @@ const onWindowBlur = () => { if (!enabled(value('IsSticky'))) void setOpen(false
 const scheduleLayout = () => { if (frame !== null) return; frame = requestAnimationFrame(() => { frame = null; calculateOverflow(); void positionOverflow(); }); };
 for (const name of Object.keys(props) as (keyof typeof props)[]) {
   if (name === 'PrimaryCommands' || name === 'SecondaryCommands') continue;
-  const property = computed({ get: () => name === 'IsOpen' ? isOpen.value : value(name), set: (next: unknown) => {
+  const property = computed({ get: () => name === 'IsOpen' ? isOpen.value : ['ContentTemplate','ContentTemplateSelector','ContentTransitions','CommandBarOverflowPresenterStyle'].includes(name)?propertyObject(name,name==='ContentTransitions'):value(name), set: (next: unknown) => {
     if (name === 'IsOpen') { void setOpen(enabled(next)); return; }
     overrides[name] = next; updateXamlBinding(props[name], next, instance); emit(`update:${name}`, next); scheduleLayout();
   } });

@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="win-stack-panel" v-acrylic-brush="rootStyle" v-radial-gradient-brush="backgroundBrush.value.value" :style="rootStyle" :HorizontalAlignment="resolve(HorizontalAlignment) || 'Stretch'" :VerticalAlignment="resolve(VerticalAlignment) || 'Stretch'">
+  <div ref="root" class="win-stack-panel" :data-winui-snap-orientation="Orientation" v-acrylic-brush="rootStyle" v-radial-gradient-brush="backgroundBrush.value.value" :style="rootStyle" :HorizontalAlignment="resolve(HorizontalAlignment) || 'Stretch'" :VerticalAlignment="resolve(VerticalAlignment) || 'Stretch'">
     <ContentOutlet />
   </div>
 </template>
@@ -13,14 +13,17 @@ const StackPanelResources = defineComponent({
   setup() { return () => null }
 })
 
-export default { Resources: StackPanelResources, Background: brushProperty('StackPanel', 'Background') }
+export default { Resources: StackPanelResources, Background: brushProperty('StackPanel', 'Background'), BackgroundTransition: brushProperty('StackPanel', 'BackgroundTransition') }
 </script>
 
 <script setup lang="ts">
-import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onMounted, onUpdated, provide, ref, unref, useSlots, watch, type ComputedRef, type VNode } from 'vue'
+import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onMounted, onUpdated, onBeforeUnmount, provide, ref, unref, useAttrs, useSlots, watch, type ComputedRef, type VNode } from 'vue'
+import { mapPanelLeaves } from './panelFragments'
+import { normalizeSnapAlignment,stackSnapPositions } from './scrollSnapPoints'
 import { alignment, applyStackChildren, cssLength, useLayoutObserver, xamlThickness } from './layout'
-import { normalizeXamlNodes, resolveXamlValue, updateXamlBinding, xamlItemContextKey } from './xamlRuntime'
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlItemContextKey } from './xamlRuntime'
 import { resolveBrushStyle } from './AcrylicBrush'
+import { useBrushTransition } from './BrushTransition'
 import { isBrushProperty, useBrushProperty } from './brushProperties'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { collectXamlResources, useXamlBrushResources } from './xamlBrushResources'
@@ -28,22 +31,25 @@ import { vRadialGradientBrush } from './RadialGradientVisual'
 import { primitiveResourceScope, primitiveResourceStyles, xamlPrimitiveResourceKey } from './xamlPrimitives'
 
 const props = defineProps({
+  AreScrollSnapPointsRegular:{type:[Boolean,String],default:false},
   Orientation: { type: String, default: 'Vertical' }, Spacing: { type: [String, Number], default: 0 },
   Width: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' },
   MinWidth: { type: [String, Number], default: '' }, MinHeight: { type: [String, Number], default: '' },
   MaxWidth: { type: [String, Number], default: '' }, MaxHeight: { type: [String, Number], default: '' },
-  Background: { type: [String, Object], default: '' }, BackgroundSizing: { type: String, default: '' },
+  Background: { type: [String, Object], default: '' }, BackgroundTransition: { type: [Object,String], default: null }, BackgroundSizing: { type: String, default: '' },
   BorderBrush: { type: String, default: '' }, BorderThickness: { type: [String, Number], default: '' },
   CornerRadius: { type: [String, Number], default: '' }, Padding: { type: [String, Number], default: '' },
   Margin: { type: [String, Number], default: '' }, HorizontalAlignment: { type: String, default: '' },
   VerticalAlignment: { type: String, default: '' }, Visibility: { type: String, default: 'Visible' },
   Opacity: { type: [String, Number], default: 1 }
 })
-const emit = defineEmits(['update:Orientation', 'update:Spacing'])
+const emit = defineEmits(['update:Orientation', 'update:Spacing','update:AreScrollSnapPointsRegular','HorizontalSnapPointsChanged','VerticalSnapPointsChanged'])
 const root = ref<HTMLElement | null>(null)
 const instance = getCurrentInstance()
 const slots = useSlots()
-const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance)
+const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance, true)
+const backgroundTransition=useBrushProperty('BackgroundTransition',()=>props.BackgroundTransition,()=>slots.default?.()??[],instance)
+useBrushTransition(root,()=>backgroundBrush.value.value,()=>backgroundTransition.value.value)
 const resolve = (value: unknown) => resolveXamlValue(value, instance)
 const resolvedOrientation = computed(() => resolve(props.Orientation) === 'Horizontal' ? 'Horizontal' : 'Vertical')
 const localOrientation = ref(resolvedOrientation.value)
@@ -86,12 +92,13 @@ const childrenOf = (node: VNode): VNode[] => {
 const flatten = (nodes: VNode[]): VNode[] => nodes.flatMap((node) => node?.type === Fragment ? flatten(childrenOf(node)) : node ? [node] : [])
 const isResources = (node: VNode) => nodeName(node) === 'StackPanel.Resources'
 const itemContext = inject(xamlItemContextKey, undefined)
-const nodes = computed(() => {
+const slotNodes = computed(() => {
   // DataTemplate hosts are reused by collection controls. Track the current
   // item so materialized bindings are rebuilt when the selected item changes.
   unref(itemContext)
-  return flatten(slots.default?.() ?? [])
+  return slots.default?.() ?? []
 })
+const nodes = computed(() => flatten(slotNodes.value))
 const inheritedPrimitives = inject(xamlPrimitiveResourceKey, null)
 const localPrimitives = primitiveResourceScope(() => nodes.value)
 provide(xamlPrimitiveResourceKey, primitiveResourceScope(() => nodes.value, inheritedPrimitives))
@@ -128,7 +135,8 @@ const ContentOutlet = defineComponent({
       const declarations: Record<string, VNode> = {}
       for (const resource of nodes.value.filter(isResources)) collectXamlResources(childrenOf(resource), declarations)
       brushResources.sync(declarations)
-      const content = nodes.value.filter((node) => !isResources(node) && !isBrushProperty(node)).map((node) => {
+      const content = mapPanelLeaves(slotNodes.value, (node) => {
+        if (isResources(node) || isBrushProperty(node)) return null
         const defaults = implicitStyles.value[nodeName(node)]
         const childProps = { ...defaults, ...(node.props ?? {}) }
         // Controls can set their own FrameworkElement alignment defaults
@@ -191,7 +199,41 @@ const rootStyle = computed(() => {
   return style
 })
 useLayoutObserver(root, applyChildren)
-defineExpose({ Orientation, Spacing })
+const attrs=useAttrs()
+const regularSource=computed(()=>[true,'True','true'].includes(resolve(props.AreScrollSnapPointsRegular) as never))
+const regular=ref(regularSource.value);watch(regularSource,v=>{regular.value=v})
+const AreScrollSnapPointsRegular=computed({get:()=>regular.value,set:v=>{regular.value=v;updateXamlBinding(props.AreScrollSnapPointsRegular,v,instance);emit('update:AreScrollSnapPointsRegular',v)}})
+const GetIrregularSnapPoints=(orientation:unknown,alignment:unknown)=>{
+ const axis=orientation===0||orientation==='Horizontal'?'Horizontal':'Vertical'
+ return Orientation.value===axis?stackSnapPositions(root.value,axis,normalizeSnapAlignment(alignment)):[]
+}
+const GetRegularSnapPoints=(orientation:unknown,alignment:unknown)=>{
+ const positions=GetIrregularSnapPoints(orientation,alignment)
+ if(!AreScrollSnapPointsRegular.value||positions.length<2)throw new Error('No regular snap points for this orientation.')
+ const interval=positions[1]-positions[0]
+ if(positions.some((value,i)=>Math.abs(value-positions[0]-i*interval)>.5))throw new Error('Children do not have regular snap-point intervals.')
+ return {Interval:interval,Offset:positions[0]}
+}
+let snapResize:ResizeObserver|undefined,snapMutation:MutationObserver|undefined,snapFrame=0,lastH='',lastV=''
+const signature=(orientation:'Horizontal'|'Vertical')=>JSON.stringify(['Near','Center','Far'].map(a=>GetIrregularSnapPoints(orientation,a).map(n=>Math.round(n*100)/100)))
+const dispatchSnapChanges=()=>{
+ snapFrame=0
+ const h=signature('Horizontal'),v=signature('Vertical')
+ const sender=instance?.exposeProxy??instance?.proxy
+ if(h!==lastH){lastH=h;emit('HorizontalSnapPointsChanged',sender,{});if(!instance?.vnode.props?.onHorizontalSnapPointsChanged)resolveXamlHandler(attrs.HorizontalSnapPointsChanged,instance)?.(sender,{})}
+ if(v!==lastV){lastV=v;emit('VerticalSnapPointsChanged',sender,{});if(!instance?.vnode.props?.onVerticalSnapPointsChanged)resolveXamlHandler(attrs.VerticalSnapPointsChanged,instance)?.(sender,{})}
+}
+const scheduleSnapChanges=()=>{if(!snapFrame)snapFrame=requestAnimationFrame(dispatchSnapChanges)}
+onMounted(()=>{
+ if(!root.value||!(instance?.vnode.props?.onHorizontalSnapPointsChanged||instance?.vnode.props?.onVerticalSnapPointsChanged||attrs.HorizontalSnapPointsChanged||attrs.VerticalSnapPointsChanged))return
+ lastH=signature('Horizontal');lastV=signature('Vertical')
+ snapResize=new ResizeObserver(scheduleSnapChanges)
+ const observe=()=>{snapResize?.disconnect();if(root.value){snapResize?.observe(root.value);for(const child of root.value.children)snapResize?.observe(child)}scheduleSnapChanges()}
+ snapMutation=new MutationObserver(observe);snapMutation.observe(root.value,{childList:true});observe()
+})
+watch([Orientation,Spacing,AreScrollSnapPointsRegular],()=>{if(snapResize)scheduleSnapChanges()})
+onBeforeUnmount(()=>{snapResize?.disconnect();snapMutation?.disconnect();if(snapFrame)cancelAnimationFrame(snapFrame)})
+defineExpose({ Orientation, Spacing, AreScrollSnapPointsRegular, GetIrregularSnapPoints, GetRegularSnapPoints })
 </script>
 
 <style scoped>

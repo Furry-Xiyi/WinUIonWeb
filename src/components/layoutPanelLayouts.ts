@@ -10,6 +10,8 @@ export interface LayoutPanelLayout {
   Orientation?: 'Horizontal' | 'Vertical'
   Spacing?: string | number
   LineSpacing?: string | number
+  HorizontalSpacing?: string | number
+  VerticalSpacing?: string | number
   MinItemSpacing?: string | number
   MinLineSpacing?: string | number
   MinItemWidth?: string | number
@@ -37,7 +39,8 @@ export function panelLayoutStyle(layout: LayoutPanelLayout | null, count: number
     const line = panelLength(layout.MinLineSpacing ?? layout.LineSpacing)
     return {
       display: 'flex', flexWrap: 'wrap', flexDirection: vertical ? column : row,
-      columnGap: vertical ? line : item, rowGap: vertical ? item : line,
+      columnGap: layout.HorizontalSpacing != null ? panelLength(layout.HorizontalSpacing) : vertical ? line : item,
+      rowGap: layout.VerticalSpacing != null ? panelLength(layout.VerticalSpacing) : vertical ? item : line,
     }
   }
   if (layout.Type === 'UniformGridLayout') {

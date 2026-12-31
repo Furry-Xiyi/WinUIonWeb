@@ -77,7 +77,19 @@ export class DataPackageView {
 }
 
 /** WinRT naming for the features that a browser can provide. Await writes. */
+export class ClipboardContentOptions {
+  IsAllowedInHistory = true
+  IsRoamable = true
+}
 export class Clipboard {
+  /** Only the explicit native host can implement Windows clipboard options.
+   * Never fall back to an ordinary write (which could permit history/roaming). */
+  static async SetContentWithOptions(content:DataPackage, options:ClipboardContentOptions, host?:NativeClipboardOptionsHost):Promise<boolean> {
+    const data=packageData.get(content)
+    if(!data||Object.keys(data).length!==1||typeof data['text/plain']!=='string'||!host?.CopyClipboardTextWithOptions)return false
+    if(!await host.SupportsClipboardOptions?.())return false
+    return host.CopyClipboardTextWithOptions(data['text/plain'],options.IsAllowedInHistory,options.IsRoamable)
+  }
   static GetContent(): DataPackageView { return new DataPackageView() }
 
   static async SetContent(content: DataPackage): Promise<void> {
@@ -91,3 +103,56 @@ export class Clipboard {
   static Clear(): Promise<void> { return clearClipboardContent() }
 }
 
+
+
+/** Native file-list translation. The host must request files through its own
+ * trusted system picker and return display names, never untrusted paths. */
+export interface NativeClipboardFileHost {
+  SupportsClipboardFiles?(): Promise<boolean>
+  CopySelectedFiles?(): Promise<string[] | null>
+  ReadClipboardFileNames?(): Promise<string[] | null>
+}
+export function createClipboardFileApi(host?:NativeClipboardFileHost) {
+  return {
+    IsSupportedAsync: async()=>Boolean(host?.CopySelectedFiles&&host?.ReadClipboardFileNames&&await host.SupportsClipboardFiles?.()),
+    CopyFilesAsync: async()=>await host?.CopySelectedFiles?.()??null,
+    GetFileNamesAsync: async()=>await host?.ReadClipboardFileNames?.()??null,
+  }
+}
+
+
+export interface NativeClipboardOptionsHost {
+  SupportsClipboardOptions?(): Promise<boolean>
+  CopyClipboardTextWithOptions?(text:string,history:boolean,roaming:boolean): Promise<boolean>
+}
+export function createClipboardOptionsApi(host?:NativeClipboardOptionsHost){
+  return {
+    IsSupportedAsync: async()=>Boolean(host?.CopyClipboardTextWithOptions&&await host.SupportsClipboardOptions?.()),
+    SetTextAsync: async(text:string,history:boolean,roaming:boolean)=>{
+      const content=new DataPackage();content.SetText(text)
+      const options=new ClipboardContentOptions();options.IsAllowedInHistory=history;options.IsRoamable=roaming
+      return Clipboard.SetContentWithOptions(content,options,host)
+    },
+  }
+}
+
+
+export interface NativeClipboardMonitorHost {
+  SupportsClipboardMonitor?():Promise<boolean>
+  SetClipboardMonitorEnabled?(enabled:boolean):Promise<boolean>
+  SubscribeClipboardMonitor?(callback:()=>void):()=>void
+}
+export function createClipboardMonitorApi(host?:NativeClipboardMonitorHost){
+  return {
+    IsSupportedAsync: async()=>Boolean(host?.SetClipboardMonitorEnabled&&host?.SubscribeClipboardMonitor&&await host.SupportsClipboardMonitor?.()),
+    async SubscribeAsync(callback:()=>void):Promise<(()=>void)|undefined>{
+      if(!host?.SetClipboardMonitorEnabled||!host.SubscribeClipboardMonitor||!await host.SupportsClipboardMonitor?.())return undefined
+      const release=host.SubscribeClipboardMonitor(callback)
+      try{
+        if(!await host.SetClipboardMonitorEnabled(true)){release();return undefined}
+      }catch(error){release();throw error}
+      let stopped=false
+      return ()=>{if(stopped)return;stopped=true;release();void host.SetClipboardMonitorEnabled?.(false).catch(()=>{})}
+    }
+  }
+}

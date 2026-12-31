@@ -13,6 +13,9 @@
       <TextBox
         class="win-asb-textbox"
         Background="{x:Bind TextBoxBackground, Mode=OneWay}"
+        :CornerRadius="props.CornerRadius"
+        :BorderBrush="props.BorderBrush"
+        :BorderThickness="props.BorderThickness"
         Text="{x:Bind AutoSuggestText, Mode=OneWay}"
         PlaceholderText="{x:Bind AutoSuggestPlaceholder, Mode=OneWay}"
         IsEnabled="{x:Bind AutoSuggestEnabled, Mode=OneWay}"
@@ -42,14 +45,17 @@
         @pointerdown="onPopupPointerDown"
         role="listbox">
         <ScrollViewer
+          ref="suggestionScrollRef"
+          @ViewChanged="updateVirtualRows"
           class="win-asb-popup-scroll"
           VerticalScrollMode="Auto"
           VerticalScrollBarVisibility="Auto"
           HorizontalScrollMode="Disabled"
           HorizontalScrollBarVisibility="Disabled">
             <div class="win-asb-results">
+              <div v-if="virtualBefore" :style="{ height: virtualBefore + 'px', flex: 'none' }" aria-hidden="true"></div>
               <button
-                v-for="(item, index) in suggestionItems"
+                v-for="{ item, index } in virtualRows"
                 :key="`${getItemText(item)}-${index}`"
                 class="win-asb-item"
                 :class="{ 'is-highlighted': highlightedIndex === index, 'is-disabled': isNoResultsItem(item) }"
@@ -60,10 +66,14 @@
                 :data-suggestion-index="index"
                 :disabled="isNoResultsItem(item)"
                 :aria-selected="highlightedIndex === index"
+                :aria-posinset="index + 1"
+                :aria-setsize="suggestionItems.length"
+                :style="virtualEnabled ? { flex: 'none' } : undefined"
                 @click="onSuggestionClick(index)">
                 <ItemRenderer v-if="hasItemTemplate" :Item="item" :Index="index" />
                 <span v-else class="win-asb-item-title">{{ getItemLabel(item) }}</span>
               </button>
+              <div v-if="virtualAfter" :style="{ height: virtualAfter + 'px', flex: 'none' }" aria-hidden="true"></div>
             </div>
         </ScrollViewer>
       </div>
@@ -98,6 +108,7 @@ import { computed, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, o
 import { useI18n } from './i18n/index';
 import type { CSSProperties, VNode } from 'vue';
 import ScrollViewer from './ScrollViewer.vue';
+import { usePopupRows } from './usePopupRows';
 import TextBox from './TextBox.vue';
 import FontIcon from './FontIcon.vue';
 import ContentPresenter from './ContentPresenter.vue';
@@ -143,6 +154,9 @@ const props = withDefaults(defineProps<{
   KeepInteriorCornersSquare?: boolean | string;
   IsEnabled?: boolean | string;
   Width?: number | string;
+  CornerRadius?: number | string;
+  BorderBrush?: string;
+  BorderThickness?: number | string;
 }>(), {
   Text: '',
   PlaceholderText: '',
@@ -164,7 +178,10 @@ const props = withDefaults(defineProps<{
   TextBoxStyle: undefined,
   KeepInteriorCornersSquare: false,
   IsEnabled: true,
-  Width: ''
+  Width: '',
+  CornerRadius: 4,
+  BorderBrush: '',
+  BorderThickness: 1
 });
 const instance = getCurrentInstance();
 const attrs = useAttrs();
@@ -306,6 +323,20 @@ const sourceItems = computed<Suggestion[]>(() => {
 });
 const localItems = ref<Suggestion[]>();
 const suggestionItems = computed(() => localItems.value ?? sourceItems.value);
+const virtualEnabled = computed(() => suggestionItems.value.length > 100 && !hasItemTemplate.value);
+const virtualRowHeight = ref(32);
+const virtual = usePopupRows(suggestionItems, virtualEnabled, virtualRowHeight);
+const { rows: virtualRows, before: virtualBefore, after: virtualAfter } = virtual;
+const suggestionScrollRef = ref<InstanceType<typeof ScrollViewer> | null>(null);
+const virtualViewport = () => popupRef.value?.querySelector<HTMLElement>('.win-scroll-viewer-viewport');
+const updateVirtualRows = () => { const viewport = virtualViewport(); if (viewport && virtualEnabled.value) { const row = viewport.querySelector<HTMLElement>('.win-asb-item'); if (row && row.offsetHeight > 0) virtualRowHeight.value = row.offsetHeight; virtual.update(viewport.scrollTop, viewport.clientHeight); } };
+const realizeVirtualItem = async (index: number) => {
+  const viewport = virtualViewport(); if (!viewport || index < 0 || !virtualEnabled.value) return;
+  const offset = virtual.offsetFor(index, viewport.scrollTop, viewport.clientHeight);
+  virtual.update(offset, viewport.clientHeight, true);
+  await nextTick();
+  if (offset !== viewport.scrollTop) suggestionScrollRef.value?.ChangeView(null, offset, null, true);
+};
 watch(sourceItems, () => { localItems.value = undefined; });
 const currentText = computed(() => localText.value);
 const candidateAlignment = computed(() => resolveXamlValue(props.DesiredCandidateWindowAlignment, instance));
@@ -363,7 +394,7 @@ const getItemLabel = (item: Suggestion) => {
 
 
 const isNoResultsItem = (item: Suggestion) => {
-  if (item && typeof item === 'object' && item.noResults === true) return true;
+  if (item && typeof item === 'object' && typeof item.noResults === 'boolean') return item.noResults;
   const text = getItemText(item).trim();
   return text.toLowerCase() === 'no results found'
     || text === localizedNoResultsText.value.trim();
@@ -377,7 +408,7 @@ const setOpen = async (value: boolean) => {
   const wasOpen = localOpen.value;
   const nextOpen = value && suggestionItems.value.length > 0;
   if (nextOpen) {
-    if (!wasOpen) highlightedIndex.value = -1;
+    if (!wasOpen) { highlightedIndex.value = -1; virtual.update(0, 400, true); }
     // 打开前先按当前锚点尺寸定位，弹层首帧就带正确宽度
     updatePopupPosition();
     localOpen.value = true;
@@ -389,6 +420,7 @@ const setOpen = async (value: boolean) => {
     // 等样式真正刷到 DOM 再读取矩形，避免首次打开宽度不对
     await nextTick();
     // 展开动画只在弹层真正打开时播放；已打开后内容更新不重放。
+    updateVirtualRows();
     if (!wasOpen) flyoutAnimation.play();
   } else {
     localOpen.value = false;
@@ -624,7 +656,8 @@ watch(suggestionItems, () => {
   }
 }, { deep: true });
 watch(isEnabled, enabled => { if (!enabled) { isTextBoxFocused.value = false; shouldOpenForUserInput.value = false; void setOpen(false); } });
-watch(highlightedIndex, () => { void nextTick(() => popupRef.value?.querySelector<HTMLElement>('.is-highlighted')?.scrollIntoView({ block: 'nearest' })); });
+watch(highlightedIndex, () => { if (virtualEnabled.value) { void nextTick(() => realizeVirtualItem(highlightedIndex.value)); } else { void nextTick(() => popupRef.value?.querySelector<HTMLElement>('.is-highlighted')?.scrollIntoView({ block: 'nearest' })); } });
+watch(() => suggestionItems.value.length, () => { if (virtualEnabled.value) { const viewport = virtualViewport(); virtual.update(viewport?.scrollTop ?? 0, viewport?.clientHeight ?? 400, true); } });
 watchPostEffect(() => {
   const field = anchorRef.value?.querySelector<HTMLInputElement>('input');
   if (!field) return;
@@ -634,7 +667,7 @@ watchPostEffect(() => {
   field.setAttribute('aria-controls', popupId);
   const label = resolveXamlValue(attrs['AutomationProperties.Name'], instance);
   if (label) field.setAttribute('aria-label', String(label));
-  if (highlightedIndex.value >= 0) field.setAttribute('aria-activedescendant', `${popupId}-${highlightedIndex.value}`);
+  if (highlightedIndex.value >= 0 && (!virtualEnabled.value || virtualRows.value.some(row => row.index === highlightedIndex.value))) field.setAttribute('aria-activedescendant', `${popupId}-${highlightedIndex.value}`);
   else field.removeAttribute('aria-activedescendant');
 });
 
@@ -738,11 +771,6 @@ defineExpose(api);
   padding-right: calc(4px + var(--textbox-helper-margin-right, -1px));
 }
 
-.win-auto-suggest-box.is-suggestion-open-down :deep(.win-textbox-border),
-.win-auto-suggest-box.is-suggestion-open-up :deep(.win-textbox-border) {
-  border-radius: 4px;
-}
-
 .win-auto-suggest-box.is-suggestion-open-down :deep(.win-textbox-border) {
   border-bottom-left-radius: var(--asb-input-bottom-radius, 0);
   border-bottom-right-radius: var(--asb-input-bottom-radius, 0);
@@ -833,6 +861,16 @@ defineExpose(api);
 .win-asb-item:hover,
 .win-asb-item.is-highlighted {
   background: var(--SubtleFillColorSecondaryBrush);
+}
+
+.win-asb-item:enabled:active {
+  background: var(--ListViewItemBackgroundPressed);
+  color: var(--ListViewItemForegroundPressed);
+}
+
+.win-asb-item.is-highlighted:enabled:active {
+  background: var(--ListViewItemBackgroundSelectedPressed);
+  color: var(--ListViewItemForegroundSelectedPressed);
 }
 
 .win-asb-item.is-disabled {

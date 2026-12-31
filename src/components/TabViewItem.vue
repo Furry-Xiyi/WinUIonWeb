@@ -11,6 +11,8 @@ import { TabViewTemplateToolTip } from './tabViewToolTip'
 import { getToolTipServiceProperty, ToolTipServiceToolTip } from './ToolTipServiceProperties'
 import ToolTip from './ToolTip.vue'
 import { pivotTemplate } from './PivotProperties'
+import { selectContentTemplate } from './contentTemplateSelector'
+import { tabViewItemEffectiveTemplateKey } from './TabViewProperties'
 import { contextRequestPoint, isHoverPointer } from './pointerInput'
 import Viewbox from './Viewbox.vue'
 import { useI18n } from './i18n/index'
@@ -25,7 +27,7 @@ import './tabViewStyles.css'
 defineOptions({ name: 'TabViewItem', inheritAttrs: false })
 const props = defineProps({
   Header: { type: null as unknown as PropType<unknown>, default: null as unknown }, HeaderTemplate: { type: null as unknown as PropType<unknown>, default: null as unknown },
-  IconSource: { type: null as unknown as PropType<unknown>, default: null as unknown }, Content: { type: null as unknown as PropType<unknown>, default: null as unknown }, ContentTemplate: { type: null as unknown as PropType<unknown>, default: null as unknown },
+  IconSource: { type: null as unknown as PropType<unknown>, default: null as unknown }, Content: { type: null as unknown as PropType<unknown>, default: null as unknown }, ContentTemplate: { type: null as unknown as PropType<unknown>, default: null as unknown }, ContentTemplateSelector: { type: null as unknown as PropType<unknown>, default: null as unknown },
   IsClosable: { type: null as unknown as PropType<unknown>, default: true as unknown }, IsEnabled: { type: null as unknown as PropType<unknown>, default: true as unknown }, IsSelected: { type: null as unknown as PropType<unknown>, default: false as unknown },
   IsTabStop: { type: null as unknown as PropType<unknown>, default: true as unknown }, Visibility: { type: null as unknown as PropType<unknown>, default: 'Visible' as unknown },
   Background: { type: null as unknown as PropType<unknown>, default: '' as unknown }, Foreground: { type: null as unknown as PropType<unknown>, default: '' as unknown }, BorderBrush: { type: null as unknown as PropType<unknown>, default: '' as unknown },
@@ -56,7 +58,7 @@ const key = () => recordKey ?? instance?.vnode.key
 const value = (source: unknown) => resolveXamlValue(source, instance)
 const property = (name: keyof typeof props): unknown => {
   const source = name in overrides ? overrides[name] : props[name]
-  return /Template$/.test(name) && typeof source === 'string' && /^\{(?:StaticResource|ThemeResource)\s/.test(source) ? source : value(source)
+  return /Template(?:Selector)?$/.test(name) && typeof source === 'string' && /^\{(?:StaticResource|ThemeResource)\s/.test(source) ? source : value(source)
 }
 const nodes = computed(() => tabViewNodes(slots.default?.() ?? []))
 const children = (name: string) => tabViewPropertyChildren(nodes.value, 'TabViewItem', name)
@@ -137,6 +139,12 @@ const publicApi: Record<string | symbol, any> = new Proxy({
   set IsSelected(next: boolean) { if (next) owner?.Select(key()); else overrides.IsSelected = next; updateXamlBinding(props.IsSelected, next, instance); emit('update:IsSelected', next) },
   get Content() { return 'Content' in overrides || props.Content !== null ? property('Content') : contentNodes.value.length ? h(Fragment, normalizeXamlNodes(contentNodes.value, instance)) : null },
   get ContentTemplate() { return children('ContentTemplate').length ? children('ContentTemplate') : property('ContentTemplate') },
+  get [tabViewItemEffectiveTemplateKey]() {
+    const direct=children('ContentTemplate').length?children('ContentTemplate'):property('ContentTemplate')
+    if(direct!=null)return direct
+    const selector=children('ContentTemplateSelector')[0]??pivotTemplate(property('ContentTemplateSelector'),instance)
+    return selectContentTemplate(selector,property('Content'),instance,v=>pivotTemplate(v,instance))
+  },
   get ActualWidth() { return rootRef.value?.clientWidth ?? 0 }, get ActualHeight() { return rootRef.value?.clientHeight ?? 0 },
   get TabViewTemplateSettings() { return { IconElement: hasIcon.value ? h(IconOutlet) : null, TabGeometry: rootRef.value ? `M0,${rootRef.value.clientHeight} L0,4 Q0,0 4,0 L${rootRef.value.clientWidth - 4},0 Q${rootRef.value.clientWidth},0 ${rootRef.value.clientWidth},4 L${rootRef.value.clientWidth},${rootRef.value.clientHeight} Z` : '' } },
   Focus() { rootRef.value?.focus(); return Boolean(rootRef.value) }, RequestClose() { if (enabled.value && closable.value) owner?.Close(key()) },

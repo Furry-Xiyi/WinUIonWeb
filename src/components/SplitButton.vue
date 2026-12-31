@@ -40,7 +40,7 @@
 import { buttonContentProperty } from './buttonContentRuntime'
 export const SplitButtonFlyout = defineComponent({ name: 'SplitButton.Flyout', __splitButtonProperty: 'flyout', setup() { return () => null } })
 export const SplitButtonContent = defineComponent({ name: 'SplitButton.Content', __splitButtonProperty: 'content', setup() { return () => null } })
-export default { Flyout: SplitButtonFlyout, Content: SplitButtonContent, ContentTemplate: buttonContentProperty('SplitButton', 'ContentTemplate'), ContentTransitions: buttonContentProperty('SplitButton', 'ContentTransitions'), Resources: buttonContentProperty('SplitButton', 'Resources') }
+export default { Flyout: SplitButtonFlyout, Content: SplitButtonContent, ContentTemplate: buttonContentProperty('SplitButton', 'ContentTemplate'), ContentTemplateSelector: buttonContentProperty('SplitButton', 'ContentTemplateSelector'), ContentTransitions: buttonContentProperty('SplitButton', 'ContentTransitions'), Resources: buttonContentProperty('SplitButton', 'Resources') }
 </script>
 
 <script setup lang="ts">
@@ -59,7 +59,7 @@ import { getButtonContentProperty, useButtonContent } from './buttonContentRunti
 defineOptions({ name: 'SplitButton', inheritAttrs: false })
 const props = defineProps({
   Content: { type: null, default: '' }, Flyout: { type: null, default: undefined },
-  ContentTemplate: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined },
+  ContentTemplate: { type: null, default: undefined }, ContentTemplateSelector: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined },
   Command: { type: [Object, String], default: undefined }, CommandParameter: { default: undefined },
   IsEnabled: { type: [Boolean, String], default: true }, IsTabStop: { type: [Boolean, String], default: true },
   Background: { type: String, default: '' }, Foreground: { type: String, default: '' }, BorderBrush: { type: String, default: '' }, BorderThickness: { type: [String, Number], default: 1 },
@@ -78,7 +78,7 @@ const instance = getCurrentInstance()
 provide('buttonFlyoutAnchor', null)
 provide('buttonFlyoutController', null)
 const resolve = (value: unknown) => resolveXamlValue(value, instance)
-const { ContentTemplate, ContentTransitions, renderTemplate } = useButtonContent(props, () => slots.default?.() ?? [], instance)
+const { ContentTemplate, ContentTemplateSelector, ContentTransitions, renderTemplate } = useButtonContent(props, () => slots.default?.() ?? [], instance)
 const root = ref<HTMLElement | null>(null)
 const primaryButton = ref<any>(null)
 const secondaryButton = ref<any>(null)
@@ -193,7 +193,7 @@ const hostStyle = computed(() => {
   if (resolve(props.Visibility) === 'Hidden') style.visibility = 'hidden'
   return [attrs.style, style as import('vue').CSSProperties]
 })
-const api = proxyRefs({ IsEnabled, RequestedTheme, ContentTemplate, ContentTransitions, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Content: computed({ get: () => localContent.value !== undefined ? localContent.value : propertyNodes.value.main[0] ?? Content.value, set: value => { Content.value = value } }), Flyout, Command, CommandParameter, Element: root, IsFlyoutOpen: isOpen, Focus: () => { root.value?.focus(); return IsEnabled.value } })
+const api = proxyRefs({ IsEnabled, RequestedTheme, ContentTemplate, ContentTemplateSelector, ContentTransitions, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Content: computed({ get: () => localContent.value !== undefined ? localContent.value : propertyNodes.value.main[0] ?? Content.value, set: value => { Content.value = value } }), Flyout, Command, CommandParameter, Element: root, IsFlyoutOpen: isOpen, Focus: () => { root.value?.focus(); return IsEnabled.value } })
 defineExpose(api)
 function invoke(event?: Event) {
   if (!IsEnabled.value) return
@@ -233,7 +233,7 @@ watch(sourceEnabled, () => { localEnabled.value = undefined })
 watch(IsEnabled, enabled => { if (!enabled) { clearKey(); Flyout.value?.Hide?.() } })
 onMounted(() => window.addEventListener('blur', clearKey))
 onBeforeUnmount(() => { window.removeEventListener('blur', clearKey); Flyout.value?.Hide?.() })
-provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), IsEnabled, Content, ContentTemplate, ContentTransitions, CornerRadius, Padding, FontFamily, FontSize, FontWeight, HorizontalContentAlignment, VerticalContentAlignment, VisualForeground, DividerBackground, OnPrimaryClick: onPrimaryClick, OnSecondaryClick: onSecondaryClick, OnPrimaryEntered: onPrimaryEntered, OnPrimaryExited: onPrimaryExited, OnPrimaryPressed: onPrimaryPressed, OnPrimaryReleased: onPrimaryReleased, OnPrimaryMoved: onPrimaryMoved, OnSecondaryEntered: onSecondaryEntered, OnSecondaryExited: onSecondaryExited, OnSecondaryPressed: onSecondaryPressed, OnSecondaryReleased: onSecondaryReleased, OnSecondaryMoved: onSecondaryMoved })
+provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), IsEnabled, Content, ContentTemplate, ContentTemplateSelector, ContentTransitions, CornerRadius, Padding, FontFamily, FontSize, FontWeight, HorizontalContentAlignment, VerticalContentAlignment, VisualForeground, DividerBackground, OnPrimaryClick: onPrimaryClick, OnSecondaryClick: onSecondaryClick, OnPrimaryEntered: onPrimaryEntered, OnPrimaryExited: onPrimaryExited, OnPrimaryPressed: onPrimaryPressed, OnPrimaryReleased: onPrimaryReleased, OnPrimaryMoved: onPrimaryMoved, OnSecondaryEntered: onSecondaryEntered, OnSecondaryExited: onSecondaryExited, OnSecondaryPressed: onSecondaryPressed, OnSecondaryReleased: onSecondaryReleased, OnSecondaryMoved: onSecondaryMoved })
 </script>
 
 <style>
@@ -248,11 +248,15 @@ provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), IsEnabled, Content, Content
 }
 .win-split-button::after {
   content: ''; position: absolute; inset: 0; box-sizing: border-box; border-radius: inherit; pointer-events: none; z-index: 2;
-  border: solid var(--SplitButtonVisualBorderSide); border-width: var(--SplitButtonBorderThickness, 1px);
-  border-top-color: var(--SplitButtonVisualBorderTop); border-bottom-color: var(--SplitButtonVisualBorderBottom);
+  /* The same solid four-edge outline as Button; no rounded gradient mask. */
+  border-style: solid;
+  border-width: var(--SplitButtonBorderThickness, 1px);
+  border-color: var(--SplitButtonVisualBorderSide);
+  border-top-color: var(--SplitButtonVisualBorderTop);
+  border-bottom-color: var(--SplitButtonVisualBorderBottom);
 }
 .win-split-root-grid .win-btn { min-height: 0; min-width: 0; height: 100%; border-radius: 0; color: var(--SplitButtonVisualForeground); background: transparent; transition: none; }
-.win-split-root-grid > .win-btn::after { border: 0; }
+.win-split-root-grid > .win-btn::after { display:none; }
 .win-split-root-grid > .win-btn > .win-button-content-presenter { background: transparent !important; transition: none; }
 .win-split-button.system-focus:focus-visible { outline: 2px solid var(--FocusStrokeColorOuterBrush); box-shadow: inset 0 0 0 1px var(--FocusStrokeColorInnerBrush, var(--app-bg)); }
 </style>

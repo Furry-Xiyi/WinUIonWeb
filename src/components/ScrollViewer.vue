@@ -9,7 +9,8 @@
         'scrolling': isScrolling,
         'zooming': isZooming,
         'has-vertical-scrollbar': hasVerticalScrollBar,
-        'has-horizontal-scrollbar': hasHorizontalScrollBar
+        'has-horizontal-scrollbar': hasHorizontalScrollBar,
+        'has-frozen-headers': hasFrozenHeaders
       }
     ]"
     :style="scrollViewerStyle"
@@ -18,6 +19,9 @@
     @pointermove="handleViewerPointerMove"
     @pointerleave="handleViewerPointerLeave"
   >
+    <div v-if="hasTopLeftHeader" class="viewer-frozen-corner"><TopLeftHeaderOutlet /></div>
+    <div v-if="hasTopHeader" class="viewer-frozen-top"><div class="viewer-frozen-top-track" :style="topHeaderStyle"><div :style="{zoom:String(currentZoomFactor)}"><TopHeaderOutlet /></div></div></div>
+    <div v-if="hasLeftHeader" class="viewer-frozen-left"><div class="viewer-frozen-left-track" :style="leftHeaderStyle"><div :style="{zoom:String(currentZoomFactor)}"><LeftHeaderOutlet /></div></div></div>
     <div
       ref="scrollViewerRef"
       class="win-scroll-viewer-viewport"
@@ -25,12 +29,12 @@
       :tabindex="effectiveIsTabStop ? 0 : -1"
       :aria-disabled="!effectiveIsEnabled || undefined"
       @scroll="handleScroll"
-      @wheel="handleWheel"
+      @focusin="handleFocusIn"
+      v-bind="gestureListeners"
       @keydown="handleKeyDown"
-      @touchstart="handleTouchStart"
-      @touchmove="handleTouchMove"
-      @touchend="handleTouchEnd"
-      @touchcancel="handleTouchEnd"
+      @touchstart.passive="handleTouchStart"
+      @touchend.passive="handleTouchEnd"
+      @touchcancel.passive="handleTouchEnd"
     >
       <div
         ref="contentRef"
@@ -57,23 +61,34 @@ export const ScrollViewerTemplate = defineComponent({
   __scrollViewerTemplate: true,
   setup() { return () => null }
 })
-export default { Template: ScrollViewerTemplate }
+const makeFrozenHeader=(name:string)=>defineComponent({name:'ScrollViewer.'+name,__scrollHeader:name,setup:()=>()=>null})
+const ZoomSnapPointsProperty=defineComponent({name:'ScrollViewer.ZoomSnapPoints',__scrollZoomPoints:true,setup:()=>()=>null})
+export default { Template: ScrollViewerTemplate, LeftHeader:makeFrozenHeader('LeftHeader'),TopHeader:makeFrozenHeader('TopHeader'),TopLeftHeader:makeFrozenHeader('TopLeftHeader'),ZoomSnapPoints:ZoomSnapPointsProperty }
 </script>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, defineComponent, Fragment, getCurrentInstance, h, inject, provide, useAttrs, useSlots, type CSSProperties, type VNode } from 'vue'
-import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, xamlScopeKey } from './xamlRuntime'
+import { useNativeScrollBoundary } from './nativeScrollBoundary'
+import { scrollBarGeometryStyle } from './scrollBarGeometry'
+import { ref, computed, shallowRef, isVNode, watch, onMounted, onBeforeUnmount, nextTick, defineComponent, Fragment, getCurrentInstance, h, inject, provide, unref, useAttrs, useSlots, type CSSProperties, type VNode } from 'vue'
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey, xamlItemContextKey } from './xamlRuntime'
 import { boolValue, cssLength, xamlThickness } from './layout'
 import ScrollBar from './ScrollBar.vue'
+import ContentPresenter from './ContentPresenter.vue'
+import { getVNodeChildren } from './CollectionProperties'
 import { scrollBarOwnerKey, type ScrollBarScrollEventArgs } from './scrollBarOwner'
 import { uiSettings } from './uiSettings'
+import { normalizeSnapType, normalizeSnapAlignment, cssSnapAlignment } from './scrollSnapPoints'
 import { useAcrylicBrushStyle } from './AcrylicBrush'
 import { vAcrylicBrush } from './acrylicBrushVisual'
+import { useScrollViewerAnchoring, type AnchorRequestedEventArgs } from './scrollViewerAnchoring'
+import { createZoomSnapPoints,chooseZoomSnapPoint } from './zoomSnapPoints'
+import {scrollZoomChainKey,type ScrollZoomChain} from './scrollZoomChain'
 
 import type { Props, ScrollViewerZoomMode, ScrollViewerScrollMode, ScrollViewerScrollBarVisibility, ScrollViewerHorizontalAlignment, ScrollViewerVerticalAlignment, ScrollViewerView, ViewChangedEventArgs, ViewChangingEventArgs } from './scrollViewerTypes'
 
 const props = withDefaults(defineProps<Props>(), {
   ZoomMode: 'Disabled',
+  HorizontalSnapPointsType:'None',VerticalSnapPointsType:'None',ZoomSnapPointsType:'None',HorizontalSnapPointsAlignment:'Near',VerticalSnapPointsAlignment:'Near',
   MinZoomFactor: 0.1,
   MaxZoomFactor: 10.0,
   // WinUI's ScrollViewer defaults differ per axis: HorizontalScrollBarVisibility
@@ -93,6 +108,8 @@ const props = withDefaults(defineProps<Props>(), {
   IsHorizontalRailEnabled: true,
   IsVerticalRailEnabled: true,
   IsDeferredScrollingEnabled: false,
+  HorizontalAnchorRatio:0,VerticalAnchorRatio:0,BringIntoViewOnFocusChange:true,
+  IsScrollInertiaEnabled:true,IsZoomInertiaEnabled:true,IsZoomChainingEnabled:true,
   HorizontalContentAlignment: 'Left',
   VerticalContentAlignment: 'Top',
   Padding: '0',
@@ -112,6 +129,7 @@ type ScrollViewerEventArgs = {
   DirectManipulationStarted: Record<string, never>
   DirectManipulationCompleted: Record<string, never>
   Loaded: Record<string, unknown>
+  AnchorRequested: AnchorRequestedEventArgs
 }
 const emit = defineEmits<{
   ViewChanged: [sender: Record<string, unknown>, args: ViewChangedEventArgs]
@@ -119,6 +137,7 @@ const emit = defineEmits<{
   DirectManipulationStarted: [sender: Record<string, unknown>, args: Record<string, never>]
   DirectManipulationCompleted: [sender: Record<string, unknown>, args: Record<string, never>]
   Loaded: [sender: Record<string, unknown>, args: Record<string, unknown>]
+  AnchorRequested: [sender: Record<string, unknown>, args: AnchorRequestedEventArgs]
 }>()
 
 const instance = getCurrentInstance()
@@ -132,20 +151,74 @@ function dispatch<K extends keyof ScrollViewerEventArgs>(name: K, args: ScrollVi
   if (!instance?.vnode.props?.[`on${name}`]) resolveXamlHandler(attrs[name], instance)?.(controlSender, args)
 }
 const resolve = (value: unknown) => resolveXamlValue(value, instance)
+const snapProperty=<T extends string>(key:'HorizontalSnapPointsType'|'VerticalSnapPointsType'|'ZoomSnapPointsType'|'HorizontalSnapPointsAlignment'|'VerticalSnapPointsAlignment',normalize:(v:unknown)=>T)=>{
+ const source=computed(()=>normalize(resolve(props[key]))),local=ref<T>(source.value)
+ watch(source,v=>{local.value=v})
+ return computed({get:()=>local.value,set:v=>{local.value=normalize(v);updateXamlBinding(props[key],local.value,instance)}})
+}
+const HorizontalSnapPointsType=snapProperty('HorizontalSnapPointsType',normalizeSnapType),VerticalSnapPointsType=snapProperty('VerticalSnapPointsType',normalizeSnapType)
+const ZoomSnapPointsType=snapProperty('ZoomSnapPointsType',normalizeSnapType),ZoomSnapPoints=createZoomSnapPoints()
+const HorizontalSnapPointsAlignment=snapProperty('HorizontalSnapPointsAlignment',normalizeSnapAlignment),VerticalSnapPointsAlignment=snapProperty('VerticalSnapPointsAlignment',normalizeSnapAlignment)
+const scrollSetting=<T>(key:'HorizontalAnchorRatio'|'VerticalAnchorRatio'|'BringIntoViewOnFocusChange'|'IsScrollInertiaEnabled'|'IsZoomInertiaEnabled'|'IsZoomChainingEnabled',normalize:(v:unknown)=>T)=>{
+ const source=computed(()=>normalize(resolve(props[key]))),local=ref(source.value) as unknown as import('vue').Ref<T>
+ watch(source,v=>{local.value=v});return computed({get:()=>local.value,set:v=>{local.value=normalize(v);updateXamlBinding(props[key],local.value,instance)}})
+}
+const ratio=(v:unknown)=>Math.min(1,Math.max(0,Number.isFinite(Number(v))?Number(v):0))
+const HorizontalAnchorRatio=scrollSetting('HorizontalAnchorRatio',ratio),VerticalAnchorRatio=scrollSetting('VerticalAnchorRatio',ratio)
+const BringIntoViewOnFocusChange=scrollSetting('BringIntoViewOnFocusChange',v=>v===undefined||boolValue(v))
+const IsScrollInertiaEnabled=scrollSetting('IsScrollInertiaEnabled',v=>v===undefined||boolValue(v)),IsZoomInertiaEnabled=scrollSetting('IsZoomInertiaEnabled',v=>v===undefined||boolValue(v))
+const IsZoomChainingEnabled=scrollSetting('IsZoomChainingEnabled',v=>v===undefined||boolValue(v))
+
+const itemContext=inject(xamlItemContextKey,undefined)
+const zoomDeclarationValues=shallowRef<number[]|undefined>()
 const propertyNodes = computed(() => {
+  // A reused DataTemplate may replace its item while the slot closure is cached.
+  unref(itemContext)
   const content: VNode[] = []
+  const headers:Partial<Record<'LeftHeader'|'TopHeader'|'TopLeftHeader',VNode[]>>={}
+  let zoomPoints:number[]|undefined
+  const nodeValue=(node:VNode):string=>typeof node.children==='string'?node.children:getVNodeChildren(node).map(nodeValue).join('')
   let hasTemplate = false
   const collect = (nodes: VNode[]) => {
     for (const node of nodes) {
       if (node.type === Fragment && Array.isArray(node.children)) collect(node.children as VNode[])
       else if ((node.type as { __scrollViewerTemplate?: boolean; name?: string })?.__scrollViewerTemplate || (node.type as { name?: string })?.name === 'ScrollViewer.Template') hasTemplate = true
-      else content.push(node)
+      else {
+        if((node.type as {__scrollZoomPoints?:boolean})?.__scrollZoomPoints){zoomPoints=getVNodeChildren(node).map(n=>Number(resolve(nodeValue(n).trim())));continue}
+        const name=(node.type as {__scrollHeader?:'LeftHeader'|'TopHeader'|'TopLeftHeader'})?.__scrollHeader
+        if(name)headers[name]=getVNodeChildren(node)
+        else content.push(node)
+      }
     }
   }
   collect(slots.default?.() ?? [])
-  return { content: normalizeXamlNodes(content, instance), hasTemplate }
+  return { content: normalizeXamlNodes(content, instance), hasTemplate, headers,zoomPoints }
 })
-const ContentOutlet = defineComponent({ setup: () => () => h(Fragment, propertyNodes.value.content) })
+const declaredZoomPoints=computed(()=>{
+ const value=resolve(props.ZoomSnapPoints)
+ if(Array.isArray(value))return value.map(Number)
+ if(typeof value==='string'&&value.trim()&&!value.startsWith('{'))return value.split(',').map(Number)
+ return zoomDeclarationValues.value
+})
+let declarationSignature:string|undefined
+watch(declaredZoomPoints,values=>{if(values===undefined){if(declarationSignature!==undefined){declarationSignature=undefined;ZoomSnapPoints.Clear()}return}const signature=JSON.stringify(values);if(signature===declarationSignature)return;declarationSignature=signature;ZoomSnapPoints.splice(0,ZoomSnapPoints.length,...values.filter(n=>Number.isFinite(n)&&n>0))},{immediate:true})
+const ContentOutlet = defineComponent({ setup: () => () => {
+ const properties=propertyNodes.value
+ if(JSON.stringify(zoomDeclarationValues.value)!==JSON.stringify(properties.zoomPoints))zoomDeclarationValues.value=properties.zoomPoints
+ return h(Fragment,properties.content)
+} })
+const frozenHeader=(key:'LeftHeader'|'TopHeader'|'TopLeftHeader')=>{
+ const unset=Symbol(key),local=shallowRef<unknown>(unset),source=computed(()=>resolve(props[key]))
+ watch(source,()=>{local.value=unset})
+ return computed({get:()=>{if(local.value!==unset)return local.value;const nodes=propertyNodes.value.headers[key];return nodes?.length?nodes:source.value},set:v=>{local.value=v;updateXamlBinding(props[key],v,instance)}})
+}
+const LeftHeader=frozenHeader('LeftHeader'),TopHeader=frozenHeader('TopHeader'),TopLeftHeader=frozenHeader('TopLeftHeader')
+const present=(v:unknown)=>v!==undefined&&v!==null
+const hasLeftHeader=computed(()=>present(LeftHeader.value)),hasTopHeader=computed(()=>present(TopHeader.value)),hasTopLeftHeader=computed(()=>present(TopLeftHeader.value))
+const hasFrozenHeaders=computed(()=>hasLeftHeader.value||hasTopHeader.value||hasTopLeftHeader.value)
+const headerOutlet=(value:typeof LeftHeader)=>defineComponent({setup:()=>()=>isVNode(value.value)?h(Fragment,normalizeXamlNodes([value.value],instance)):Array.isArray(value.value)&&value.value.every(isVNode)?h(Fragment,normalizeXamlNodes(value.value,instance)):h(ContentPresenter,{Content:value.value})})
+const LeftHeaderOutlet=headerOutlet(LeftHeader),TopHeaderOutlet=headerOutlet(TopHeader),TopLeftHeaderOutlet=headerOutlet(TopLeftHeader)
+
 const inheritedScrollScope = inject<Record<string, unknown>>(xamlScopeKey, {})
 const ScrollBars = computed(() => {
   scrollRevision.value; overflowRevision.value
@@ -196,9 +269,10 @@ const rootRef = ref<HTMLDivElement>()
 const scrollViewerRef = ref<HTMLDivElement>()
 const contentRef = ref<HTMLDivElement>()
 const currentZoomFactor = ref(1)
+const topHeaderStyle=computed(()=>{scrollRevision.value;return {transform:'translateX('+(- (scrollViewerRef.value?.scrollLeft??0))+'px)'}})
+const leftHeaderStyle=computed(()=>{scrollRevision.value;return {transform:'translateY('+(- (scrollViewerRef.value?.scrollTop??0))+'px)'}})
 const isScrolling = ref(false)
 const isZooming = ref(false)
-const isWheelScrolling = ref(false)
 const isDirectManipulationActive = ref(false)
 const isRootPointerOver = ref(false)
 const indicatorTimer = ref<number>()
@@ -210,12 +284,14 @@ let lastIntermediateViewKey = ''
 let lastFinalViewKey = ''
 let programmaticAnimationActive = false
 let programmaticGeneration = 0
-let touchPoint: { x: number; y: number } | undefined
+let touching = false
 let touchZoomCenter: { x: number; y: number } | undefined
+let pendingZoomSnap:{start:number;center?:{x:number;y:number};discrete?:boolean}|undefined
+const parentZoomChain=inject(scrollZoomChainKey,null)
+let chainedParent=false,chainActive=false
 
 // Touch/Gesture state
 const touchStartDistance = ref(0)
-const touchStartZoom = ref(1)
 const scrollTimer = ref<number>()
 const isVerticalPointerOver = ref(false)
 const isHorizontalPointerOver = ref(false)
@@ -225,19 +301,14 @@ const isDraggingVertical = ref(false)
 const isDraggingHorizontal = ref(false)
 const deferredVerticalOffset = ref<number | null>(null)
 const deferredHorizontalOffset = ref<number | null>(null)
-const wheelScrollAnimationFrame = ref<number>()
-const wheelScrollTargetLeft = ref(0)
-const wheelScrollTargetTop = ref(0)
-const wheelScrollExpectedLeft = ref<number | null>(null)
-const wheelScrollExpectedTop = ref<number | null>(null)
 const overflowRevision = ref(0)
 const scrollRevision = ref(0)
+const anchorProvider=useScrollViewerAnchoring(scrollViewerRef,contentRef,()=>[HorizontalAnchorRatio.value,VerticalAnchorRatio.value],()=>programmaticAnimationActive||isDirectManipulationActive.value||isDraggingVertical.value||isDraggingHorizontal.value||isZooming.value,args=>dispatch('AnchorRequested',args),()=>!!(instance?.vnode.props?.onAnchorRequested||attrs.AnchorRequested))
+let lastFocusScroll={left:0,top:0}
 let resizeObserver: ResizeObserver | undefined
 let resizeFrame: number | undefined
 
-const scrollControllerVelocityNeededPerPixel = 7.600855902349023
 const scrollControllerSmallChange = 16
-const scrollControllerMinMaxEpsilon = 0.001
 
 const effectiveZoomMode = computed<ScrollViewerZoomMode>(() => resolve(props.ZoomMode) as ScrollViewerZoomMode)
 const effectiveMinZoomFactor = computed(() => Math.max(0.01, Number(resolve(props.MinZoomFactor)) || 0.1))
@@ -275,12 +346,18 @@ const backgroundStyle = useAcrylicBrushStyle(() => props.Background ?? 'Transpar
 const scrollViewerStyle = computed(() => {
   const styles: CSSProperties & Record<string, unknown> = {
     ...backgroundStyle.value,
+    ...scrollBarGeometryStyle(typeof window === 'undefined' ? null : window, resolve(attrs.UseLayoutRounding)),
     borderColor: String(resolve(props.BorderBrush) ?? 'transparent'),
     borderWidth: xamlThickness(resolve(props.BorderThickness)),
     borderRadius: xamlThickness(resolve(props.CornerRadius)),
     margin: xamlThickness(resolve(props.Margin))
   }
 
+  if(hasFrozenHeaders.value){
+    overflowRevision.value
+    styles['--winui-frozen-header-left']=Math.max(0,scrollViewerRef.value?.offsetLeft??0)+'px'
+    styles['--winui-frozen-header-top']=Math.max(0,scrollViewerRef.value?.offsetTop??0)+'px'
+  }
   for (const name of ['MinWidth', 'MaxWidth', 'MinHeight', 'MaxHeight'] as const) {
     const value = resolve(props[name])
     if (value !== undefined && value !== '' && value !== null) {
@@ -340,15 +417,23 @@ const viewportStyle = computed(() => {
 
   styles.overflowX = overflowX
   styles.overflowY = overflowY
+  const hs=overflowX==='hidden'?'None':HorizontalSnapPointsType.value,vs=overflowY==='hidden'?'None':VerticalSnapPointsType.value
+  const enabledAxes=[hs!=='None'?'x':'',vs!=='None'?'y':''].filter(Boolean)
+  if(enabledAxes.length){
+   styles.scrollSnapType=(enabledAxes.length===2?'both':enabledAxes[0])+' '+(hs.startsWith('Mandatory')||vs.startsWith('Mandatory')?'mandatory':'proximity')
+   styles['--winui-snap-inline']=hs==='None'?'none':cssSnapAlignment(HorizontalSnapPointsAlignment.value)
+   styles['--winui-snap-block']=vs==='None'?'none':cssSnapAlignment(VerticalSnapPointsAlignment.value)
+   styles['--winui-snap-stop']=hs.endsWith('Single')||vs.endsWith('Single')?'always':'normal'
+  }
   styles.padding = xamlThickness(resolve(props.Padding))
   // A finite MaxHeight/MaxWidth constrains the ScrollPresenter itself.  Without
   // these caps a percentage-sized viewport can resolve against its content's
   // auto size and let a templated flyout grow past the official boundary.
   styles.maxWidth = styles.maxWidth || '100%'
   styles.maxHeight = styles.maxHeight || '100%'
-  styles.overscrollBehaviorX = effectiveIsHorizontalScrollChainingEnabled.value ? 'auto' : 'contain'
-  styles.overscrollBehaviorY = effectiveIsVerticalScrollChainingEnabled.value ? 'auto' : 'contain'
-  styles.touchAction = !effectiveIsEnabled.value || effectiveZoomMode.value === 'Enabled' ? 'none' : 'pan-x pan-y'
+  if(anchorProvider.managed.value)styles.overflowAnchor='none'
+  styles.touchAction = effectiveIsEnabled.value ? 'pan-x pan-y' : 'none'
+  if (!effectiveIsEnabled.value) styles.overflowX = styles.overflowY = 'hidden'
   return styles
 })
 
@@ -438,7 +523,7 @@ function emitViewChanged(isIntermediate: boolean) {
     dispatch('ViewChanging', {
       NextView: view,
       FinalView: view,
-      IsInertial: false
+      IsInertial: !touching && lastIndicatorType === 'touch' && isDirectManipulationActive.value
     })
   }
   dispatch('ViewChanged', { IsIntermediate: isIntermediate })
@@ -460,7 +545,8 @@ function completeDirectManipulation() {
 
 // Scroll handling
 function handleScroll() {
-  stopSmoothWheelScrollIfExternalScroll()
+  if(scrollViewerRef.value)lastFocusScroll={left:scrollViewerRef.value.scrollLeft,top:scrollViewerRef.value.scrollTop}
+  if(anchorProvider.managed.value)anchorProvider.choose()
 
   scrollRevision.value += 1
 
@@ -481,6 +567,14 @@ function handleScroll() {
   showIndicators(lastIndicatorType)
 }
 
+function handleFocusIn(event:FocusEvent){
+ const view=scrollViewerRef.value,target=event.target
+ if(!view||!(target instanceof HTMLElement)||target===view||!contentRef.value?.contains(target))return
+ // Leave normal browser focus scrolling unchanged unless the caller opted out.
+ // Focus changes still occur; only this viewer's scroll offsets are restored.
+ if(!BringIntoViewOnFocusChange.value){const previous={...lastFocusScroll};view.scrollTo({...previous,behavior:'instant'});queueMicrotask(()=>{if(document.activeElement===target)view.scrollTo({...previous,behavior:'instant'})})}
+}
+
 function updateScrollBarVisibility() {
   // The shared ScrollBar resolves visibility and geometry from this revision.
   overflowRevision.value += 1
@@ -494,7 +588,7 @@ function scheduleIndicatorHide() {
   if (isVerticalPointerOver.value || isHorizontalPointerOver.value || isDraggingVertical.value || isDraggingHorizontal.value) return
   indicatorTimer.value = window.setTimeout(() => {
     indicatorTimer.value = undefined
-    if (isVerticalPointerOver.value || isHorizontalPointerOver.value || isDraggingVertical.value || isDraggingHorizontal.value || isZooming.value || touchPoint || isScrolling.value) {
+    if (isVerticalPointerOver.value || isHorizontalPointerOver.value || isDraggingVertical.value || isDraggingHorizontal.value || isZooming.value || touching || isScrolling.value) {
       scheduleIndicatorHide()
       return
     }
@@ -507,7 +601,6 @@ function showIndicators(type: 'mouse' | 'touch') {
   if (!effectiveIsEnabled.value) return
   // MouseIndicator wins while it is already visible, as in ShowIndicators.
   indicatorMode.value = type === 'mouse' || indicatorMode.value === 'mouse' ? 'mouse' : 'touch'
-  updateScrollBarVisibility()
   scheduleIndicatorHide()
 }
 
@@ -531,237 +624,59 @@ function handleViewerPointerLeave() {
   scheduleIndicatorHide()
 }
 
-// Zoom handling (wheel/pinch)
+// Native scrolling owns both axes. Only control zoom needs a cancellable
+// wheel event. CSS pan-x pan-y reserves pinch without taking over panning.
+const gestureListeners = computed(() => effectiveZoomMode.value === 'Enabled'
+  ? { onWheel: handleWheel, onTouchmovePassive: handleTouchMove }
+  : { onWheelPassive: handleWheel })
+
 function handleWheel(event: WheelEvent) {
-  if (event.defaultPrevented) return
+  if (event.defaultPrevented || !effectiveIsEnabled.value) return
   lastIndicatorType = 'mouse'
-  if (!effectiveIsEnabled.value) {
-    event.preventDefault()
+  if (!event.ctrlKey) {
+    if (programmaticAnimationActive) cancelPendingAnimatedScrollForDirectInput()
+    if (!isDirectManipulationActive.value) beginDirectManipulation()
     return
   }
-
-  const horizontalOnly = effectiveHorizontalScrollMode.value !== 'Disabled'
-    && effectiveHorizontalScrollBarVisibility.value !== 'Disabled'
-    && (effectiveVerticalScrollMode.value === 'Disabled' || effectiveVerticalScrollBarVisibility.value === 'Disabled')
-  if (horizontalOnly && !event.ctrlKey && !event.metaKey) {
-    const { deltaX, deltaY } = normalizeWheelDelta(event, true)
-    const delta = deltaX || deltaY
-    if (!delta) return
-    // ScrollContentPresenter routes mouse wheel input to its enabled axis.
-    // Keep the pending wheel target so consecutive ticks retain their distance.
-    if (wheelScrollAnimationFrame.value === undefined) cancelPendingAnimatedScrollForDirectInput()
-    if (requestScrollByOffset(delta, 0)) {
-      beginDirectManipulation()
-      event.preventDefault()
-      event.stopPropagation()
-    } else if (!effectiveIsHorizontalScrollChainingEnabled.value) {
-      event.preventDefault()
-      event.stopPropagation()
-    }
-    return
-  }
-  cancelPendingAnimatedScrollForDirectInput()
-
+  if (!event.cancelable) return
   // Ctrl+Wheel for zoom (standard browser behavior)
   if (event.ctrlKey && effectiveZoomMode.value !== 'Disabled') {
+    cancelPendingAnimatedScrollForDirectInput(true)
     const delta = -event.deltaY
     const zoomDelta = delta > 0 ? 1.1 : 0.9
     beginDirectManipulation()
     const bounds = scrollViewerRef.value?.getBoundingClientRect()
-    setZoomFactor(currentZoomFactor.value * zoomDelta, bounds ? { x: event.clientX - bounds.left, y: event.clientY - bounds.top } : undefined)
+    const center=bounds?{x:event.clientX-bounds.left,y:event.clientY-bounds.top}:undefined
+    pendingZoomSnap??={start:currentZoomFactor.value,discrete:true};pendingZoomSnap.center=center
+    setZoomFactor(currentZoomFactor.value * zoomDelta, center)
     event.preventDefault()
     event.stopPropagation()
     return
   }
-  beginDirectManipulation()
-
-  // Handle scroll chaining
-  if (!effectiveIsVerticalScrollChainingEnabled.value && scrollViewerRef.value) {
-    const atTop = scrollViewerRef.value.scrollTop === 0
-    const atBottom = scrollViewerRef.value.scrollTop + scrollViewerRef.value.clientHeight >= scrollViewerRef.value.scrollHeight
-
-    if ((event.deltaY < 0 && atTop) || (event.deltaY > 0 && atBottom)) {
-      event.preventDefault()
-    }
-  }
-
-  if (!effectiveIsHorizontalScrollChainingEnabled.value && scrollViewerRef.value) {
-    const atLeft = scrollViewerRef.value.scrollLeft === 0
-    const atRight = scrollViewerRef.value.scrollLeft + scrollViewerRef.value.clientWidth >= scrollViewerRef.value.scrollWidth
-
-    if ((event.deltaX < 0 && atLeft) || (event.deltaX > 0 && atRight)) {
-      event.preventDefault()
-    }
-  }
 }
 
-function normalizeWheelDelta(event: WheelEvent, horizontalFallback = false) {
-  let deltaX = event.deltaX
-  let deltaY = event.deltaY
-
-  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
-    deltaX *= 16
-    deltaY *= 16
-  } else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE && scrollViewerRef.value) {
-    deltaX *= scrollViewerRef.value.clientWidth
-    deltaY *= horizontalFallback ? scrollViewerRef.value.clientWidth : scrollViewerRef.value.clientHeight
-  }
-
-  return { deltaX, deltaY }
-}
-
-function requestScrollByOffset(horizontalOffsetDelta = 0, verticalOffsetDelta = 0, animated = true) {
-  const container = scrollViewerRef.value
-  if (!container) return false
-  if (effectiveHorizontalScrollMode.value === 'Disabled' || effectiveHorizontalScrollBarVisibility.value === 'Disabled') horizontalOffsetDelta = 0
-  if (effectiveVerticalScrollMode.value === 'Disabled' || effectiveVerticalScrollBarVisibility.value === 'Disabled') verticalOffsetDelta = 0
-
-  const maxLeft = Math.max(0, container.scrollWidth - container.clientWidth)
-  const maxTop = Math.max(0, container.scrollHeight - container.clientHeight)
-  const baseLeft = wheelScrollAnimationFrame.value === undefined ? container.scrollLeft : wheelScrollTargetLeft.value
-  const baseTop = wheelScrollAnimationFrame.value === undefined ? container.scrollTop : wheelScrollTargetTop.value
-  let targetLeft = Math.max(0, Math.min(maxLeft, baseLeft + horizontalOffsetDelta))
-  let targetTop = Math.max(0, Math.min(maxTop, baseTop + verticalOffsetDelta))
-
-  if (targetLeft - 0 < scrollControllerMinMaxEpsilon) targetLeft = 0
-  if (maxLeft - targetLeft < scrollControllerMinMaxEpsilon) targetLeft = maxLeft
-  if (targetTop - 0 < scrollControllerMinMaxEpsilon) targetTop = 0
-  if (maxTop - targetTop < scrollControllerMinMaxEpsilon) targetTop = maxTop
-
-  const changedX = horizontalOffsetDelta !== 0 && (
-    Math.abs(targetLeft - container.scrollLeft) > 0.01 ||
-    Math.abs(targetLeft - wheelScrollTargetLeft.value) > 0.01
-  )
-  const changedY = verticalOffsetDelta !== 0 && (
-    Math.abs(targetTop - container.scrollTop) > 0.01 ||
-    Math.abs(targetTop - wheelScrollTargetTop.value) > 0.01
-  )
-  const changed = changedX || changedY
-
-  if (!changed) return false
-
-  wheelScrollTargetLeft.value = targetLeft
-  wheelScrollTargetTop.value = targetTop
-
-  if (animated) {
-    startSmoothWheelScroll()
-  } else {
-    container.scrollLeft = targetLeft
-    container.scrollTop = targetTop
-    scrollRevision.value += 1
-    updateScrollBarVisibility()
-    emitViewChanged(false)
-  }
-
-  return true
-}
-
-function startSmoothWheelScroll() {
-  if (!scrollViewerRef.value) return
-  isWheelScrolling.value = true
-  if (wheelScrollAnimationFrame.value !== undefined) return
-  wheelScrollExpectedLeft.value = scrollViewerRef.value.scrollLeft
-  wheelScrollExpectedTop.value = scrollViewerRef.value.scrollTop
-  wheelScrollAnimationFrame.value = requestAnimationFrame(runSmoothWheelScroll)
-}
-
-function runSmoothWheelScroll() {
-  const container = scrollViewerRef.value
-  if (!container) {
-    stopSmoothWheelScroll()
-    return
-  }
-
-  const deltaLeft = wheelScrollTargetLeft.value - container.scrollLeft
-  const deltaTop = wheelScrollTargetTop.value - container.scrollTop
-  // Browsers can round offsets to whole pixels; finish before easing stalls.
-  const doneLeft = Math.abs(deltaLeft) <= 1
-  const doneTop = Math.abs(deltaTop) <= 1
-
-  if (doneLeft && doneTop) {
-    container.scrollLeft = wheelScrollTargetLeft.value
-    container.scrollTop = wheelScrollTargetTop.value
-    wheelScrollExpectedLeft.value = container.scrollLeft
-    wheelScrollExpectedTop.value = container.scrollTop
-    scrollRevision.value += 1
-    emitViewChanged(false)
-    stopSmoothWheelScroll()
-    return
-  }
-
-  const controllerStep = Math.min(0.45, Math.max(0.24, 1 / Math.sqrt(scrollControllerVelocityNeededPerPixel)))
-  if (!doneLeft) container.scrollLeft += deltaLeft * controllerStep
-  if (!doneTop) container.scrollTop += deltaTop * controllerStep
-  wheelScrollExpectedLeft.value = container.scrollLeft
-  wheelScrollExpectedTop.value = container.scrollTop
-  scrollRevision.value += 1
-  updateScrollBarVisibility()
-  emitViewChanged(true)
-  wheelScrollAnimationFrame.value = requestAnimationFrame(runSmoothWheelScroll)
-}
-
-function stopSmoothWheelScroll() {
-  if (wheelScrollAnimationFrame.value !== undefined) {
-    cancelAnimationFrame(wheelScrollAnimationFrame.value)
-    wheelScrollAnimationFrame.value = undefined
-  }
-  if (scrollViewerRef.value) {
-    wheelScrollTargetLeft.value = scrollViewerRef.value.scrollLeft
-    wheelScrollTargetTop.value = scrollViewerRef.value.scrollTop
-  }
-  wheelScrollExpectedLeft.value = null
-  wheelScrollExpectedTop.value = null
-  isWheelScrolling.value = false
-}
-
-function cancelPendingAnimatedScrollForDirectInput() {
+function cancelPendingAnimatedScrollForDirectInput(preserveZoomSnap=false) {
+  if(!preserveZoomSnap)pendingZoomSnap=undefined
   programmaticGeneration += 1
   if (programmaticFrame.value !== undefined) cancelAnimationFrame(programmaticFrame.value)
   programmaticFrame.value = undefined
   programmaticAnimationActive = false
-  stopSmoothWheelScroll()
-  // A focused item may have requested a native smooth bring-into-view scroll.
-  // Direct input takes over at its current offset, including thumb dragging.
-  const container = scrollViewerRef.value
-  container?.scrollTo({ left: container.scrollLeft, top: container.scrollTop, behavior: 'instant' })
-}
-
-function stopSmoothWheelScrollIfExternalScroll() {
-  const container = scrollViewerRef.value
-  if (!container || wheelScrollAnimationFrame.value === undefined) return
-
-  const expectedLeft = wheelScrollExpectedLeft.value
-  const expectedTop = wheelScrollExpectedTop.value
-  if (expectedLeft === null || expectedTop === null) {
-    stopSmoothWheelScroll()
-    return
-  }
-
-  const isExpectedSmoothScroll =
-    Math.abs(container.scrollLeft - expectedLeft) < 0.75 &&
-    Math.abs(container.scrollTop - expectedTop) < 0.75
-
-  if (!isExpectedSmoothScroll) {
-    stopSmoothWheelScroll()
-  }
 }
 
 // Touch/Pinch handling
 function handleTouchStart(event: TouchEvent) {
+  if(event.defaultPrevented)return
   lastIndicatorType = 'touch'
   if (!effectiveIsEnabled.value) return
   showIndicators('touch')
   cancelPendingAnimatedScrollForDirectInput()
+  endParentZoomChain(true)
+  pendingZoomSnap=undefined
+  touching = true
   beginDirectManipulation()
-  if (effectiveZoomMode.value === 'Disabled') return
-  if (event.touches.length === 1) {
-    const touch = event.touches[0]
-    touchPoint = { x: touch.clientX, y: touch.clientY }
-    return
-  }
+  if (effectiveZoomMode.value !== 'Enabled') return
+  event.stopPropagation()
   if (event.touches.length !== 2) return
-  touchPoint = undefined
-
   const touch1 = event.touches[0]
   const touch2 = event.touches[1]
 
@@ -769,24 +684,13 @@ function handleTouchStart(event: TouchEvent) {
     touch2.clientX - touch1.clientX,
     touch2.clientY - touch1.clientY
   )
-  touchStartZoom.value = currentZoomFactor.value
   const bounds = scrollViewerRef.value?.getBoundingClientRect()
   touchZoomCenter = bounds ? { x: (touch1.clientX + touch2.clientX) / 2 - bounds.left, y: (touch1.clientY + touch2.clientY) / 2 - bounds.top } : undefined
-  event.preventDefault()
+  pendingZoomSnap={start:currentZoomFactor.value,center:touchZoomCenter}
 }
 
 function handleTouchMove(event: TouchEvent) {
-  if (!effectiveIsEnabled.value || effectiveZoomMode.value === 'Disabled') return
-  if (event.touches.length === 1 && touchPoint && scrollViewerRef.value) {
-    const touch = event.touches[0]
-    const deltaX = touchPoint.x - touch.clientX
-    const deltaY = touchPoint.y - touch.clientY
-    if (effectiveHorizontalScrollMode.value !== 'Disabled' && effectiveHorizontalScrollBarVisibility.value !== 'Disabled') scrollViewerRef.value.scrollLeft += deltaX
-    if (effectiveVerticalScrollMode.value !== 'Disabled' && effectiveVerticalScrollBarVisibility.value !== 'Disabled') scrollViewerRef.value.scrollTop += deltaY
-    touchPoint = { x: touch.clientX, y: touch.clientY }
-    event.preventDefault()
-    return
-  }
+  if (event.defaultPrevented || !effectiveIsEnabled.value) return
   if (event.touches.length !== 2 || touchStartDistance.value <= 0) return
 
   const touch1 = event.touches[0]
@@ -797,24 +701,52 @@ function handleTouchMove(event: TouchEvent) {
     touch2.clientY - touch1.clientY
   )
 
-  const scale = currentDistance / touchStartDistance.value
-  setZoomFactor(touchStartZoom.value * scale, touchZoomCenter)
-
+  const multiplier=currentDistance/touchStartDistance.value
+  touchStartDistance.value=currentDistance
+  const centerClient={x:(touch1.clientX+touch2.clientX)/2,y:(touch1.clientY+touch2.clientY)/2}
+  touchZoomCenter=localZoomCenter(centerClient)
+  if(pendingZoomSnap)pendingZoomSnap.center=touchZoomCenter
+  applyDirectPinch(multiplier,centerClient)
   isZooming.value = true
-  event.preventDefault()
+  event.stopPropagation()
 }
 
 function handleTouchEnd(event: TouchEvent) {
-  if (event.touches.length === 1) {
-    touchPoint = { x: event.touches[0].clientX, y: event.touches[0].clientY }
-    return
-  }
-  touchPoint = undefined
+  if (!touching) return
+  if (effectiveZoomMode.value === 'Enabled') event.stopPropagation()
+  if (event.type === 'touchcancel') pendingZoomSnap = undefined
+  touching = event.touches.length > 0
   touchZoomCenter = undefined
   touchStartDistance.value = 0
   isZooming.value = false
-  finishViewChange()
+  endParentZoomChain(event.type === 'touchcancel')
+  if (!touching && !isScrolling.value) finishViewChange()
+  else if (!touching) beginDirectManipulation()
 }
+
+function localZoomCenter(center:{x:number;y:number}){
+ const view=scrollViewerRef.value,r=view?.getBoundingClientRect()
+ return r&&view?{x:(center.x-r.left)*view.clientWidth/Math.max(1,r.width),y:(center.y-r.top)*view.clientHeight/Math.max(1,r.height)}:undefined
+}
+function applyDirectPinch(multiplier:number,center:{x:number;y:number}){
+ const view=scrollViewerRef.value;if(!view||!Number.isFinite(multiplier)||multiplier<=0)return false
+ const before=currentZoomFactor.value
+ setZoomFactor(before*multiplier,localZoomCenter(center))
+ const applied=currentZoomFactor.value/before,residual=multiplier/applied
+ if(IsZoomChainingEnabled.value&&parentZoomChain&&Math.abs(Math.log(residual))>.0001)chainedParent=parentZoomChain.apply(residual,center,view)||chainedParent
+ return Math.abs(applied-1)>.0001||chainedParent
+}
+function endParentZoomChain(cancelled:boolean){if(chainedParent){chainedParent=false;parentZoomChain?.end(cancelled)}}
+const zoomChain:ScrollZoomChain={
+ apply(multiplier,center,source){
+  if(!effectiveIsEnabled.value||effectiveZoomMode.value==='Disabled'||!contentRef.value?.contains(source))return false
+  if(!chainActive){cancelPendingAnimatedScrollForDirectInput();chainActive=true;pendingZoomSnap={start:currentZoomFactor.value,center:localZoomCenter(center)};isZooming.value=true;beginDirectManipulation()}
+  if(pendingZoomSnap)pendingZoomSnap.center=localZoomCenter(center)
+  applyDirectPinch(multiplier,center);return true
+ },
+ end(cancelled){if(!chainActive)return;chainActive=false;isZooming.value=false;if(cancelled)pendingZoomSnap=undefined;endParentZoomChain(cancelled);finishViewChange()}
+}
+provide(scrollZoomChainKey,zoomChain)
 
 function handleKeyDown(event: KeyboardEvent) {
   if (!effectiveIsEnabled.value || event.target !== scrollViewerRef.value || event.altKey || event.ctrlKey || event.metaKey) return
@@ -833,7 +765,11 @@ function handleKeyDown(event: KeyboardEvent) {
   else return
   if (effectiveHorizontalScrollMode.value === 'Disabled' || effectiveHorizontalScrollBarVisibility.value === 'Disabled') horizontal = 0
   if (effectiveVerticalScrollMode.value === 'Disabled' || effectiveVerticalScrollBarVisibility.value === 'Disabled') vertical = 0
-  if (requestScrollByOffset(horizontal, vertical)) {
+  const canMove = (delta: number, offset: number, limit: number) =>
+    delta < 0 ? offset > 0 : delta > 0 && offset < limit
+  if (canMove(horizontal, container.scrollLeft, container.scrollWidth - container.clientWidth) ||
+      canMove(vertical, container.scrollTop, container.scrollHeight - container.clientHeight)) {
+    container.scrollBy({ left: horizontal, top: vertical, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
     beginDirectManipulation()
     event.preventDefault()
   }
@@ -866,9 +802,10 @@ function setZoomFactor(factor: number, center?: { x: number; y: number }) {
 }
 
 function finishViewChange() {
-  if (programmaticAnimationActive || isDraggingHorizontal.value || isDraggingVertical.value || isZooming.value || touchPoint) return
+  if (programmaticAnimationActive || isDraggingHorizontal.value || isDraggingVertical.value || isZooming.value || touching) return
   if (scrollTimer.value !== undefined) clearTimeout(scrollTimer.value)
   scrollTimer.value = undefined
+  if(pendingZoomSnap){const pending=pendingZoomSnap;pendingZoomSnap=undefined;const next=chooseZoomSnapPoint(ZoomSnapPoints,ZoomSnapPointsType.value,pending.start,currentZoomFactor.value,effectiveMinZoomFactor.value,effectiveMaxZoomFactor.value,pending.discrete);if(Math.abs(next-currentZoomFactor.value)>.0001){setZoomFactor(next,pending.center);return}}
   isScrolling.value = false
   emitViewChanged(false)
   completeDirectManipulation()
@@ -883,6 +820,7 @@ function ChangeView(
 ) {
   if (!scrollViewerRef.value) return false
   if ([horizontalOffset, verticalOffset, zoomFactor].some(value => value !== undefined && value !== null && !Number.isFinite(value))) return false
+  pendingZoomSnap=undefined
   cancelPendingAnimatedScrollForDirectInput()
   const container = scrollViewerRef.value
   const targetZoom = Math.max(effectiveMinZoomFactor.value, Math.min(effectiveMaxZoomFactor.value, zoomFactor ?? currentZoomFactor.value))
@@ -939,6 +877,7 @@ function setOffsets(
   if (verticalOffset !== null && verticalOffset !== undefined) {
     scrollViewerRef.value.scrollTop = verticalOffset
   }
+  lastFocusScroll={left:scrollViewerRef.value.scrollLeft,top:scrollViewerRef.value.scrollTop}
   scrollRevision.value += 1
 }
 
@@ -948,6 +887,8 @@ const measure = (name: 'scrollLeft' | 'scrollTop' | 'clientWidth' | 'clientHeigh
   return scrollViewerRef.value?.[name] ?? 0
 }
 const publicProperties = {
+  HorizontalSnapPointsType,VerticalSnapPointsType,ZoomSnapPointsType,HorizontalSnapPointsAlignment,VerticalSnapPointsAlignment,LeftHeader,TopHeader,TopLeftHeader,ZoomSnapPoints:computed(()=>ZoomSnapPoints),
+  HorizontalAnchorRatio,VerticalAnchorRatio,BringIntoViewOnFocusChange,IsScrollInertiaEnabled,IsZoomInertiaEnabled,IsZoomChainingEnabled,CurrentAnchor:anchorProvider.CurrentAnchor,
   ZoomFactor: computed(() => currentZoomFactor.value),
   MinZoomFactor: effectiveMinZoomFactor,
   MaxZoomFactor: effectiveMaxZoomFactor,
@@ -963,13 +904,13 @@ const publicProperties = {
   ComputedHorizontalScrollBarVisibility: computed(() => hasHorizontalScrollBar.value ? 'Visible' : 'Collapsed'),
   ComputedVerticalScrollBarVisibility: computed(() => hasVerticalScrollBar.value ? 'Visible' : 'Collapsed')
 }
-const controlSender: Record<string, unknown> = { ChangeView, ZoomToFactor }
+const controlSender: Record<string, unknown> = { ChangeView, ZoomToFactor,RegisterAnchorCandidate:anchorProvider.RegisterAnchorCandidate,UnregisterAnchorCandidate:anchorProvider.UnregisterAnchorCandidate }
 for (const [name, value] of Object.entries(publicProperties)) {
   Object.defineProperty(controlSender, name, { enumerable: true, get: () => value.value })
 }
 // The viewport handle is private implementation access for existing controls'
 // focus/bring-into-view logic; public samples use the WinUI property names.
-defineExpose({ ...publicProperties, ChangeView, ZoomToFactor, scrollViewerRef })
+defineExpose({ ...publicProperties, ChangeView, ZoomToFactor, scrollViewerRef, RegisterAnchorCandidate:anchorProvider.RegisterAnchorCandidate,UnregisterAnchorCandidate:anchorProvider.UnregisterAnchorCandidate })
 
 watch(effectiveIsDeferredScrollingEnabled, () => {
   // The native property change synchronizes cached offsets even mid-drag.
@@ -996,6 +937,7 @@ watch(effectiveIsEnabled, enabled => {
   handleViewerPointerLeave()
   finishViewChange()
 })
+watch(IsZoomChainingEnabled,enabled=>{if(!enabled)endParentZoomChain(true)})
 watch([effectiveHorizontalScrollBarVisibility, effectiveVerticalScrollBarVisibility, effectiveHorizontalScrollMode, effectiveVerticalScrollMode], () => {
   void nextTick(() => {
     overflowRevision.value += 1
@@ -1003,6 +945,10 @@ watch([effectiveHorizontalScrollBarVisibility, effectiveVerticalScrollBarVisibil
     updateScrollBarVisibility()
   })
 })
+
+const updateBoundary = useNativeScrollBoundary(scrollViewerRef, axis =>
+  (axis === 'x' ? effectiveIsHorizontalScrollChainingEnabled.value : effectiveIsVerticalScrollChainingEnabled.value)
+    ? 'Auto' : 'Never')
 
 // Lifecycle
 onMounted(() => {
@@ -1016,6 +962,7 @@ onMounted(() => {
       if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame)
       resizeFrame = requestAnimationFrame(() => {
         resizeFrame = undefined
+        updateBoundary()
         overflowRevision.value += 1
         scrollRevision.value += 1
         updateScrollBarVisibility()
@@ -1028,6 +975,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  endParentZoomChain(true)
   programmaticGeneration += 1
   if (programmaticFrame.value !== undefined) cancelAnimationFrame(programmaticFrame.value)
   programmaticAnimationActive = false
@@ -1035,7 +983,6 @@ onBeforeUnmount(() => {
   if (scrollTimer.value) {
     clearTimeout(scrollTimer.value)
   }
-  stopSmoothWheelScroll()
   resizeObserver?.disconnect()
   if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame)
 
@@ -1084,20 +1031,11 @@ onBeforeUnmount(() => {
 .viewer-scrollbar-host { position: absolute; display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); box-sizing: border-box; z-index: 2; min-width: 0; min-height: 0; }
 /* An absolute ScrollViewer host applies the official Margin around the 12px
    bar. ScrollView's Grid host applies that same margin as its 14px cell inset. */
-.viewer-scrollbar-host-vertical { top: var(--ScrollViewerScrollBarMargin,1px); right: var(--ScrollViewerScrollBarMargin,1px); bottom: var(--ScrollViewerScrollBarMargin,1px); width: 12px; }
-.viewer-scrollbar-host-horizontal { left: var(--ScrollViewerScrollBarMargin,1px); right: var(--ScrollViewerScrollBarMargin,1px); bottom: var(--ScrollViewerScrollBarMargin,1px); height: 12px; }
-.viewer-scrollbar-host-vertical.has-cross-scrollbar { bottom: 15px; }
-.viewer-scrollbar-host-horizontal.has-cross-scrollbar { right: 15px; }
-.scrollbar-corner { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; background: var(--ScrollViewerScrollBarSeparatorBackground, var(--ControlFillColorTransparentBrush)); }
-
-/* Zoom mode disabled - prevent any zoom gestures */
-.zoom-mode-disabled {
-  touch-action: pan-x pan-y;
-}
-
-.zoom-mode-enabled {
-  touch-action: none; /* Enable pinch-zoom */
-}
+.viewer-scrollbar-host-vertical { top: var(--ScrollViewerScrollBarMargin,1px); right: var(--ScrollViewerScrollBarMargin,1px); bottom: var(--ScrollViewerScrollBarMargin,1px); width: var(--wui-scrollbar-size, 12px); }
+.viewer-scrollbar-host-horizontal { left: var(--ScrollViewerScrollBarMargin,1px); right: var(--ScrollViewerScrollBarMargin,1px); bottom: var(--ScrollViewerScrollBarMargin,1px); height: var(--wui-scrollbar-size, 12px); }
+.viewer-scrollbar-host-vertical.has-cross-scrollbar { bottom: calc(var(--wui-scrollbar-size, 12px) + 3 * var(--ScrollViewerScrollBarMargin, 1px)); }
+.viewer-scrollbar-host-horizontal.has-cross-scrollbar { right: calc(var(--wui-scrollbar-size, 12px) + 3 * var(--ScrollViewerScrollBarMargin, 1px)); }
+.scrollbar-corner { position: absolute; right: 0; bottom: 0; width: calc(var(--wui-scrollbar-size, 12px) + 2 * var(--ScrollViewerScrollBarMargin, 1px)); height: calc(var(--wui-scrollbar-size, 12px) + 2 * var(--ScrollViewerScrollBarMargin, 1px)); background: var(--ScrollViewerScrollBarSeparatorBackground, var(--ControlFillColorTransparentBrush)); }
 
 /* Hide native scrollbars when using custom ones */
 .win-scroll-viewer::-webkit-scrollbar {
@@ -1115,4 +1053,25 @@ onBeforeUnmount(() => {
     transition: none;
   }
 }
+/* Browser compositor owns touch/wheel snap settling for opt-in direct StackPanel content. */
+.win-scroll-viewer-viewport > .scroll-content > :deep(.win-stack-panel[data-winui-snap-orientation="Vertical"] > *) {
+  scroll-snap-align: var(--winui-snap-block, none) none;
+  scroll-snap-stop: var(--winui-snap-stop, normal);
+}
+.win-scroll-viewer-viewport > .scroll-content > :deep(.win-stack-panel[data-winui-snap-orientation="Horizontal"] > *) {
+  scroll-snap-align: none var(--winui-snap-inline, none);
+  scroll-snap-stop: var(--winui-snap-stop, normal);
+}
+/* Frozen headers participate in the viewport grid and only move on their
+   corresponding axis. The custom scrollbars remain aligned to that viewport. */
+.win-scroll-viewer.has-frozen-headers {grid-template-columns: max-content minmax(0,1fr);grid-template-rows: max-content minmax(0,1fr);}
+.has-frozen-headers > .win-scroll-viewer-viewport {grid-column:2;grid-row:2;}
+.viewer-frozen-corner {grid-column:1;grid-row:1;overflow:hidden;min-width:0;min-height:0;}
+.viewer-frozen-top {grid-column:2;grid-row:1;overflow:hidden;min-width:0;}
+.viewer-frozen-left {grid-column:1;grid-row:2;overflow:hidden;min-height:0;}
+.viewer-frozen-top-track {width:max-content;will-change:transform;}
+.viewer-frozen-left-track {height:max-content;will-change:transform;}
+.has-frozen-headers > .viewer-scrollbar-host-vertical {top:calc(var(--winui-frozen-header-top,0px) + var(--ScrollViewerScrollBarMargin,1px));}
+.has-frozen-headers > .viewer-scrollbar-host-horizontal {left:calc(var(--winui-frozen-header-left,0px) + var(--ScrollViewerScrollBarMargin,1px));}
 </style>
+

@@ -11,7 +11,7 @@
 .win-tab-view-right-content-presenter { flex: 1 0 auto; min-width: 0; max-width: 100%; overflow: clip; display: grid; }
 .win-tab-view-right-content-content { width: 100%; max-width: 100%; min-width: 0; justify-self: stretch; overflow: clip; display: grid; }
 .win-tab-view-list-view { position: relative; flex: 0 1 auto; display: flex; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: clip; }
-.win-tab-view-scroll-viewer { position: relative; min-width: 0; overflow: hidden; scrollbar-width: none; overscroll-behavior: contain; }
+.win-tab-view-scroll-viewer { position: relative; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior: contain; }
 .win-tab-view-scroll-viewer::-webkit-scrollbar { display: none; }
 .win-tab-view-items-presenter { display: flex; align-items: stretch; width: max-content; min-height: var(--TabViewItemMinHeight,32px); isolation: isolate; }
 .win-tab-view-items-edge { flex: 0 0 4px; position: relative; }

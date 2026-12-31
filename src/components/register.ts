@@ -1,4 +1,16 @@
+import BrushTransition from './BrushTransition'
+import ContentPresenter from './ContentPresenter.vue'
+import { createVisualProperty, visualPropertyNames, PlaneProjection, Matrix3DProjection, CompositeTransform3D, PerspectiveTransform3D, ScalarTransition, Vector3Transition, TranslateTransform, RotateTransform, ScaleTransform, SkewTransform, MatrixTransform, CompositeTransform, TransformGroup } from './frameworkVisual'
+import { withFrameworkElementBase, isFrameworkElementComponent } from './frameworkElementBase'
 import type { App, Component } from 'vue'
+import UserControl from './UserControl'
+import Rating from './Rating.vue'
+import {RatingItemFontInfo,RatingItemImageInfo} from './ratingItemInfo'
+import { ListBoxItem, ListViewItem, GridViewItem, FlipViewItem } from './CollectionInlineItems'
+import TableView from './TableView.vue'
+import { TableViewEmptyTemplate, TableViewGroupHeaderTemplate, TableViewColumns, TableViewTextColumnElement, TableViewTemplateColumnElement, TableViewTemplateCellTemplate } from './TableViewProperties'
+import { VisualStateGroup, VisualState, VisualStateManager } from './VisualStateManager'
+import { XamlUICommandElement, StandardUICommandElement } from './UICommandProperties'
 import Canvas, { CanvasResources } from './Canvas.vue'
 import { SliderHeaderProperty, ComboBoxItem, XamlString } from './inlineControlProperties'
 import Button, { ButtonFlyout, ButtonContent, ButtonKeyboardAccelerators } from './Button.vue'
@@ -51,9 +63,11 @@ import VariableSizedWrapGrid, { VariableSizedWrapGridResources } from './Variabl
 import { CollectionItems, CollectionResources, ItemsWrapGrid } from './CollectionProperties'
 import Border, { BorderChild, BorderResources } from './Border.vue'
 import SwipeControl from './SwipeControl.vue'
-import { SwipeItems, SwipeItem, SwipeItemIconSource, SwipeItemBackground, SwipeItemForeground, LinearGradientBrush, GradientStop, swipeControlProperties } from './SwipeControlProperties'
+import { SwipeItems, SwipeItem, SwipeItemIconSource, SwipeItemBackground, SwipeItemForeground, swipeControlProperties } from './SwipeControlProperties'
 import Rectangle from './Rectangle.vue'
-import RadialGradientBrush from './RadialGradientBrush.vue'
+import RadialGradientBrush, { GradientStop } from './RadialGradientBrush.vue'
+import LinearGradientBrush from './LinearGradientBrush'
+import ImageBrush from './ImageBrush'
 import ThemeShadow from './ThemeShadow.vue'
 import SystemBackdropElement from './SystemBackdropElement.vue'
 import XamlWindow from './Window.vue'
@@ -94,7 +108,9 @@ import {
 } from './TeachingTipProperties'
 import ToolTip from './ToolTip.vue'
 import SplitButton, { SplitButtonFlyout, SplitButtonContent } from './SplitButton.vue'
-import { CollectionItemTemplate, CollectionItemsPanel, CollectionGroupHeaderTemplate, CollectionGroupStyle, CollectionGroupStyleHeaderTemplate, CollectionItemContainerStyle, CollectionItemContainerStyleSelector, CollectionItemContainerTransitions, CollectionItemTemplateSelector, CollectionLayout, StackLayout, UniformGridLayout, LinedFlowLayout, ActivityFeedLayout, VariedImageSizeLayout, DataTemplate, DataTemplateSelector, ItemsPanelTemplate, ItemsStackPanel, ControlTemplate, ScrollContentPresenter, XamlStyle, XamlSetter } from './CollectionProperties'
+import { SwitchPresenterCasesElement, CaseContentElement, CaseCollectionElement } from './switchPresenterRuntime'
+import { ItemCollectionTransitionProviderElement, LinedFlowLayoutItemCollectionTransitionProviderElement } from './itemCollectionTransitions'
+import { CollectionItemTransitionProvider, CollectionItemTemplate, CollectionItemsPanel, CollectionGroupHeaderTemplate, CollectionGroupStyle, CollectionGroupStyleHeaderTemplate, CollectionGroupStyleSelector, CollectionGroupStyleHeaderTemplateSelector, CollectionGroupStylePanel, GroupStyleSelector, CollectionItemContainerStyle, CollectionItemContainerStyleSelector, CollectionItemContainerTransitions, CollectionItemTemplateSelector, CollectionLayout, StackLayout, UniformGridLayout, WrapLayout, LinedFlowLayout, ActivityFeedLayout, VariedImageSizeLayout, DataTemplate, DataTemplateSelector, ItemsPanelTemplate, ItemsStackPanel, ControlTemplate, ScrollContentPresenter, XamlStyle, XamlSetter } from './CollectionProperties'
 import { XamlTreeViewItem, XamlTreeViewNode, TreeViewNodeChildren, TreeViewRootNodes } from './TreeView.vue'
 import RefreshContainer, { RefreshContainerContent, RefreshContainerVisualizer } from './RefreshContainer.vue'
 import RefreshVisualizer, { RefreshVisualizerContent } from './RefreshVisualizer.vue'
@@ -106,13 +122,16 @@ import InfoBarPanel from './InfoBarPanel.vue'
 import { InfoBarActionButton, InfoBarContent, InfoBarContentTemplate, InfoBarIconSource } from './InfoBarProperties'
 import { FontIconSource, SymbolIconSource, BitmapIconSource, PathIconSource, ImageIconSource, ImageIconSourceProperty, IconSourceProperty } from './IconSource'
 import Frame from './Frame.vue'
-import { FrameContentTransitions, TransitionCollection, NavigationThemeTransition,
+import { FrameContentTransitions, TransitionCollection, EntranceThemeTransition, RepositionThemeTransition, ContentThemeTransition, PopupThemeTransition, NavigationThemeTransition,
   EntranceNavigationTransitionInfo, DrillInNavigationTransitionInfo, SuppressNavigationTransitionInfo,
   SlideNavigationTransitionInfo, CommonNavigationTransitionInfo, ContinuumNavigationTransitionInfo } from './NavigationTransitionProperties'
 import NavigationView from './NavigationView.vue'
 import * as NavigationViewProperties from './NavigationViewProperties'
 import { XamlDouble, XamlInt32, XamlBoolean, Thickness, HorizontalAlignment, VerticalAlignment } from './xamlPrimitives'
 import Expander from './Expander.vue'
+import SettingsCard from './SettingsCard.vue'
+import SettingsExpander from './SettingsExpander.vue'
+import { SettingsExpanderItemStyleSelector } from './SettingsExpanderProperties'
 import DropDownButton from './DropDownButton.vue'
 import MenuFlyout from './MenuFlyout.vue'
 import * as MenuFlyoutItems from './MenuFlyoutItems'
@@ -125,15 +144,44 @@ import {
   ExpanderHeaderControls,
   ExpanderHeaderIcon
 } from './ExpanderProperties'
+import { RevealBackgroundBrush, RevealBorderBrush } from './RevealBrush'
 import { AcrylicBrush } from './AcrylicBrush'
 import { installPointerInput } from './pointerInput'
 import { ResourceDictionary, SolidColorBrush, StaticResource } from './xamlPrimitives'
+import { Binding } from './xamlTextProperty'
 
+// Both globally registered XAML and direct named imports use the same UIElement capabilities.
+const rootComponents = import.meta.glob<Component>('./*.vue', { eager: true, import: 'default' })
+for (const component of [...Object.values(rootComponents), Line, Polyline, Polygon, Path, UserControl]) withFrameworkElementBase(component)
 export function registerWinUIComponents(app: App): void {
   installPointerInput()
+  for (const prefix of ['', 'tabular:']) {
+    for (const [tag, component] of Object.entries({ TableView, 'TableView.Columns': TableViewColumns, 'TableView.EmptyTemplate': TableViewEmptyTemplate, 'TableView.GroupHeaderTemplate': TableViewGroupHeaderTemplate, TableViewTextColumn: TableViewTextColumnElement, TableViewTemplateColumn: TableViewTemplateColumnElement, 'TableViewTemplateColumn.CellTemplate': TableViewTemplateCellTemplate })) app.component(prefix + tag, component)
+  }
+  for (const [tag, item] of Object.entries({ ListBoxItem, ListViewItem, GridViewItem, FlipViewItem })) app.component(tag, item)
+  for (const owner of ['ListBox', 'ListView', 'FlipView']) app.component(owner+'.Items', CollectionItems)
+  app.component('RatingControl', Rating)
+  app.component('RatingItemFontInfo',RatingItemFontInfo)
+  app.component('RatingItemImageInfo',RatingItemImageInfo)
+  app.component('UserControl', UserControl)
+  app.component('UserControl.Content', UserControl.Content)
+  app.component('VisualStateGroup', VisualStateGroup)
+  app.component('VisualState', VisualState)
+  app.component('VisualState.Setters', VisualState.Setters)
+  app.component('VisualStateManager.VisualStateGroups', VisualStateManager.VisualStateGroups)
+  for (const [name, type] of Object.entries({ XamlUICommand: XamlUICommandElement, StandardUICommand: StandardUICommandElement })) {
+    app.component(name, type)
+    app.component(`${name}.IconSource`, type.IconSource)
+    app.component(`${name}.KeyboardAccelerators`, type.KeyboardAccelerators)
+  }
+  for (const prefix of ['', 'media:', 'muxm:']) {
+    app.component(prefix + 'RevealBackgroundBrush', RevealBackgroundBrush)
+    app.component(prefix + 'RevealBorderBrush', RevealBorderBrush)
+  }
   app.component('AcrylicBrush', AcrylicBrush)
   app.component('media:AcrylicBrush', AcrylicBrush)
   app.component('SolidColorBrush', SolidColorBrush)
+  app.component('Binding', Binding)
   app.component('StaticResource', StaticResource)
   app.component('ResourceDictionary', ResourceDictionary)
   app.component('ResourceDictionary.ThemeDictionaries', ResourceDictionary.ThemeDictionaries)
@@ -230,6 +278,10 @@ export function registerWinUIComponents(app: App): void {
   app.component('Image', Image)
   app.component('Image.Source', ImageSourceProperty)
   app.component('BitmapImage', BitmapImage)
+  app.component('ImageBrush', ImageBrush)
+  app.component('media:ImageBrush', ImageBrush)
+  app.component('ImageBrush.ImageSource', ImageBrush.ImageSource)
+  app.component('media:ImageBrush.ImageSource', ImageBrush.ImageSource)
   app.component('PersonPicture', PersonPicture)
   app.component('ProgressBar', ProgressBar)
   app.component('ProgressRing', ProgressRing)
@@ -291,6 +343,10 @@ export function registerWinUIComponents(app: App): void {
   app.component('Frame', Frame)
   app.component('Frame.ContentTransitions', FrameContentTransitions)
   app.component('TransitionCollection', TransitionCollection)
+  app.component('EntranceThemeTransition', EntranceThemeTransition)
+  app.component('RepositionThemeTransition', RepositionThemeTransition)
+  app.component('ContentThemeTransition', ContentThemeTransition)
+  app.component('PopupThemeTransition', PopupThemeTransition)
   app.component('NavigationThemeTransition', NavigationThemeTransition)
   app.component('NavigationThemeTransition.DefaultNavigationTransitionInfo', NavigationThemeTransition.DefaultNavigationTransitionInfo)
   app.component('EntranceNavigationTransitionInfo', EntranceNavigationTransitionInfo)
@@ -351,6 +407,19 @@ export function registerWinUIComponents(app: App): void {
   app.component('Popup.Child', Popup.Child)
   app.component('Popup.Shadow', Popup.Shadow)
   app.component('Expander', Expander)
+  app.component('Card', SettingsCard)
+  app.component('SettingsCard', SettingsCard)
+  app.component('SettingsExpander', SettingsExpander)
+  app.component('ExpanderItemStyleSelector', SettingsExpanderItemStyleSelector)
+  app.component('SettingsExpanderItemStyleSelector', SettingsExpanderItemStyleSelector)
+  for (const property of ['Header', 'Description', 'HeaderIcon', 'Content', 'ActionIcon', 'ContentTemplate', 'Resources'] as const) {
+    app.component(`Card.${property}`, SettingsCard[property])
+    app.component(`SettingsCard.${property}`, SettingsCard[property])
+  }
+  for (const property of ['Header', 'Description', 'HeaderIcon', 'Content', 'Items', 'ItemsHeader', 'ItemsFooter', 'ItemTemplate', 'ItemContainerStyle', 'ItemContainerStyleSelector', 'Resources'] as const) {
+    app.component(`SettingsExpander.${property}`, SettingsExpander[property])
+    if (!['Header','Description','HeaderIcon','Content'].includes(property)) app.component(`Expander.${property}`, SettingsExpander[property])
+  }
   app.component('Expander.Header', ExpanderHeader)
   app.component('Expander.Content', ExpanderContent)
   app.component('Expander.Description', ExpanderDescription)
@@ -389,6 +458,9 @@ export function registerWinUIComponents(app: App): void {
   app.component('Page', Page)
   app.component('Page.Resources', Page.Resources)
   app.component('CollectionViewSource', CollectionViewSource)
+  app.component('SwitchPresenter.SwitchCases',SwitchPresenterCasesElement)
+  app.component('Case.Content',CaseContentElement)
+  app.component('CaseCollection',CaseCollectionElement)
   app.component('SemanticZoom.ZoomedInView', SemanticZoom.ZoomedInView)
   app.component('SemanticZoom.ZoomedOutView', SemanticZoom.ZoomedOutView)
   app.component('ScrollViewer.Template', ScrollViewerTemplate)
@@ -399,6 +471,10 @@ export function registerWinUIComponents(app: App): void {
   app.component('GridView.ItemsPanel', CollectionItemsPanel)
   app.component('ItemsRepeater.ItemTemplate', CollectionItemTemplate)
   app.component('ItemsRepeater.Layout', CollectionLayout)
+  app.component('ItemsRepeater.ItemTransitionProvider', CollectionItemTransitionProvider)
+  app.component('ItemsView.ItemTransitionProvider', CollectionItemTransitionProvider)
+  app.component('ItemCollectionTransitionProvider', ItemCollectionTransitionProviderElement)
+  app.component('LinedFlowLayoutItemCollectionTransitionProvider', LinedFlowLayoutItemCollectionTransitionProviderElement)
   app.component('LayoutPanel.Layout', CollectionLayout)
   app.component('ItemsView.ItemTemplate', CollectionItemTemplate)
   app.component('ItemsView.Layout', CollectionLayout)
@@ -408,6 +484,13 @@ export function registerWinUIComponents(app: App): void {
   app.component('ListView.GroupStyle', CollectionGroupStyle)
   app.component('GroupStyle', CollectionGroupStyle)
   app.component('GroupStyle.HeaderTemplate', CollectionGroupStyleHeaderTemplate)
+  app.component('GroupStyle.HeaderTemplateSelector',CollectionGroupStyleHeaderTemplateSelector)
+  app.component('GroupStyle.Panel',CollectionGroupStylePanel)
+  app.component('ItemsControl.GroupStyle',CollectionGroupStyle)
+  app.component('ItemsControl.GroupStyleSelector',CollectionGroupStyleSelector)
+  app.component('GroupStyleSelector',GroupStyleSelector)
+  app.component('ListView.GroupStyleSelector',CollectionGroupStyleSelector)
+  app.component('GridView.GroupStyleSelector',CollectionGroupStyleSelector)
   app.component('ListView.ItemsPanel', CollectionItemsPanel)
   app.component('GridView.ItemContainerStyle', CollectionItemContainerStyle)
   app.component('ListView.ItemContainerStyle', CollectionItemContainerStyle)
@@ -439,6 +522,7 @@ export function registerWinUIComponents(app: App): void {
   app.component('CollectionLayout', CollectionLayout)
   app.component('StackLayout', StackLayout)
   app.component('UniformGridLayout', UniformGridLayout)
+  app.component('WrapLayout', WrapLayout)
   app.component('LinedFlowLayout', LinedFlowLayout)
   app.component('ActivityFeedLayout', ActivityFeedLayout)
   app.component('VariedImageSizeLayout', VariedImageSizeLayout)
@@ -454,12 +538,24 @@ export function registerWinUIComponents(app: App): void {
   app.component('SwipeItem.IconSource', SwipeItemIconSource)
   app.component('SwipeItem.Background', SwipeItemBackground)
   app.component('SwipeItem.Foreground', SwipeItemForeground)
+  app.component('BrushTransition',BrushTransition)
+  app.component('ContentPresenter.BackgroundTransition',ContentPresenter.BackgroundTransition)
+  for(const [owner,type] of [['Grid',Grid],['Border',Border],['StackPanel',StackPanel],['Canvas',Canvas],['RelativePanel',RelativePanel]] as const)app.component(owner+'.BackgroundTransition',(type as any).BackgroundTransition)
   app.component('LinearGradientBrush', LinearGradientBrush)
+  app.component('media:LinearGradientBrush', LinearGradientBrush)
+  app.component('LinearGradientBrush.GradientStops',LinearGradientBrush.GradientStops)
   app.component('GradientStop', GradientStop)
   app.component('RadialGradientBrush', RadialGradientBrush)
   app.component('media:RadialGradientBrush', RadialGradientBrush)
   app.component('RadialGradientBrush.GradientStops', RadialGradientBrush.GradientStops)
   app.component('media:RadialGradientBrush.GradientStops', RadialGradientBrush.GradientStops)
+  for(const [name,brush] of [['LinearGradientBrush',LinearGradientBrush],['RadialGradientBrush',RadialGradientBrush],['ImageBrush',ImageBrush]] as const){
+    for(const property of ['Transform','RelativeTransform']){
+      const component=(brush as any)[property]
+      app.component(name+'.'+property,component)
+      app.component('media:'+name+'.'+property,component)
+    }
+  }
   for (const [owner, component, properties] of [
     ['Grid', Grid, ['Background']], ['StackPanel', StackPanel, ['Background']],
     ['Canvas', Canvas, ['Background']], ['Border', Border, ['Background']],
@@ -500,9 +596,32 @@ export function registerWinUIComponents(app: App): void {
 
   // Register simple XAML tags such as Button and TextBlock. Gallery-only
   // helpers remain in the Gallery entry point and outside the library bundle.
-  const rootComponents = import.meta.glob<Component>('./*.vue', { eager: true, import: 'default' })
   for (const [path, component] of Object.entries(rootComponents)) {
     const name = path.slice('./'.length, -'.vue'.length)
     if (!app.component(name)) app.component(name, component)
+  }
+  for(const [name,component] of Object.entries({PlaneProjection,Matrix3DProjection,CompositeTransform3D,PerspectiveTransform3D,ScalarTransition,Vector3Transition,TranslateTransform,RotateTransform,ScaleTransform,SkewTransform,MatrixTransform,CompositeTransform,TransformGroup}))app.component(name,component)
+  for(const [name,component] of Object.entries(app._context.components)){
+    if(name.includes('.')||name.includes(':')||!isFrameworkElementComponent(component))continue
+    for(const key of visualPropertyNames){
+      if(key==='ChildrenTransitions'&&!['StackPanel','Grid','Canvas','RelativePanel','VariableSizedWrapGrid','WrapPanel','InfoBarPanel','LayoutPanel'].includes(name))continue
+      if(key==='ChildTransitions'&&name!=='Border')continue
+      if(app.component(name+'.'+key))continue
+      const marker=(component as Record<string,unknown>)[key] as Component??createVisualProperty(name,key)
+      if(Object.isExtensible(component)&&!(key in component))(component as Record<string,unknown>)[key]=marker
+      app.component(name+'.'+key,marker)
+    }
+  }
+  for(const key of visualPropertyNames)if(key!=='ChildrenTransitions'&&key!=='ChildTransitions')app.component('UIElement.'+key,createVisualProperty('UIElement',key))
+  // Every declared dotted property marker should work without a page-local
+  // import. Register exposed XAML marker components, not arbitrary methods.
+  for (const [owner, component] of Object.entries(app._context.components)) {
+    if (owner.includes('.') || owner.includes(':') || !component || typeof component !== 'object') continue
+    for (const [member, marker] of Object.entries(component)) {
+      if (!marker || typeof marker !== 'object' || !('setup' in marker || 'render' in marker)) continue
+      const name = `${owner}.${member}`
+      const declaredName = (marker as { name?: string }).name
+      if (declaredName?.includes('.') && !app.component(name)) app.component(name, marker as Component)
+    }
   }
 }

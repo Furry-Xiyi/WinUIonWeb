@@ -8,6 +8,7 @@ import { xamlThemeKey } from './brushCore'
 import ScrollViewer from './ScrollViewer.vue'
 import { contextPopupPosition, fitPopupPosition, popupBoundsFor, popupPlacementPosition, resolvePopupElement, type PopupBounds } from './popupRuntime'
 import { cssLength, xamlThickness } from './layout'
+import { focusInitialPopupControl, getFocusOpeningInput } from './pointerInput'
 import { menuFlyoutPresenterContextKey, type MenuFlyoutItemController, type MenuFlyoutPresenterContext } from './menuFlyoutContext'
 import { menuBarFlyoutNavigationKey, menuBarFlyoutEnabledKey } from './menuBarContext'
 import { flyoutContainsNode, hasOpenDescendantFlyout, hideDescendantFlyouts, isDescendantFlyoutOpening, nestedFlyoutLayers, registerFlyoutInputRegion, type FlyoutInputRegion } from './flyoutInput'
@@ -204,6 +205,10 @@ export default defineComponent({
       narrowPadding.value = lastInput !== 'touch'
 
       if (isOpen.value) { await updatePosition(); return }
+      // A lazy context flyout may mount after the originating gesture. Callers
+      // can preserve that gesture explicitly rather than reading a later input.
+      const openingInput = ['keyboard','pointer','programmatic'].includes(showOptions.OpeningInput)
+        ? showOptions.OpeningInput : getFocusOpeningInput()
       const version = ++generation
       stopAnimations()
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : element
@@ -224,8 +229,15 @@ export default defineComponent({
       resizeObserver?.disconnect()
       if (presenter.value) resizeObserver?.observe(presenter.value)
       resizeObserver?.observe(element)
-      // Programmatic focus must not create a PointerOver background while opening.
-      if (showMode.value !== 'Transient' && enabled(options().AllowFocusOnInteraction)) focusBoundary()
+      // Pointer opening must not inherit a text editor's keyboard focus ring.
+      if (showMode.value !== 'Transient' && enabled(options().AllowFocusOnInteraction)) {
+        const first = focusable()[0]?.Element.value
+        const control = first?.classList.contains('is-split') ? first.querySelector<HTMLElement>('.win-menu-flyout-split-primary') : first
+        // A pointer-opened native context menu starts with no selected command.
+        // Keep logical focus on the menu itself; the first actual navigation
+        // key moves it to a command and therefore enables its focus ring.
+        focusInitialPopupControl(openingInput !== 'keyboard' ? presenter.value : control, presenter.value, openingInput, true)
+      }
       const finished = animate(true)
       owner().Raise?.('Opened')
       await finished
@@ -331,8 +343,13 @@ export default defineComponent({
       else if (event.key === backward && props.IsSubmenu) { event.preventDefault(); hide() }
       else if (!props.IsSubmenu && !item?.HasSubmenu && (event.key === forward || event.key === backward)) navigateMenuBar?.(event)
       else if (event.key === 'Escape') { event.preventDefault(); props.IsSubmenu ? hide() : owner().Hide?.() }
-      else if (event.key === 'Tab') event.preventDefault()
-      if (event.defaultPrevented) event.stopPropagation()
+      else if (event.key === 'Tab') { event.preventDefault(); if (!item) focusBoundary(event.shiftKey) }
+      if (event.defaultPrevented) {
+        // Use a genuine keyboard focus visual after navigation into a command.
+        if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'Tab'].includes(event.key) && document.activeElement instanceof HTMLElement && presenter.value?.contains(document.activeElement))
+          document.activeElement.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
+        event.stopPropagation()
+      }
     }
     const onAccelerator = (event: KeyboardEvent) => {
       if (props.IsSubmenu || event.defaultPrevented || !isMenuBarEnabled()) return

@@ -11,15 +11,15 @@ export default { SystemBackdrop: WindowSystemBackdrop }
 </script>
 
 <script setup lang="ts">
-import { Comment, Fragment, cloneVNode, computed, defineComponent, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, unref, useSlots, watch, type VNode } from 'vue'
+import { Comment, Fragment, cloneVNode, computed, defineComponent, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, unref, useAttrs, useSlots, watch, type VNode } from 'vue'
 import { xamlThemeKey } from './brushCore'
-import { normalizeXamlNodes, resolveXamlValue, updateXamlBinding } from './xamlRuntime'
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding } from './xamlRuntime'
 import { attachSystemBackdropWindow, systemBackdropHostAdapterKey, type SystemBackdropHostAdapter, type SystemBackdropTheme, type SystemBackdropWindowHandle } from './systemBackdropHostAdapter'
 
 defineOptions({ name: 'Window' })
 const props = defineProps<{ Title?: string; RequestedTheme?: string; SystemBackdrop?: unknown }>()
-const emit = defineEmits(['update:SystemBackdrop'])
-const instance = getCurrentInstance(), slots = useSlots()
+const emit = defineEmits(['update:SystemBackdrop','SizeChanged','VisibilityChanged'])
+const instance = getCurrentInstance(), slots = useSlots(), attrs=useAttrs()
 const adapter = inject<SystemBackdropHostAdapter | undefined>(systemBackdropHostAdapterKey, undefined)
 const themeFromScope = inject(xamlThemeKey, null) ?? inject('winuiTheme', null)
 const root = ref<HTMLElement>(), declaration = shallowRef<unknown>(), assigned = shallowRef<unknown>()
@@ -44,6 +44,37 @@ const WindowDeclarations = defineComponent({ setup: () => () => {
   return declarations[0] ? cloneVNode(normalizeXamlNodes(declarations, instance)[0]!, { ref: (value: unknown) => { declaration.value = value } }, true) : null
 } })
 const Handle = shallowRef<SystemBackdropWindowHandle>()
+const Bounds=shallowRef({X:0,Y:0,Width:0,Height:0})
+const Visible=ref(false)
+let stopWindowMetrics: (()=>void)|undefined
+const observeWindowMetrics=(element:HTMLElement)=>{
+ const doc=element.ownerDocument,win=doc.defaultView
+ if(!win)return ()=>{}
+ const readSize=()=>({X:0,Y:0,Width:win.innerWidth,Height:win.innerHeight})
+ Bounds.value=readSize()
+ Visible.value=doc.visibilityState==='visible'
+ const raise=(name:'SizeChanged'|'VisibilityChanged',args:Record<string,unknown>)=>{
+   const sender=instance?.exposeProxy??instance?.proxy
+   emit(name,sender,args)
+   if(!instance?.vnode.props?.['on'+name])resolveXamlHandler(attrs[name],instance)?.(sender,args)
+ }
+ const resize=()=>{
+   const old=Bounds.value,next=readSize()
+   if(old.Width===next.Width&&old.Height===next.Height)return
+   Bounds.value=next
+   raise('SizeChanged',{Size:{Width:next.Width,Height:next.Height},Handled:false})
+ }
+ const visibility=()=>{
+   const next=doc.visibilityState==='visible'
+   if(next===Visible.value)return
+   Visible.value=next
+   raise('VisibilityChanged',{Visible:next,Handled:false})
+ }
+ win.addEventListener('resize',resize)
+ doc.addEventListener('visibilitychange',visibility)
+ return ()=>{win.removeEventListener('resize',resize);doc.removeEventListener('visibilitychange',visibility)}
+}
+
 const abort = new AbortController()
 let stopWindowPaint: (() => void) | undefined
 const showBehindWindow = (element: HTMLElement, handle: SystemBackdropWindowHandle) => {
@@ -79,6 +110,7 @@ watch(theme, value => { void Handle.value?.SetTheme(value) })
 watch(SystemBackdrop, value => { void Handle.value?.SetSystemBackdrop(value) })
 onMounted(async () => {
   title()
+  if(root.value)stopWindowMetrics=observeWindowMetrics(root.value)
   try {
     // The Window owns this existing content; declarative XAML never opens a second window.
     const handle = await attachSystemBackdropWindow(root.value!, { theme: theme.value, backdrop: SystemBackdrop.value, adapter, signal: abort.signal })
@@ -89,8 +121,8 @@ onMounted(async () => {
     await handle.SetSystemBackdrop(SystemBackdrop.value)
   } catch (error) { if (!abort.signal.aborted) console.error(error) }
 })
-onBeforeUnmount(() => { stopWindowPaint?.(); abort.abort(); void Handle.value?.Dispose().catch(error => console.error(error)) })
-defineExpose({ SystemBackdrop, Handle, Element: root })
+onBeforeUnmount(() => { stopWindowMetrics?.(); stopWindowPaint?.(); abort.abort(); void Handle.value?.Dispose().catch(error => console.error(error)) })
+defineExpose({ SystemBackdrop, Handle, Element: root, Bounds, Visible })
 </script>
 
 <style scoped>

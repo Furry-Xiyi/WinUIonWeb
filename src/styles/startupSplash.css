@@ -1,0 +1,45 @@
+/* Only present when the installed-app bootstrap sets its startup marker. */
+html[data-winui-startup-active] {
+  background: #f3f3f3;
+}
+html[data-winui-startup-active][data-winui-startup-theme="dark"] {
+  background: #202020;
+}
+#winui-pwa-startup {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #f3f3f3;
+  color: #1a1a1a;
+  opacity: 1;
+  transition: opacity 167ms linear;
+}
+#winui-pwa-startup[data-system-theme="dark"] {
+  background: #202020;
+  color: #fff;
+}
+#winui-pwa-startup > img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+body:has(> #winui-pwa-startup:not([data-ready])) > :not(#winui-pwa-startup) {
+  interactivity: inert;
+}
+#winui-pwa-startup[data-ready] {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  #winui-pwa-startup[data-system-theme] { background: Canvas; color: CanvasText; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #winui-pwa-startup { transition: none; }
+}

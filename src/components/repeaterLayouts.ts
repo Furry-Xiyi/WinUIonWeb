@@ -53,7 +53,7 @@ export interface LayoutOutput {
   itemSize?: Size
 }
 
-export type LayoutKind = 'StackLayout' | 'UniformGridLayout' | 'ActivityFeedLayout' | 'VariedImageSizeLayout' | 'LinedFlowLayout'
+export type LayoutKind = 'StackLayout' | 'WrapLayout' | 'UniformGridLayout' | 'ActivityFeedLayout' | 'VariedImageSizeLayout' | 'LinedFlowLayout'
 
 const num = (value: unknown, fallback: number): number => {
   if (value === undefined || value === null || value === '') return fallback
@@ -84,6 +84,7 @@ const parseSize = (value: unknown): Size | null => {
 
 const normalizeType = (value: unknown): LayoutKind => {
   const name = String(value ?? '').trim()
+  if (/wraplayout/i.test(name)) return 'WrapLayout'
   if (/uniformgrid/i.test(name)) return 'UniformGridLayout'
   if (/activityfeed/i.test(name)) return 'ActivityFeedLayout'
   if (/variedimagesize/i.test(name)) return 'VariedImageSizeLayout'
@@ -385,9 +386,35 @@ const variedImageSizeLayout = (input: LayoutInput): LayoutOutput => {
   }
 }
 
+// Toolkit WrapLayout arranges each measured item at its desired size,
+// starting a new row (or column) only when the next item cannot fit.
+const wrapLayout = (input: LayoutInput): LayoutOutput => {
+  const vertical = String(input.props.Orientation ?? 'Horizontal').toLowerCase() === 'vertical'
+  const hGap = Math.max(0, num(input.props.HorizontalSpacing, num(vertical ? input.props.LineSpacing : input.props.Spacing, 0)))
+  const vGap = Math.max(0, num(input.props.VerticalSpacing, num(vertical ? input.props.Spacing : input.props.LineSpacing, 0)))
+  const limit = vertical ? input.available.height : input.available.width
+  const itemGap = vertical ? vGap : hGap, lineGap = vertical ? hGap : vGap
+  const widthEstimate = estimateSize(input.naturals,'width') || 44, heightEstimate = estimateSize(input.naturals,'height') || 44
+  let cursor=0, cross=0, lineDepth=0, maxAlong=0, itemsOnLine=0
+  const rects: Rect[] = []
+  for (let i=0;i<input.count;i++) {
+    const width = sizeOf(input.naturals[i], 'width', widthEstimate), height = sizeOf(input.naturals[i], 'height', heightEstimate)
+    const along = vertical ? height : width, depth = vertical ? width : height
+    if (itemsOnLine && Number.isFinite(limit) && cursor + along > limit + 1e-6) {
+      cursor=0; cross+=lineDepth+lineGap; lineDepth=0; itemsOnLine=0
+    }
+    rects.push(vertical ? {x:cross,y:cursor,width,height} : {x:cursor,y:cross,width,height})
+    maxAlong=Math.max(maxAlong,cursor+along); cursor+=along+itemGap; lineDepth=Math.max(lineDepth,depth); itemsOnLine++
+  }
+  const crossExtent=input.count ? cross+lineDepth : 0
+  const alongExtent=Number.isFinite(limit) ? Math.max(maxAlong,limit) : maxAlong
+  return {rects,extent:vertical?{width:crossExtent,height:alongExtent}:{width:alongExtent,height:crossExtent},horizontal:vertical}
+}
+
 export const computeRepeaterLayout = (input: LayoutInput): LayoutOutput => {
   const output = (() => {
     switch (normalizeType(input.props.Type)) {
+      case 'WrapLayout': return wrapLayout(input)
       case 'UniformGridLayout':
         return uniformGridLayout(input)
       case 'ActivityFeedLayout':
@@ -432,6 +459,7 @@ export const measureBoxFor = (
 ): Size | null => {
   const finite = (value: number) => (Number.isFinite(value) && value > 0 ? value : null)
   switch (kind) {
+    case 'WrapLayout': return { width: Number.NaN, height: Number.NaN }
     case 'VariedImageSizeLayout': {
       return { width: num(props.Width, 150), height: Number.NaN }
     }

@@ -4,24 +4,34 @@
 
 <script lang="ts">
 import { FrameContentTransitions } from './NavigationTransitionProperties'
-export default { ContentTransitions: FrameContentTransitions }
+import { buttonContentProperty } from './buttonContentRuntime'
+import {defineComponent as defineFrameProperty} from 'vue'
+const FrameContent=defineFrameProperty({name:'Frame.Content',__frameContent:true,setup:()=>()=>null})
+export default {Content:FrameContent,ContentTransitions:FrameContentTransitions,ContentTemplate:buttonContentProperty('Frame','ContentTemplate'),ContentTemplateSelector:buttonContentProperty('Frame','ContentTemplateSelector')}
 </script>
 
 <script setup lang="ts">
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { vAcrylicBrush } from './acrylicBrushVisual'
-import { computed, defineComponent, Fragment, getCurrentInstance, h, isVNode, markRaw, nextTick, onBeforeUnmount, onErrorCaptured, provide, ref, shallowReactive, shallowRef, Suspense, useAttrs, useSlots, watch, type Component, type PropType, type VNode } from 'vue'
+import { computed, defineComponent, Fragment, getCurrentInstance, h, isVNode, KeepAlive, markRaw, nextTick, onBeforeUnmount, onErrorCaptured, provide, ref, shallowReactive, shallowRef, Suspense, useAttrs, useSlots, watch, type Component, type PropType, type VNode } from 'vue'
 import { frameworkLayoutStyle } from './frameworkLayout'
+import ContentPresenter from './ContentPresenter.vue'
+import {getButtonContentProperty,useButtonContent} from './buttonContentRuntime'
+import {getVNodeChildren} from './CollectionProperties'
 import { beginNavigationCommit, type FrameNavigationMode, type NavigationCommit } from './frameNavigationRuntime'
 import { getNavigationTransitionStoryboard, resolveNavigationPageStoryboards, type NavigationTransitionStoryboard } from './navigationTransitionRuntime'
 import { getFrameProperty, readFrameNavigationTransition } from './NavigationTransitionProperties'
-import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, xamlNameScopeKey } from './xamlRuntime'
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlNameScopeKey } from './xamlRuntime'
+
+import {framePageCacheRegistrationKey,type NavigationCacheMode} from './framePageCache'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
-  Content: { type: [String, Number, Object], default: null },
+  Content: { type:null as unknown as PropType<unknown>, default:null as unknown },
+  ContentTemplate:{type:null as unknown as PropType<unknown>,default:undefined},ContentTemplateSelector:{type:null as unknown as PropType<unknown>,default:undefined},
   ContentTransitions: { type: [String, Object, Array], default: null },
   IsNavigationStackEnabled: { type: [Boolean, String], default: true },
+  CacheSize:{type:[Number,String],default:10},
   Background: { type: [String, Object], default: '' },
   Width: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' },
   MinWidth: { type: [String, Number], default: 0 }, MinHeight: { type: [String, Number], default: 0 },
@@ -34,16 +44,42 @@ const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
 const instance = getCurrentInstance()
+const {ContentTemplate,ContentTemplateSelector,ContentTransitions}=useButtonContent(props,()=>slots.default?.()??[],instance)
+const directContentAssigned=ref(false)
 // Every navigated Page has its own XAML namescope. Repeated SourceElement
 // names in different Frames must never overwrite the Gallery's controls.
 provide(xamlNameScopeKey, shallowReactive<Record<string, unknown>>({}))
-const emit = defineEmits(['update:Content', 'Navigating', 'Navigated', 'NavigationFailed', 'NavigationStopped'])
+const emit = defineEmits(['update:Content', 'update:CacheSize', 'Navigating', 'Navigated', 'NavigationFailed', 'NavigationStopped'])
 type NavigationEntry = { SourcePageType: Component; Parameter: unknown; NavigationTransitionInfo: unknown }
-type NavigationLayer = { Entry: NavigationEntry; Version: number }
+type NavigationLayer = { Entry: NavigationEntry; Version: number; Visit:number }
 const currentEntry = shallowRef<NavigationEntry | null>(null)
 const frameElement = ref<HTMLElement | null>(null)
 const currentLayer = shallowRef<NavigationLayer | null>(null)
 const outgoingLayer = shallowRef<NavigationLayer | null>(null)
+const retainedLayers=shallowRef<NavigationLayer[]>([])
+const modes=new Map<number,NavigationCacheMode>()
+const localCacheSize=shallowRef<number|undefined>(undefined)
+const normalizeCacheSize=(value:unknown)=>Number.isFinite(Number(value))?Math.max(0,Math.floor(Number(value))):10
+const cacheSize=computed(()=>localCacheSize.value??normalizeCacheSize(resolveXamlValue(props.CacheSize,instance)))
+const trimCache=()=>{
+  let enabled=retainedLayers.value.filter(layer=>modes.get(layer.Version)==='Enabled').length
+  retainedLayers.value=retainedLayers.value.filter(layer=>{
+    const mode=modes.get(layer.Version)
+    if(mode==='Required')return true
+    if(mode!=='Enabled')return false
+    if(enabled>cacheSize.value){enabled--;return false}
+    return true
+  })
+}
+watch(()=>resolveXamlValue(props.CacheSize,instance),()=>{localCacheSize.value=undefined})
+watch(cacheSize,trimCache)
+const updateCacheMode=(version:number,mode:NavigationCacheMode)=>{modes.set(version,mode);if(mode==='Disabled')retainedLayers.value=retainedLayers.value.filter(layer=>layer.Version!==version);else trimCache()}
+const canCache=(layer:NavigationLayer|null)=>!!layer&&(modes.get(layer.Version)==='Required'||(modes.get(layer.Version)==='Enabled'&&cacheSize.value>0))
+const retainLayer=(layer:NavigationLayer|null)=>{
+  if(!layer||!canCache(layer))return
+  retainedLayers.value=[...retainedLayers.value.filter(c=>c.Entry.SourcePageType!==layer.Entry.SourcePageType),layer];trimCache()
+}
+
 const activeTimeline = shallowRef<NavigationTransitionStoryboard | null>(null)
 const navigationAnimating = ref(false)
 const navigationPreparing = ref(false)
@@ -61,7 +97,7 @@ type PendingNavigationCommit = {
   Ready: boolean
   Previous: {
     Entry: NavigationEntry | null; Layer: NavigationLayer | null; Content: unknown
-    BackStack: NavigationEntry[]; ForwardStack: NavigationEntry[]
+    BackStack: NavigationEntry[]; ForwardStack: NavigationEntry[]; Retained:NavigationLayer[]
   }
 }
 let pendingNavigationCommit: PendingNavigationCommit | null = null
@@ -77,14 +113,17 @@ const navigationStackEnabled = computed({
   get: () => localNavigationStackEnabled.value ?? resolveXamlValue(props.IsNavigationStackEnabled, instance) !== false,
   set: value => { localNavigationStackEnabled.value = value }
 })
-watch(() => resolveXamlValue(props.Content, instance), value => { localContent.value = value })
+watch(() => resolveXamlValue(props.Content, instance), value => { localContent.value = value;directContentAssigned.value=true })
 const content = computed({
   get: () => currentLayer.value ? layerPages.get(currentLayer.value.Version) ?? null : localContent.value,
   set: value => {
     clearNavigationTransition()
     currentEntry.value = null
     currentLayer.value = null
+    retainedLayers.value=[]
     localContent.value = value
+    directContentAssigned.value=true
+    updateXamlBinding(props.Content,value,instance)
     emit('update:Content', value)
   }
 })
@@ -169,7 +208,7 @@ const commitNavigation = (entry: NavigationEntry, mode: FrameNavigationMode, sta
     const previous = currentEntry.value
     const previousLayer = currentLayer.value
     const previousState = { Entry: previous, Layer: previousLayer, Content: localContent.value,
-      BackStack: backStack.value, ForwardStack: forwardStack.value }
+      BackStack: backStack.value, ForwardStack: forwardStack.value,Retained:retainedLayers.value }
     clearNavigationTransition()
     if (mode === 'New') {
       if (previous && stackEnabled) backStack.value = [...backStack.value, previous]
@@ -184,12 +223,17 @@ const commitNavigation = (entry: NavigationEntry, mode: FrameNavigationMode, sta
     currentEntry.value = entry
     localContent.value = entry.SourcePageType
     navigationVersion.value += 1
-    currentLayer.value = { Entry: entry, Version: navigationVersion.value }
+    const cached=(canCache(previousLayer)&&previousLayer?.Entry.SourcePageType===entry.SourcePageType?previousLayer:null)
+      ??retainedLayers.value.find(layer=>layer.Entry.SourcePageType===entry.SourcePageType&&canCache(layer))
+    const version=cached?.Version??navigationVersion.value
+    if(cached)retainedLayers.value=retainedLayers.value.filter(layer=>layer.Version!==version)
+    currentLayer.value = { Entry: entry, Version: version,Visit:navigationVersion.value }
+    if(previousLayer?.Version!==version)retainLayer(previousLayer)
     const configured = readFrameNavigationTransition(slots.default?.() ?? [], instance, props.ContentTransitions)
-    pendingNavigationCommit = { Commit: commit, Version: navigationVersion.value, Args: args, Ready: false, Previous: previousState,
+    pendingNavigationCommit = { Commit: commit, Version: version, Args: args, Ready: false, Previous: previousState,
       DefaultNavigationTransitionInfoToStore: transitionInfo == null ? configured.DefaultNavigationTransitionInfo : null }
     navigationPreparing.value = true
-    outgoingLayer.value = previousLayer
+    outgoingLayer.value = previousLayer?.Version===version?null:previousLayer
     // Native Page navigation supplies an implicit NavigationThemeTransition
     // even with empty/non-navigation Frame.ContentTransitions. Its default
     // Entrance runs after the first history entry, or on Back; an explicit
@@ -203,6 +247,7 @@ const commitNavigation = (entry: NavigationEntry, mode: FrameNavigationMode, sta
       navigationAnimating.value = true
     }
     emit('update:Content', entry.SourcePageType)
+    if(cached)void nextTick(()=>navigationPageReady(version))
     return true
   } catch (error) {
     if (navigatedRedirectCapture?.Commit === commit) navigatedRedirectCapture.Commit = previousRedirectCommit
@@ -215,6 +260,7 @@ const commitNavigation = (entry: NavigationEntry, mode: FrameNavigationMode, sta
       localContent.value = pending.Previous.Content
       backStack.value = pending.Previous.BackStack
       forwardStack.value = pending.Previous.ForwardStack
+      retainedLayers.value = pending.Previous.Retained
       emit('update:Content', localContent.value)
     }
     navigationEvent('NavigationFailed', { SourcePageType: entry.SourcePageType, Exception: error, Handled: false })
@@ -295,11 +341,13 @@ const navigateToType = (sourcePageType: Component, parameter: unknown = null,
     options.IsNavigationStackEnabled ?? navigationStackEnabled.value)
 }
 const publicApi = {
+  ContentTemplate,ContentTemplateSelector,
   get Content() { return content.value }, set Content(value: unknown) { content.value = value },
   get CanGoBack() { return canGoBack.value }, get CanGoForward() { return canGoForward.value },
   get BackStack() { return backStack.value }, get ForwardStack() { return forwardStack.value },
   get BackStackDepth() { return backStack.value.length },
   get CurrentSourcePageType() { return currentEntry.value?.SourcePageType ?? null },
+  get CacheSize(){return cacheSize.value},set CacheSize(value:number){localCacheSize.value=normalizeCacheSize(value);updateXamlBinding(props.CacheSize,localCacheSize.value,instance);emit('update:CacheSize',localCacheSize.value)},
   get IsNavigationStackEnabled() { return navigationStackEnabled.value },
   set IsNavigationStackEnabled(value: boolean) { navigationStackEnabled.value = value },
   Navigate: navigate, NavigateToType: navigateToType, GoBack: goBack, GoForward: goForward
@@ -319,10 +367,12 @@ const NavigationPage = defineComponent({
   },
   setup(layerProps) {
     provide(xamlNameScopeKey, shallowReactive<Record<string, unknown>>({}))
+    provide(framePageCacheRegistrationKey,(mode)=>updateCacheMode(layerProps.Layer.Version,mode))
     const setPage = (page: unknown) => {
       if (page) layerPages.set(layerProps.Layer.Version, page)
       else layerPages.delete(layerProps.Layer.Version)
     }
+    onBeforeUnmount(()=>modes.delete(layerProps.Layer.Version))
     return () => {
       const layer = layerProps.Layer
       const pendingEntrance = layerProps.IsAnimating && !layerProps.IsLeaving && !layerProps.IsStarted && layerProps.Timeline
@@ -345,26 +395,39 @@ const NavigationPage = defineComponent({
           ref: setPage,
           Parameter: layer.Entry.Parameter,
           NavigationTransitionInfo: layer.Entry.NavigationTransitionInfo,
-          NavigationVersion: layer.Version
+          NavigationVersion: layer.Visit
         })
       })])
     }
   }
 })
+// KeepAlive moves cached page DOM out of the active frame and invokes Vue
+// activation/deactivation lifecycle hooks, preserving the actual instance.
+// Eviction removes this holder and disposes that page.
+const CacheHolder=defineComponent({
+  props:{Layer:{type:Object as PropType<NavigationLayer>,required:true},Active:Boolean,Leaving:Boolean},
+  setup(holder){return ()=>h(KeepAlive,null,{default:()=>holder.Active?h(NavigationPage,{
+    Layer:holder.Layer,IsLeaving:holder.Leaving,IsAnimating:navigationAnimating.value,Timeline:activeTimeline.value,
+    IsPreparing:navigationPreparing.value&&!holder.Leaving,IsStarted:navigationAnimationStarted.value
+  }):null})}
+})
 const ContentOutlet = defineComponent({
   setup() {
     return () => {
       if (currentLayer.value) {
-        const layers = outgoingLayer.value ? [outgoingLayer.value, currentLayer.value] : [currentLayer.value]
-        return h(Fragment, layers.map(layer => h(NavigationPage, {
-          key: layer.Version, Layer: layer, IsLeaving: layer === outgoingLayer.value,
-          IsAnimating: navigationAnimating.value, Timeline: activeTimeline.value,
-          IsPreparing: navigationPreparing.value && layer === currentLayer.value,
-          IsStarted: navigationAnimationStarted.value
-        })))
+        const active = outgoingLayer.value ? [outgoingLayer.value, currentLayer.value] : [currentLayer.value]
+        const inactive=retainedLayers.value.filter(layer=>!active.some(c=>c.Version===layer.Version))
+        return h(Fragment,[...inactive,...active].map(layer=>h(CacheHolder,{key:layer.Version,Layer:layer,Active:active.some(c=>c.Version===layer.Version),Leaving:layer.Version===outgoingLayer.value?.Version})))
       }
-      const nodes = slots.default?.().filter(node => !getFrameProperty(node))
-      if (nodes?.length) return h(Fragment, normalizeXamlNodes(nodes, instance))
+      const children=slots.default?.()??[]
+      const explicit=children.find(node=>(node.type as {__frameContent?:boolean})?.__frameContent)
+      const nodes=directContentAssigned.value?[]:explicit?getVNodeChildren(explicit):children.filter(node=>!getFrameProperty(node)&&!getButtonContentProperty(node)&&!(node.type as {__frameContent?:boolean})?.__frameContent)
+      // Navigated Pages above are real retained instances. ContentTemplate
+      // applies only to directly assigned data/content, never masks navigation.
+      if(ContentTemplate.value||ContentTemplateSelector.value){
+        return h(ContentPresenter,{Content:content.value,ContentTemplate:ContentTemplate.value,ContentTemplateSelector:ContentTemplateSelector.value,ContentTransitions:ContentTransitions.value},nodes.length?{default:()=>normalizeXamlNodes(nodes,instance)}:undefined)
+      }
+      if (nodes.length) return h(Fragment, normalizeXamlNodes(nodes, instance))
       if (content.value === null || content.value === undefined) return null
       if (isVNode(content.value)) return normalizeXamlNodes([content.value as VNode], instance)
       return typeof content.value === 'object'
@@ -377,6 +440,7 @@ onBeforeUnmount(() => {
   frameUnmounted = true
   clearNavigationTransition()
   layerPages.clear()
+  modes.clear();retainedLayers.value=[]
 })
 onErrorCaptured(error => {
   const pending = pendingNavigationCommit
@@ -387,6 +451,7 @@ onErrorCaptured(error => {
   localContent.value = pending.Previous.Content
   backStack.value = pending.Previous.BackStack
   forwardStack.value = pending.Previous.ForwardStack
+      retainedLayers.value = pending.Previous.Retained
   emit('update:Content', localContent.value)
   const args = { SourcePageType: pending.Args.SourcePageType, Exception: error, Handled: false }
   navigationEvent('NavigationFailed', args)

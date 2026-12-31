@@ -1,25 +1,42 @@
 <template>
-  <div ref="root" class="win-infobar-panel" :class="{ 'is-vertical': isVertical }" :style="panelStyle"><ChildrenOutlet /></div>
+  <div ref="root" class="win-infobar-panel" :class="{ 'is-vertical': isVertical }" :style="panelStyle" v-acrylic-brush="panelStyle" v-radial-gradient-brush="backgroundBrush.value.value"><ChildrenOutlet /></div>
 </template>
 
+<script lang="ts">
+import {brushProperty} from './brushProperties'
+export default {Background:brushProperty('InfoBarPanel','Background'),BackgroundTransition:brushProperty('InfoBarPanel','BackgroundTransition')}
+</script>
 <script setup lang="ts">
-import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, useSlots, type VNode } from 'vue'
+import {isBrushProperty,useBrushProperty} from './brushProperties'
+import {useBrushTransition} from './BrushTransition'
+import {vAcrylicBrush} from './acrylicBrushVisual'
+import {vRadialGradientBrush} from './RadialGradientVisual'
+import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, shallowRef, watch, useSlots, type VNode } from 'vue'
 import { attachedValue, xamlThickness } from './layout'
-import { normalizeXamlNodes, resolveXamlValue } from './xamlRuntime'
+import { normalizeXamlNodes, resolveXamlValue,updateXamlBinding } from './xamlRuntime'
 
 defineOptions({ name: 'InfoBarPanel' })
-const props = defineProps({ HorizontalOrientationPadding: { type: [String, Number], default: 0 }, VerticalOrientationPadding: { type: [String, Number], default: 0 }, Margin: { type: [String, Number], default: 0 } })
+const props = defineProps({ HorizontalOrientationPadding: { type: [String, Number], default: 0 }, VerticalOrientationPadding: { type: [String, Number], default: 0 }, Margin: { type: [String, Number], default: 0 },Background:{type:null,default:undefined},BackgroundTransition:{type:null,default:undefined} })
 const instance = getCurrentInstance()
 const slots = useSlots()
 const root = ref<HTMLElement | null>(null)
 const isVertical = ref(true)
 const resolve = (value: unknown) => resolveXamlValue(value, instance)
-const panelStyle = computed(() => ({ padding: xamlThickness(resolve(isVertical.value ? props.VerticalOrientationPadding : props.HorizontalOrientationPadding)), margin: xamlThickness(resolve(props.Margin)) }))
+const backgroundOverride=shallowRef<unknown>(undefined),transitionOverride=shallowRef<unknown>(undefined)
+const backgroundBrush=useBrushProperty('Background',()=>backgroundOverride.value===undefined?props.Background:backgroundOverride.value,()=>backgroundOverride.value===undefined?slots.default?.()??[]:[],instance,true)
+const transitionBrush=useBrushProperty('BackgroundTransition',()=>transitionOverride.value===undefined?props.BackgroundTransition:transitionOverride.value,()=>transitionOverride.value===undefined?slots.default?.()??[]:[],instance)
+const Background=computed({get:()=>backgroundBrush.value.value,set:v=>{backgroundOverride.value=v;updateXamlBinding(props.Background,v,instance)}})
+const BackgroundTransition=computed({get:()=>transitionBrush.value.value,set:v=>{transitionOverride.value=v;updateXamlBinding(props.BackgroundTransition,v,instance)}})
+watch(()=>resolve(props.Background),()=>{backgroundOverride.value=undefined})
+watch(()=>resolve(props.BackgroundTransition),()=>{transitionOverride.value=undefined})
+useBrushTransition(root,()=>Background.value,()=>BackgroundTransition.value)
+defineExpose({Background,BackgroundTransition,Element:root})
+const panelStyle = computed(() => ({ ...backgroundBrush.style.value,padding: xamlThickness(resolve(isVertical.value ? props.VerticalOrientationPadding : props.HorizontalOrientationPadding)), margin: xamlThickness(resolve(props.Margin)) }))
 const thickness = (value: unknown) => {
   const parts = String(resolve(value) ?? 0).split(',').map(part => Number(part.trim()) || 0)
   return parts.length === 4 ? parts : parts.length === 2 ? [parts[0], parts[1], parts[0], parts[1]] : Array(4).fill(parts[0])
 }
-const ChildrenOutlet = defineComponent({ name: 'InfoBarPanelChildren', setup() { return () => h(Fragment, normalizeXamlNodes(slots.default?.() ?? [], instance).map((node: VNode) => {
+const ChildrenOutlet = defineComponent({ name: 'InfoBarPanelChildren', setup() { return () => h(Fragment, normalizeXamlNodes((slots.default?.() ?? []).filter(n=>!isBrushProperty(n)), instance).map((node: VNode) => {
   const childProps = { ...(node.props ?? {}) }
   delete childProps.ref
   for (const key of ['InfoBarPanel.HorizontalOrientationMargin', 'InfoBarPanel.VerticalOrientationMargin']) if (key in childProps) childProps[key] = resolve(childProps[key])
@@ -31,7 +48,7 @@ let observer: ResizeObserver | undefined
 let mutations: MutationObserver | undefined
 let frame = 0
 let disposed = false
-const children = () => [...(root.value?.children ?? [])].filter(element => element instanceof HTMLElement && !element.hidden && getComputedStyle(element).display !== 'none') as HTMLElement[]
+const children = () => [...(root.value?.children ?? [])].filter(element => element instanceof HTMLElement && !element.hidden && !element.matches('.win-acrylic-visual,.win-radial-gradient-visual,[data-winui-framework-decoration]') && getComputedStyle(element).display !== 'none') as HTMLElement[]
 
 // InfoBarPanel.cpp measures each child with the whole star column before
 // comparing their summed widths and tallest horizontal height. This host

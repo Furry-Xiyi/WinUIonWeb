@@ -13,7 +13,7 @@ import Grid from './Grid.vue';
 import { inkToolbarKey, type InkToolbarTool } from './inkToolbarTools';
 
 defineOptions({ inheritAttrs: false });
-const props = defineProps<{ ToolKind: InkToolbarTool }>();
+const props = withDefaults(defineProps<{ ToolKind: InkToolbarTool; IsExtensionGlyphShown?:boolean|string }>(),{IsExtensionGlyphShown:true});
 const attrs = useAttrs();
 const owner = inject(inkToolbarKey);
 const anchor = ref<InstanceType<typeof Button>>();
@@ -49,7 +49,7 @@ function invoke() {
         <FontIcon class="ink-tool-glyph-outline" :Glyph="glyphs[ToolKind]" :FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Grid>
       <FontIcon v-else :Glyph="glyphs[ToolKind]" :FontSize="16" />
-      <FontIcon v-if="owner.active() === ToolKind" :Glyph="arrow" :FontSize="8" class="ink-tool-arrow"
+      <FontIcon v-if="owner.active() === ToolKind && IsExtensionGlyphShown !== false && IsExtensionGlyphShown !== 'False'" :Glyph="arrow" :FontSize="8" class="ink-tool-arrow"
         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
     </Button>
     <Flyout ref="flyout" :FlyoutPresenterStyle="presenterStyle" @Opened="expanded=true" @Closed="expanded=false">

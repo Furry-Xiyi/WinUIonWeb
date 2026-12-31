@@ -59,22 +59,27 @@ export default { ...pivotProperties }
 </script>
 
 <script setup lang="ts">
+import { isKeyboardFocusVisible } from './focusInput'
 import { useInteractionSound } from './useInteractionSound'
 const soundFocus = useInteractionSound().focus
 import { vAcrylicBrush } from './acrylicBrushVisual'
-import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, useAttrs, useSlots, watch, type ComponentPublicInstance, type PropType, type VNode } from 'vue'
+import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h,isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, useAttrs, useSlots, watch, type ComponentPublicInstance, type PropType, type VNode } from 'vue'
 import PivotItem from './PivotItem.vue'
+import {resolveFrameworkStyle} from './frameworkStyles'
+import {syncPanelChildTransitions} from './panelChildTransitions'
+import {contentThemeRecipe,useContentThemeTransitions} from './contentThemeTransitions'
+import { collectionDisplayValue } from './collectionValuePaths'
 import { frameworkLayoutStyle } from './frameworkLayout'
 import { attachedValue, xamlThickness } from './layout'
-import { getPivotProperty, pivotChildren, PivotItemContentTemplate, pivotItemContextKey, pivotItemIdentityKey, pivotNodes, pivotPropertyChildren, pivotRootAttributes, pivotText, pivotTypeName, renderPivotPresenter } from './PivotProperties'
-import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding } from './xamlRuntime'
+import { getPivotProperty, pivotChildren, PivotItemContentTemplate, PivotItemContentTemplateSelector, pivotItemContextKey, pivotItemIdentityKey, pivotNodes, pivotPropertyChildren, pivotRootAttributes, pivotText, pivotTypeName,pivotTemplate, renderPivotPresenter } from './PivotProperties'
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding,originalXamlProps } from './xamlRuntime'
 import { isHoverPointer } from './pointerInput'
 
 defineOptions({ name: 'Pivot', inheritAttrs: false })
 const props = defineProps({
   Title: { type: null as unknown as PropType<unknown>, default: null }, TitleTemplate: { type: null as unknown as PropType<unknown>, default: null }, HeaderTemplate: { type: null as unknown as PropType<unknown>, default: null },
   LeftHeader: { type: null as unknown as PropType<unknown>, default: null }, LeftHeaderTemplate: { type: null as unknown as PropType<unknown>, default: null }, RightHeader: { type: null as unknown as PropType<unknown>, default: null }, RightHeaderTemplate: { type: null as unknown as PropType<unknown>, default: null },
-  ItemsSource: { type: null as unknown as PropType<unknown>, default: null }, ItemTemplate: { type: null as unknown as PropType<unknown>, default: null }, ItemsPanel: { type: null as unknown as PropType<unknown>, default: null },
+  ItemsSource: { type: null as unknown as PropType<unknown>, default: null }, ItemTemplate: { type: null as unknown as PropType<unknown>, default: null }, ItemTemplateSelector: { type: null as unknown as PropType<unknown>, default: null }, DisplayMemberPath: { type: null as unknown as PropType<unknown>, default: '' }, ItemContainerStyle:{type:null as unknown as PropType<unknown>,default:null},ItemContainerStyleSelector:{type:null as unknown as PropType<unknown>,default:null},ItemContainerTransitions:{type:null as unknown as PropType<unknown>,default:null},ItemsPanel: { type: null as unknown as PropType<unknown>, default: null },
   SelectedIndex: { type: null as unknown as PropType<unknown>, default: undefined }, SelectedItem: { type: null as unknown as PropType<unknown>, default: undefined }, IsLocked: { type: null as unknown as PropType<unknown>, default: false },
   IsHeaderItemsCarouselEnabled: { type: null as unknown as PropType<unknown>, default: true }, HeaderFocusVisualPlacement: { type: null as unknown as PropType<unknown>, default: 'ItemHeaders' },
   IsEnabled: { type: null as unknown as PropType<unknown>, default: true }, IsTabStop: { type: null as unknown as PropType<unknown>, default: false }, Visibility: { type: null as unknown as PropType<unknown>, default: 'Visible' },
@@ -111,7 +116,7 @@ const value = (source: unknown) => resolveXamlValue(source, instance)
 const overrides = shallowReactive<Record<string, unknown>>({})
 const property = (name: keyof typeof props): unknown => {
   const source = name in overrides ? overrides[name] : props[name]
-  return /Template$/.test(name) && typeof source === 'string' && /^\{(?:StaticResource|ThemeResource)\s/.test(source) ? source : value(source)
+  return /(?:Template|Style)(?:Selector)?$|Transitions$/.test(name) && typeof source === 'string' && /^\{(?:StaticResource|ThemeResource)\s/.test(source) ? source : value(source)
 }
 const itemOverrides = shallowReactive(new Map<unknown, Record<string, unknown>>())
 const enabled = computed(() => property('IsEnabled') !== false)
@@ -133,7 +138,37 @@ const presenterOutlet = (name: 'title' | 'leftHeader' | 'rightHeader', content: 
 const TitleOutlet = presenterOutlet('title', () => property('Title'), () => property('TitleTemplate'))
 const LeftHeaderOutlet = presenterOutlet('leftHeader', () => property('LeftHeader'), () => property('LeftHeaderTemplate'))
 const RightHeaderOutlet = presenterOutlet('rightHeader', () => property('RightHeader'), () => property('RightHeaderTemplate'))
-type PivotRecord = { key: PropertyKey; index: number; vnode: VNode | null; source: unknown; header: unknown; headerNodes: VNode[]; enabled: boolean; accessKey?: unknown }
+const propertyObject=(name:keyof typeof props,marker:string,collection=false)=>{
+ const explicit=propertyNodes(marker);return name in overrides||!explicit.length?pivotTemplate(property(name),instance):collection?explicit:explicit[0]
+}
+const containerSettersFor=(item:unknown,key:unknown)=>{
+ const selector=propertyObject('ItemContainerStyleSelector','itemContainerStyleSelector')
+ const obj=isVNode(selector)?originalXamlProps(selector):selector&&typeof selector==='object'?selector as Record<string,unknown>:{}
+ const fn=typeof selector==='function'?selector:value(obj.SelectStyle??obj.SelectStyleCore)
+ const direct=propertyObject('ItemContainerStyle','itemContainerStyle')
+ const style=direct??(typeof fn==='function'?fn.call(obj,item,itemRefs.get(key)?.$?.exposed??null):null)
+ const setters=resolveFrameworkStyle(style,instance,'PivotItem')?.setters??{}
+ const allowed=['Background','Foreground','Margin','Padding','Width','Height','MinWidth','MinHeight','MaxWidth','MaxHeight','HorizontalAlignment','VerticalAlignment','HorizontalContentAlignment','VerticalContentAlignment','IsEnabled','IsTabStop','Visibility','Opacity','IsHitTestVisible','AccessKey']
+ return Object.fromEntries(Object.entries(setters).filter(([k])=>allowed.includes(k)))
+}
+const containerTransitions=()=>propertyObject('ItemContainerTransitions','itemContainerTransitions',true)
+const transitionDescriptors=(input:unknown):unknown[]=>{
+ if(Array.isArray(input))return input.flatMap(transitionDescriptors)
+ if(isVNode(input)){
+  const name=pivotTypeName(input)
+  if(name==='TransitionCollection')return transitionDescriptors(pivotChildren(input))
+  if(!['EntranceThemeTransition','RepositionThemeTransition','ContentThemeTransition'].includes(name))return []
+  return [{Kind:name,...Object.fromEntries(Object.entries(originalXamlProps(input)).map(([k,v])=>[k,value(v)]))}]
+ }
+ if(input&&typeof input==='object'){
+  const o=input as Record<string,unknown>;return (o.Type??o.Kind)==='TransitionCollection'?transitionDescriptors(o.Children):[o]
+ }
+ return []
+}
+const panelTransitions=computed(()=>transitionDescriptors(containerTransitions()))
+watch([itemPresenterRef,()=>JSON.stringify(panelTransitions.value)],([host,signature],_,cleanup)=>{if(!host)return;syncPanelChildTransitions(host,JSON.parse(signature),null);cleanup(()=>syncPanelChildTransitions(host,null,null))},{flush:'post'})
+useContentThemeTransitions(itemPresenterRef,()=>contentThemeRecipe(containerTransitions(),instance))
+type PivotRecord = { containerSetters:Record<string,unknown>; key: PropertyKey; index: number; vnode: VNode | null; source: unknown; header: unknown; headerNodes: VNode[]; enabled: boolean; accessKey?: unknown }
 const objectKeys = new WeakMap<object, number>()
 const valueKeys = new Map<unknown, number>()
 let nextObjectKey = 0
@@ -153,19 +188,21 @@ const items = computed<PivotRecord[]>(() => {
       const occurrence = occurrences.get(item) ?? 0
       occurrences.set(item, occurrence + 1)
       const key = sourceKey(item, occurrence)
+      const containerSetters=containerSettersFor(item,key)
       const sourceProperty = (name: string, fallback: unknown) => name in (itemOverrides.get(key) ?? {}) ? itemOverrides.get(key)![name] : fallback
       return {
-    key, index, vnode: null, source: item,
-    header: sourceProperty('Header', item),
-    headerNodes: [], enabled: sourceProperty('IsEnabled', !(item && typeof item === 'object' && 'IsEnabled' in item && value((item as { IsEnabled: unknown }).IsEnabled) === false)) !== false
+    key, index, vnode: null, source: item,containerSetters,
+    header: sourceProperty('Header', property('HeaderTemplate') || propertyNodes('headerTemplate').length || !property('DisplayMemberPath') ? item : collectionDisplayValue(item,property('DisplayMemberPath'))),
+    headerNodes: [], enabled: sourceProperty('IsEnabled', item && typeof item==='object'&&'IsEnabled' in item? value((item as {IsEnabled:unknown}).IsEnabled):value(containerSetters.IsEnabled)) !== false
       }
     })
   }
   const children = propertyNodes('items').length ? propertyNodes('items') : nodes.value.filter(node => !getPivotProperty(node, 'Pivot'))
   return children.filter(node => pivotTypeName(node) === 'PivotItem').map((node, index) => {
     const key = node.key ?? `item:${index}`
-    const itemProperty = (name: string) => name in (itemOverrides.get(key) ?? {}) ? itemOverrides.get(key)![name] : value(node.props?.[name])
-    return { key, index, vnode: node, source: node.props ?? {}, header: itemProperty('Header'), headerNodes: 'Header' in (itemOverrides.get(key) ?? {}) ? [] : pivotPropertyChildren(pivotChildren(node), 'PivotItem', 'header'), enabled: itemProperty('IsEnabled') !== false, accessKey: itemProperty('AccessKey') }
+    const containerSetters=containerSettersFor(node.props??{},key)
+    const itemProperty = (name: string) => name in (itemOverrides.get(key) ?? {}) ? itemOverrides.get(key)![name] : value(node.props?.[name]??containerSetters[name])
+    return { key, index, vnode: node, source: node.props ?? {},containerSetters, header: itemProperty('Header'), headerNodes: 'Header' in (itemOverrides.get(key) ?? {}) ? [] : pivotPropertyChildren(pivotChildren(node), 'PivotItem', 'header'), enabled: itemProperty('IsEnabled') !== false, accessKey: itemProperty('AccessKey') }
   })
 })
 const selectedRecord = computed(() => items.value[selectedIndex.value] ?? null)
@@ -198,8 +235,12 @@ const HeaderOutlet = defineComponent({
 const ItemsOutlet = defineComponent({
   setup: () => () => h(Fragment, items.value.map(item => {
     const itemRef = (element: Element | ComponentPublicInstance | null) => { if (element && !(element instanceof Element)) itemRefs.set(item.key, element); else itemRefs.delete(item.key) }
-    const itemVNode = item.vnode ? cloneVNode(item.vnode, { key: item.key, ref: itemRef })
-      : h(PivotItem, { key: item.key, Header: item.source, IsEnabled: item.source && typeof item.source === 'object' && 'IsEnabled' in item.source ? value((item.source as { IsEnabled: unknown }).IsEnabled) : true, Content: item.source, ContentTemplate: property('ItemTemplate'), ref: itemRef }, propertyNodes('itemTemplate').length ? { default: () => h(PivotItemContentTemplate, null, { default: () => propertyNodes('itemTemplate') }) } : undefined)
+    const template=property('ItemTemplate'), templateNodes=propertyNodes('itemTemplate')
+    const selector=property('ItemTemplateSelector'), selectorNodes=propertyNodes('itemTemplateSelector')
+    const content=(!template&&!selector&&!templateNodes.length&&!selectorNodes.length&&property('DisplayMemberPath'))?collectionDisplayValue(item.source,property('DisplayMemberPath')):item.source
+    const generatedSlots=templateNodes.length?{default:()=>h(PivotItemContentTemplate,null,{default:()=>templateNodes})}:selectorNodes.length?{default:()=>h(PivotItemContentTemplateSelector,null,{default:()=>selectorNodes})}:undefined
+    const itemVNode = item.vnode ? cloneVNode(item.vnode, { ...Object.fromEntries(Object.entries(item.containerSetters).filter(([name])=>!(name in (item.vnode?.props??{})))),key: item.key, ref: itemRef }, true)
+      : h(PivotItem, {...item.containerSetters,key: item.key, Header: item.header, IsEnabled:item.enabled, Content: content, ContentTemplate: template, ContentTemplateSelector: selector, ref: itemRef }, generatedSlots)
     return h('div', { key: item.key, class: 'win-pivot-item-host', style: { display: item.key === displayedKey.value ? 'grid' : 'none' }, role: 'tabpanel', id: panelId(item), 'aria-labelledby': headerId(item), inert: item.key !== displayedKey.value, 'aria-hidden': item.key !== displayedKey.value }, normalizeXamlNodes([itemVNode], instance))
   }))
 })
@@ -284,7 +325,7 @@ const updateFocusFollower = () => {
 const onFocusChanged = (event: FocusEvent) => {
   const target = event.type === 'focusout' ? event.relatedTarget : event.target
   headerHasFocus.value = target instanceof Node && Boolean(headerClipperRef.value?.contains(target))
-  if (event.type === 'focusin' && target instanceof Element) keyboardFocus.value = target.matches(':focus-visible')
+  if (event.type === 'focusin' && target instanceof Element) keyboardFocus.value = isKeyboardFocusVisible(target)
   updateFocusFollower()
 }
 const ensureHeaderVisible = () => {
@@ -483,7 +524,7 @@ const publicApi = {
 defineExpose(publicApi)
 for (const name of Object.keys(props) as (keyof typeof props)[]) {
   if (name === 'SelectedIndex' || name === 'SelectedItem') continue
-  Object.defineProperty(publicApi, name, { enumerable: true, configurable: true, get: () => property(name),
+  Object.defineProperty(publicApi, name, { enumerable: true, configurable: true, get: () => name==='ItemContainerStyle'?propertyObject(name,'itemContainerStyle'):name==='ItemContainerStyleSelector'?propertyObject(name,'itemContainerStyleSelector'):name==='ItemContainerTransitions'?containerTransitions():property(name),
     set: next => { overrides[name] = next; updateXamlBinding(props[name], next, instance) }
   })
   watch(() => value(props[name]), () => { delete overrides[name] })

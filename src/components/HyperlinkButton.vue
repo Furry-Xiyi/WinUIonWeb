@@ -35,7 +35,7 @@
 import { defineComponent } from 'vue'
 import { buttonContentProperty } from './buttonContentRuntime'
 export const HyperlinkButtonContent = defineComponent({ name: 'HyperlinkButton.Content', __hyperlinkButtonProperty: 'content', setup() { return () => null } })
-export default { Content: HyperlinkButtonContent, ContentTemplate: buttonContentProperty('HyperlinkButton', 'ContentTemplate'), ContentTransitions: buttonContentProperty('HyperlinkButton', 'ContentTransitions'), Resources: buttonContentProperty('HyperlinkButton', 'Resources') }
+export default { Content: HyperlinkButtonContent, ContentTemplate: buttonContentProperty('HyperlinkButton', 'ContentTemplate'), ContentTemplateSelector: buttonContentProperty('HyperlinkButton', 'ContentTemplateSelector'), ContentTransitions: buttonContentProperty('HyperlinkButton', 'ContentTransitions'), Resources: buttonContentProperty('HyperlinkButton', 'Resources') }
 </script>
 
 <script setup lang="ts">
@@ -50,7 +50,7 @@ import { getButtonContentProperty, useButtonContent } from './buttonContentRunti
 defineOptions({ name: 'HyperlinkButton', inheritAttrs: false })
 const props = defineProps({
   Content: { type: null, default: '' }, NavigateUri: { type: String, default: '' }, TargetName: { type: String, default: '' },
-  ContentTemplate: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined },
+  ContentTemplate: { type: null, default: undefined }, ContentTemplateSelector: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined },
   RequestedTheme: { type: String, default: 'Default' },
   Command: { type: [Object, String], default: undefined }, CommandParameter: { type: null, default: undefined },
   ClickMode: { type: String, default: 'Release' },
@@ -69,7 +69,7 @@ const slots = useSlots()
 const instance = getCurrentInstance()
 const root = ref<HTMLElement | null>(null)
 const resolve = (value: unknown) => resolveXamlValue(value, instance)
-const { ContentTemplate, ContentTransitions, renderTemplate } = useButtonContent(props, () => slots.default?.() ?? [], instance)
+const { ContentTemplate, ContentTemplateSelector, ContentTransitions, renderTemplate } = useButtonContent(props, () => slots.default?.() ?? [], instance)
 const property = (key: 'Content' | 'NavigateUri' | 'IsEnabled' | 'RequestedTheme') => {
   const source = computed(() => resolve(props[key]))
   const local = ref<unknown>(undefined)
@@ -144,8 +144,8 @@ const PresenterBackgroundSizing = computed(() => resolve(props.BackgroundSizing)
 const PresenterCornerRadius = computed(() => resolve(props.CornerRadius))
 const PresenterHorizontalAlignment = computed(() => resolve(props.HorizontalContentAlignment))
 const PresenterVerticalAlignment = computed(() => resolve(props.VerticalContentAlignment))
-provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), ContentTemplate, ContentTransitions, PresenterBackground, PresenterBackgroundSizing, PresenterBorderBrush, PresenterBorderThickness, PresenterPadding, PresenterCornerRadius, PresenterHorizontalAlignment, PresenterVerticalAlignment })
-const publicApi = proxyRefs({ IsEnabled, NavigateUri, Content, ContentTemplate, ContentTransitions, RequestedTheme, Command, CommandParameter, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Element: root, IsPressed: pressed, Focus: () => { root.value?.focus(); return IsEnabled.value } })
+provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), ContentTemplate, ContentTemplateSelector, ContentTransitions, PresenterBackground, PresenterBackgroundSizing, PresenterBorderBrush, PresenterBorderThickness, PresenterPadding, PresenterCornerRadius, PresenterHorizontalAlignment, PresenterVerticalAlignment })
+const publicApi = proxyRefs({ IsEnabled, NavigateUri, Content, ContentTemplate, ContentTemplateSelector, ContentTransitions, RequestedTheme, Command, CommandParameter, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Element: root, IsPressed: pressed, Focus: () => { root.value?.focus(); return IsEnabled.value } })
 defineExpose(publicApi)
 function onClick(event: MouseEvent) {
   if (!IsEnabled.value) { event.preventDefault(); event.stopPropagation(); return }

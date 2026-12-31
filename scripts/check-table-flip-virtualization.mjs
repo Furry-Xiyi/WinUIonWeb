@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import {createServer} from 'node:http'
+import {readFile} from 'node:fs/promises'
+import {resolve,extname,sep} from 'node:path'
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright')
+const script=`import {createApp,h,ref,resolveComponent} from 'vue';import WinUIOnWeb from '/index.js';
+const kind=new URLSearchParams(location.search).get('mode')||'flip', rows=ref(Array.from({length:1200},(_,i)=>({id:i,title:'Item '+i,detail:'Details '+i}))), index=ref(0);
+const app=createApp({setup(){window.fixture={rows,index};return()=>{const c=resolveComponent;
+if(kind==='table')return h(c('TableView'),{Height:440,MaxWidth:640,ItemsSource:rows.value,IsReadOnly:false,Columns:[{Header:'ID',Binding:'id',Width:100,FrozenEdge:'Leading'},{Header:'Title',Binding:'title',Width:300},{Header:'Details',Binding:'detail',Width:300}]});
+return h(c('FlipView'),{Width:640,Height:320,ItemsSource:rows.value,SelectedIndex:index.value,'onUpdate:SelectedIndex':i=>index.value=i,Orientation:kind==='vertical'?'Vertical':'Horizontal',FlowDirection:kind==='rtl'?'RightToLeft':'LeftToRight'})}}});app.use(WinUIOnWeb);app.mount('#root');`
+const dist=resolve('dist-lib');const server=createServer(async(req,res)=>{try{const p=new URL(req.url,'http://localhost').pathname;if(p==='/fixture')return res.writeHead(200,{'Content-Type':'text/html'}).end('<!doctype html><html class="theme-light"><head><link rel="stylesheet" href="/style.css"><script type="importmap">{"imports":{"vue":"/vue.mjs","mathlive/ssr":"/math.mjs"}}</script></head><body><div id="root"></div><script type="module" src="/fixture.mjs"></script></body></html>');if(p==='/fixture.mjs')return res.writeHead(200,{'Content-Type':'text/javascript'}).end(script);let file=resolve(dist,'.'+p);if(p==='/vue.mjs')file=resolve('node_modules/vue/dist/vue.esm-browser.prod.js');else if(p==='/math.mjs')file=resolve('node_modules/mathlive/mathlive-ssr.min.mjs');else if(!file.startsWith(dist+sep))throw Error('outside dist');const type={'.css':'text/css','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml'}[extname(file)]??'text/javascript';const bytes=await readFile(file);res.writeHead(200,{'Content-Type':type}).end(bytes)}catch{res.writeHead(404).end()}})
+await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({channel:'msedge',headless:true})
+try{const url='http://127.0.0.1:'+server.address().port+'/fixture'
+for (const mode of ['table','flip','rtl','vertical']){
+ const page=await browser.newPage({viewport:{width:1200,height:760}});const errors=[];page.on('pageerror',e=>errors.push(e.message));const start=Date.now();await page.goto(url+'?mode='+mode);await page.waitForSelector(mode==='table'?'.data-row':'.flip-view-item.selected',{timeout:60000});const mount=Date.now()-start
+ if(mode==='table'){
+  const port=page.locator('.win-scroll-viewer-viewport').first();const sample=await port.evaluate(async el=>{let prior=performance.now(),samples=[],maxRows=0;for(let i=0;i<72;i++){await new Promise(r=>requestAnimationFrame(r));let now=performance.now();samples.push(now-prior);prior=now;el.scrollTop=i*61;el.scrollLeft=i%2?50:0;maxRows=Math.max(maxRows,el.querySelectorAll('.data-row').length)}await new Promise(r=>requestAnimationFrame(r));const sorted=samples.slice(1).sort((a,b)=>a-b);return{p50:sorted[35],p95:sorted[Math.floor(sorted.length*.95)],max:Math.max(...sorted),maxRows,offset:el.scrollTop,first:el.querySelector('.data-row')?.getAttribute('aria-rowindex'),last:[...el.querySelectorAll('.data-row')].at(-1)?.getAttribute('aria-rowindex')}})
+  assert.ok(sample.offset>4000&&Number(sample.first)>50);assert.ok(Number(sample.first)<=Math.floor(sample.offset/40)+2&&Number(sample.last)>Math.floor(sample.offset/40)+10);console.log(mode,JSON.stringify({mount,sample}))
+  await port.evaluate(el=>{el.scrollTop=0;el.scrollLeft=0});await page.waitForTimeout(150);assert.equal(await page.locator('.data-row').first().getAttribute('aria-rowindex'),'2')
+  await page.getByRole('columnheader').first().click();await page.getByRole('columnheader').first().click();await page.waitForTimeout(100);assert.match(await page.locator('.data-row').first().innerText(),/1199/)
+ }else{
+  const count=await page.locator('.flip-view-item').count();if(process.env.EXPECT_EAGER!=='1')assert.ok(count<=9, 'FlipView page window exceeded 9')
+  const check=async target=>{await page.waitForTimeout(390);const result=await page.locator('.flip-view-item.selected').evaluate(el=>{const a=el.getBoundingClientRect(),p=el.closest('.win-flip-view').getBoundingClientRect();return{index:Number(el.getAttribute('aria-posinset'))-1,dx:a.left-p.left,dy:a.top-p.top,text:el.textContent}});if(process.env.EXPECT_EAGER!=='1')assert.ok(await page.locator('.flip-view-item').count()<=9);assert.equal(result.index,target);assert.ok(Math.abs(result.dx)<2&&Math.abs(result.dy)<2,JSON.stringify(result));assert.match(result.text,new RegExp('Item '+target));return result}
+  await page.evaluate(()=>window.fixture.index.value=700);await check(700);await page.evaluate(()=>window.fixture.index.value=701);await check(701);await page.evaluate(()=>window.fixture.index.value=1199);await check(1199);await page.evaluate(()=>window.fixture.index.value=0);await check(0);const after=await page.locator('.flip-view-item').count();console.log(mode,JSON.stringify({mount,count,after}))
+ }assert.deepEqual(errors,[]);await page.close()
+}
+}finally{await browser.close();await new Promise(r=>server.close(r))}

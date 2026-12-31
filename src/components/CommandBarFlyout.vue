@@ -2,11 +2,14 @@
   <span ref="anchor" class="commandbar-flyout-anchor" aria-hidden="true"></span>
   <DeclarationOutlet />
   <Teleport to="body">
+    <div v-if="isOpen && showMode==='Standard' && overlayVisible && passThroughClip" class="win-cbf-dismiss-shade overlay-visible" :style="boundsStyle" aria-hidden="true"/>
+    <div v-if="isOpen && showMode==='Standard'" ref="dismissLayer" class="win-cbf-dismiss-layer" :class="{'overlay-visible':overlayVisible&&!passThroughClip}" :style="[boundsStyle,{clipPath:passThroughClip}]" @pointerdown.prevent="Hide()"/>
     <div v-show="isPresent" ref="flyout" class="win-commandbar-flyout" :class="[themeClass, { 'is-positioning': !positioned, 'is-closing': !isOpen, 'is-expanded': expandedPresent, 'is-expanding': suppressShadow, 'has-primary': primaryCommands.length > 0, 'has-primary-labels': hasPrimaryLabels, 'expands-up': expandsUp }]" :style="flyoutStyle" :data-theme="theme" role="menu" tabindex="-1" @keydown="onKeyDown" @pointerdown.stop>
       <div class="win-cbf-layout-root"><div class="win-cbf-outer-content-root"><div class="win-cbf-content-root">
         <div v-show="primaryCommands.length || showMore" ref="primaryRoot" class="win-cbf-primary-items-root" v-acrylic-backdrop="[flyoutBackdropStyle, flyoutBackgroundStyle]" v-theme-shadow="{ Translation: 32, Theme: theme, Enabled: isOpen && primaryCommands.length > 0 && !suppressShadow }">
-          <div class="win-cbf-material-layer" data-menu-material="PrimaryItemsSystemBackdropRoot" :style="flyoutBackdropStyle" v-acrylic-brush.no-backdrop="flyoutBackdropStyle" aria-hidden="true"></div>
-          <div class="win-cbf-material-layer" data-menu-material="Background" :style="flyoutBackgroundStyle" v-acrylic-brush.no-backdrop="flyoutBackgroundStyle" aria-hidden="true"></div>
+          <SystemBackdropElement v-if="hasBackdrop && isPresent && (primaryCommands.length || showMore)" class="win-cbf-custom-backdrop" :SystemBackdrop="SystemBackdropProperty as Record<string, unknown>"/>
+          <template v-if="!hasBackdrop"><div class="win-cbf-material-layer" data-menu-material="PrimaryItemsSystemBackdropRoot" :style="flyoutBackdropStyle" v-acrylic-brush.no-backdrop="flyoutBackdropStyle" aria-hidden="true"></div>
+          <div class="win-cbf-material-layer" data-menu-material="Background" :style="flyoutBackgroundStyle" v-acrylic-brush.no-backdrop="flyoutBackgroundStyle" aria-hidden="true"></div></template>
           <div ref="primaryMount" class="win-cbf-primary-items-control" role="toolbar"></div>
           <button v-if="showMore" v-bind="moreButtonAttributes" class="commandbar-more-button win-cbf-more-button" type="button" tabindex="-1" :aria-label="moreButtonLabel" :aria-expanded="expanded" @pointerdown.prevent @click="setExpanded(!expanded)">
             <span class="commandbar-ellipsis-content"><span class="commandbar-ellipsis-icon" aria-hidden="true">&#xE712;</span></span>
@@ -14,8 +17,9 @@
         </div>
         <div v-show="expandedPresent" ref="overflowRoot" class="win-cbf-outer-overflow-content-root" v-acrylic-backdrop="[flyoutBackdropStyle, flyoutBackgroundStyle]" v-theme-shadow="{ Translation: 32, Theme: theme, Enabled: isPresent && expandedPresent && (!primaryCommands.length || !expandsUp) }">
           <div class="win-cbf-overflow-content-root">
-            <div class="win-cbf-material-layer" data-menu-material="OverflowPopupSystemBackdropRoot" :style="flyoutBackdropStyle" v-acrylic-brush.no-backdrop="flyoutBackdropStyle" aria-hidden="true"></div>
-            <div class="win-cbf-material-layer" data-menu-material="Background" :style="flyoutBackgroundStyle" v-acrylic-brush.no-backdrop="flyoutBackgroundStyle" aria-hidden="true"></div>
+            <SystemBackdropElement v-if="hasBackdrop && isPresent && expandedPresent" class="win-cbf-custom-backdrop" :SystemBackdrop="SystemBackdropProperty as Record<string, unknown>"/>
+            <template v-if="!hasBackdrop"><div class="win-cbf-material-layer" data-menu-material="OverflowPopupSystemBackdropRoot" :style="flyoutBackdropStyle" v-acrylic-brush.no-backdrop="flyoutBackdropStyle" aria-hidden="true"></div>
+            <div class="win-cbf-material-layer" data-menu-material="Background" :style="flyoutBackgroundStyle" v-acrylic-brush.no-backdrop="flyoutBackgroundStyle" aria-hidden="true"></div></template>
             <div ref="secondaryMount" class="win-cbf-secondary-items-control" role="menu"></div>
           </div>
         </div>
@@ -29,42 +33,58 @@
 import { commandBarProperty } from './commandBarRuntime';
 export default {
   PrimaryCommands: commandBarProperty('CommandBarFlyout', 'PrimaryCommands'),
-  SecondaryCommands: commandBarProperty('CommandBarFlyout', 'SecondaryCommands')
+  SecondaryCommands: commandBarProperty('CommandBarFlyout', 'SecondaryCommands'),
+  SystemBackdrop: commandBarProperty('CommandBarFlyout', 'SystemBackdrop')
 };
 </script>
 
 <script setup lang="ts">
 import { useScopedPopupTheme } from './actualTheme'
-import { computed, defineComponent, getCurrentInstance, inject, isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, unref, useAttrs, useSlots, watch, type Ref, type VNode } from 'vue';
+import { computed, defineComponent, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, unref, useAttrs, useSlots, watch, type Ref, type VNode } from 'vue';
 import { CommandPortal, commandChildren, commandCollection, commandHasIcon, flattenCommandNodes, isAppBarCommand, isCommandSeparator, isCommandToggle } from './commandBarRuntime';
 import type { CommandBarContext } from './appBarRuntime';
-import { resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlControlIdentityKey } from './xamlRuntime';
-import { contextPopupPosition, type ContextPoint, fitPopupPosition, popupBoundsFor, popupPlacementPosition, resolvePopupElement } from './popupRuntime';
+import { normalizeXamlNodes, resolveXamlResourceObject, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlControlIdentityKey } from './xamlRuntime';
+import SystemBackdropElement from './SystemBackdropElement.vue';
+import { toSystemBackdropConfig } from './systemBackdrop';
+import { contextPopupPosition, type ContextPoint, fitPopupPosition, popupBoundsFor, popupPlacementPosition, resolvePopupElement, overlayPassThroughClip, type PopupBounds } from './popupRuntime';
 import { flyoutContainsNode, hasOpenDescendantFlyout, hideDescendantFlyouts, isDescendantFlyoutOpening, nestedFlyoutLayers, registerFlyoutInputRegion, type FlyoutInputRegion } from './flyoutInput';
 import { useI18n } from './i18n';
+import { focusInitialPopupControl, getFocusOpeningInput } from './pointerInput';
 import './commandBarResources.css';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
 import { vAcrylicBackdrop, vAcrylicBrush } from './acrylicBrushVisual';
 import { vThemeShadow } from './themeShadowVisual';
 import { getThemeShadowRecipe } from './themeShadowRuntime';
 import { xamlThemeKey } from './brushCore';
+import { ElementSoundKind, useInteractionSound } from './useInteractionSound';
 
 defineOptions({ name: 'CommandBarFlyout', inheritAttrs: false });
 const props = defineProps({
   PrimaryCommands: { default: undefined }, SecondaryCommands: { default: undefined }, AlwaysExpanded: { type: [Boolean, String], default: false },
   Placement: { type: String, default: 'Top' }, ShowMode: { type: String, default: 'Standard' },
   AreOpenCloseAnimationsEnabled: { type: [Boolean, String], default: true }, ShouldConstrainToRootBounds: { type: [Boolean, String], default: true },
-  LightDismissOverlayMode: { type: String, default: 'Auto' }
+  LightDismissOverlayMode: { type: [String, Number], default: 'Auto' },
+  SystemBackdrop: { default: undefined }, AllowFocusOnInteraction: { type: [Boolean, String], default: true }, OverlayInputPassThroughElement: {default:undefined}, ElementSoundMode:{type:[String,Number],default:undefined}
 });
-const emit = defineEmits(['Opening', 'Opened', 'Closing', 'Closed', 'update:PrimaryCommands', 'update:SecondaryCommands', 'update:AlwaysExpanded', 'update:Placement', 'update:ShowMode', 'update:AreOpenCloseAnimationsEnabled', 'update:ShouldConstrainToRootBounds', 'update:LightDismissOverlayMode']);
+const emit = defineEmits(['Opening', 'Opened', 'Closing', 'Closed', 'update:PrimaryCommands', 'update:SecondaryCommands', 'update:AlwaysExpanded', 'update:Placement', 'update:ShowMode', 'update:AreOpenCloseAnimationsEnabled', 'update:ShouldConstrainToRootBounds', 'update:LightDismissOverlayMode', 'update:SystemBackdrop', 'update:AllowFocusOnInteraction', 'update:OverlayInputPassThroughElement', 'update:ElementSoundMode']);
 const instance = getCurrentInstance(); const attrs = useAttrs(); const slots = useSlots(); const { t } = useI18n();
+const sound=useInteractionSound();
 const resolve = (input: unknown) => resolveXamlValue(input, instance);
 const enabled = (input: unknown) => input !== false && input !== 'False' && input !== 'false';
 const overrides = shallowReactive<Record<string, unknown>>({});
 const value = (name: keyof typeof props) => name in overrides ? overrides[name] : resolve(props[name]);
+const declarationBackdrop=shallowRef<unknown>();
+const resolveBackdrop=(source:unknown)=>{const key=typeof source==='string'?source.match(/^\{(?:StaticResource|ThemeResource)\s+([^}]+)\}$/)?.[1]:undefined;return key?resolveXamlResourceObject(key.trim(),instance):resolve(source)};
+const SystemBackdropProperty=computed({
+  get:()=> 'SystemBackdrop' in overrides?overrides.SystemBackdrop:props.SystemBackdrop!==undefined?resolveBackdrop(props.SystemBackdrop):declarationBackdrop.value,
+  set:(next:unknown)=>{if(next!==null&&!toSystemBackdropConfig(next))throw new TypeError('CommandBarFlyout.SystemBackdrop must be a SystemBackdrop or null');overrides.SystemBackdrop=next;updateXamlBinding(props.SystemBackdrop,next,instance);emit('update:SystemBackdrop',next)}
+});
+watch(()=>resolveBackdrop(props.SystemBackdrop),()=>{delete overrides.SystemBackdrop});
+const hasBackdrop=computed(()=>!!toSystemBackdropConfig(SystemBackdropProperty.value));
 const primaryCommands = commandCollection(shallowReactive<VNode[]>([])); const secondaryCommands = commandCollection(shallowReactive<VNode[]>([])); const initialized = new Set<string>();
 const lastDeclarations = new Map<string, VNode[]>();
 const anchor = ref<HTMLElement | null>(null); const flyout = ref<HTMLElement | null>(null); const primaryRoot = ref<HTMLElement | null>(null); const overflowRoot = ref<HTMLElement | null>(null);
+const dismissLayer=ref<HTMLElement|null>(null);
 const primaryMount = ref<HTMLElement | null>(null); const secondaryMount = ref<HTMLElement | null>(null);
 type Entry = { id: number; node: VNode; host: HTMLElement; secondary: boolean; width: number };
 const retainedEntries = new Map<number, Entry>(); const nodeIds = new WeakMap<object, number>(); let nextId = 0;
@@ -93,14 +113,24 @@ const options = ref<ShowOptions | null>(null); const actualPlacement = ref('Top'
 const buttonAnchor = inject<Ref<HTMLElement | null> | null>('buttonFlyoutAnchor', null);
 const buttonController = inject<Ref<Record<string, unknown> | null> | null>('buttonFlyoutController', null);
 const showMode = computed(() => enabled(value('AlwaysExpanded')) ? 'Standard' : String(options.value?.ShowMode || value('ShowMode')));
+const overlayVisible=computed(()=>['On','1'].includes(String(value('LightDismissOverlayMode'))));
 const showMore = computed(() => primaryCommands.length > 0 && overflowNodes.value.length > 0 && !enabled(value('AlwaysExpanded')));
 const theme = useScopedPopupTheme(() => target.value);
 const themeClass = computed(() => theme.value === 'light' || theme.value === 'dark' ? `win-theme-scope theme-${theme.value}` : '');
 provide(xamlThemeKey, theme);
 provide('winuiTheme', theme);
 const flyoutLayer = ref<number | undefined>(undefined);
-const flyoutBackgroundStyle = useAcrylicBrushStyle('{ThemeResource CommandBarFlyoutBackground}', instance);
-const flyoutBackdropStyle = useAcrylicBrushStyle('{StaticResource CommandBarFlyoutSystemBackdrop}', instance);
+const overlayLayer=ref<number|undefined>();
+const rootBounds=ref<PopupBounds>({left:0,top:0,right:0,bottom:0,width:0,height:0});
+const boundsStyle=computed(()=>({left:`${rootBounds.value.left}px`,top:`${rootBounds.value.top}px`,width:`${rootBounds.value.width}px`,height:`${rootBounds.value.height}px`,zIndex:overlayLayer.value}));
+const passThroughElement=computed(()=>resolvePopupElement(value('OverlayInputPassThroughElement')));
+const passThroughClip=ref<string>();
+watch([isOpen,passThroughElement,showMode],([open,element,mode],_,onCleanup)=>{
+  if(!open||!element||mode!=='Standard'){passThroughClip.value=undefined;return}
+  let frame=0;const update=()=>{passThroughClip.value=overlayPassThroughClip(element,rootBounds.value);frame=requestAnimationFrame(update)};update();onCleanup(()=>{cancelAnimationFrame(frame);passThroughClip.value=undefined});
+},{flush:'post'});
+const flyoutBackgroundStyle = useAcrylicBrushStyle(() => hasBackdrop.value?'transparent':'{ThemeResource CommandBarFlyoutBackground}', instance);
+const flyoutBackdropStyle = useAcrylicBrushStyle(() => hasBackdrop.value?'transparent':'{StaticResource CommandBarFlyoutSystemBackdrop}', instance);
 const flyoutStyle = computed(() => {
   const shadowInsets = getThemeShadowRecipe(32, theme.value).Insets;
   return { zIndex: flyoutLayer.value, left: `${position.value.left}px`, top: `${position.value.top}px`, '--cbf-available-width': `${available.value.width}px`, '--cbf-available-height': `${available.value.height}px`, '--cbf-shadow-top-inset': `${shadowInsets.Top}px`, '--cbf-shadow-bottom-inset': `${shadowInsets.Bottom}px` };
@@ -124,7 +154,10 @@ const DeclarationOutlet = defineComponent({
         collection.splice(0, collection.length, ...commands); initialized.add(name); lastDeclarations.set(name, commands);
       }
     }
-    return null;
+    const marker=nodes.find(node=>(node.type as {__commandBarProperty?:string}).__commandBarProperty==='SystemBackdrop');
+    const definition=marker?commandChildren(marker)[0]:undefined;
+    const descriptor=definition?normalizeXamlNodes([definition],instance)[0]:undefined;
+    return descriptor?h(descriptor.type as any,{...descriptor.props,ref:(next:unknown)=>{declarationBackdrop.value=next}}):null;
   }; }
 });
 
@@ -134,7 +167,7 @@ const inputRegion: FlyoutInputRegion = {
   get IsOpen() { return isOpen.value; },
   get Target() { return target.value; },
   get Presenter() { return flyout.value; },
-  DismissLayer: null,
+  get DismissLayer() {return dismissLayer.value},
   Hide
 };
 const unregisterInputRegion = registerFlyoutInputRegion(inputRegion);
@@ -253,6 +286,7 @@ const updatePosition = async () => {
   if (!isPresent.value || !flyout.value || !target.value) return;
   const version = ++positionGeneration; const placementTarget = target.value; const presenter = flyout.value;
   const bounds = popupBoundsFor(placementTarget, enabled(value('ShouldConstrainToRootBounds')));
+  rootBounds.value=bounds;
   available.value = { width: Math.max(0, bounds.width - 8), height: Math.max(0, bounds.height - 8) }; await nextTick();
   if (unmounted || version !== positionGeneration || !isPresent.value || flyout.value !== presenter || target.value !== placementTarget) return;
   mountCommands();
@@ -273,24 +307,26 @@ const focusable = (root: HTMLElement | null) => Array.from(root?.querySelectorAl
 async function ShowAt(placementTarget?: unknown, showOptions?: ShowOptions) {
   const element = resolvePopupElement(placementTarget) || buttonAnchor?.value || anchor.value?.parentElement || null;
   if (!element || unmounted) return;
+  const openingInput = getFocusOpeningInput();
   const version = ++generation; expandGeneration += 1; stopAnimations(); stopExpansion();
   suppressShadow.value = false;
   if (!isOpen.value) previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   target.value = element; options.value = showOptions ?? null;
-  flyoutLayer.value = nestedFlyoutLayers(inputRegion)?.presenter;
+  const layers=nestedFlyoutLayers(inputRegion);flyoutLayer.value=layers?.presenter;overlayLayer.value=layers?.overlay;
   const shouldExpand = enabled(value('AlwaysExpanded')) || !primaryCommands.length || showMode.value === 'Standard';
   expanded.value = shouldExpand; expandedPresent.value = shouldExpand && overflowNodes.value.length > 0;
   if (isOpen.value) { await updatePosition(); return; }
   window.dispatchEvent(new CustomEvent('winui-flyout-opening', { detail: api }));
-  raise('Opening'); isOpen.value = true; isPresent.value = true; positioned.value = false; await nextTick(); observeCommandFlyout(); await updatePosition();
+  raise('Opening');sound.play(ElementSoundKind.Show,element,value('ElementSoundMode')); isOpen.value = true; isPresent.value = true; positioned.value = false; await nextTick(); observeCommandFlyout(); await updatePosition();
   if (version !== generation || unmounted || !isOpen.value) return;
   resizeObserver?.disconnect(); if (flyout.value) resizeObserver?.observe(flyout.value); resizeObserver?.observe(element);
-  if (showMode.value === 'Standard') (focusable(primaryRoot.value)[0] || focusable(overflowRoot.value)[0] || flyout.value)?.focus({ preventScroll: true });
+  if (showMode.value === 'Standard' && enabled(value('AllowFocusOnInteraction'))) focusInitialPopupControl(openingInput !== 'keyboard' ? flyout.value : focusable(primaryRoot.value)[0] || focusable(overflowRoot.value)[0], flyout.value, openingInput, true);
   const finished = animateOpacity(true); raise('Opened'); await finished; if (version === generation) stopAnimations();
 }
 function Hide(restoreFocus = true) {
   if (!isOpen.value) return;
   const args = { Cancel: false }; raise('Closing', args); if (args.Cancel) return;
+  sound.play(ElementSoundKind.Hide,target.value,value('ElementSoundMode'));
   const ownedFocus = flyoutContainsNode(inputRegion, document.activeElement);
   hideDescendantFlyouts(inputRegion);
   const version = ++generation; expandGeneration += 1; const opacityHost = primaryRoot.value ?? overflowRoot.value; const opacity = opacityHost ? getComputedStyle(opacityHost).opacity : undefined; stopAnimations(); freezeExpansion(); suppressShadow.value = true; isOpen.value = false; resizeObserver?.disconnect();
@@ -326,17 +362,20 @@ const onKeyDown = (event: KeyboardEvent) => {
   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); Hide(); return; }
   const inOverflow = overflowRoot.value?.contains(event.target as Node); const root = inOverflow ? overflowRoot.value : primaryRoot.value;
   const items = focusable(root); const index = items.indexOf(document.activeElement as HTMLElement);
-  if (!inOverflow && event.key === 'ArrowDown' && overflowNodes.value.length) { event.preventDefault(); void setExpanded(true).then(() => focusable(overflowRoot.value)[0]?.focus({ preventScroll: true })); return; }
+  const keyboardFocus = (element: HTMLElement | undefined) => element?.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+  if (!inOverflow && event.key === 'ArrowDown' && overflowNodes.value.length) { event.preventDefault(); void setExpanded(true).then(() => keyboardFocus(focusable(overflowRoot.value)[0])); return; }
   const keys = inOverflow ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
-  if ([...keys, 'Home', 'End'].includes(event.key) && items.length) { event.preventDefault(); const destination = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === keys[0] ? -1 : 1) + items.length) % items.length; items[destination].focus({ preventScroll: true }); return; }
+  if ([...keys, 'Home', 'End'].includes(event.key) && items.length) { event.preventDefault(); const backwards = event.key === keys[0]; const destination = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : index < 0 ? backwards ? items.length - 1 : 0 : (index + (backwards ? -1 : 1) + items.length) % items.length; keyboardFocus(items[destination]); return; }
   if (event.key === 'Tab' && showMode.value === 'Standard') {
-    const all = focusable(flyout.value); const active = all.indexOf(document.activeElement as HTMLElement); if (all.length && (event.shiftKey && active <= 0 || !event.shiftKey && active === all.length - 1)) { event.preventDefault(); all[event.shiftKey ? all.length - 1 : 0].focus({ preventScroll: true }); }
+    const all = focusable(flyout.value); const active = all.indexOf(document.activeElement as HTMLElement); if (all.length && (event.shiftKey && active <= 0 || !event.shiftKey && active === all.length - 1)) { event.preventDefault(); keyboardFocus(all[event.shiftKey ? all.length - 1 : 0]); }
   }
 };
 const onPointerDown = (event: PointerEvent) => {
   if (!isOpen.value) return;
   if (flyoutContainsNode(inputRegion, event.target as Node | null)) { lastInsidePointer = performance.now(); return; }
+  if(passThroughElement.value?.contains(event.target as Node)){Hide(false);return}
   if (target.value?.contains(event.target as Node)) return;
+  if(showMode.value==='Standard'){event.preventDefault();Hide();return}
   Hide(false);
 };
 const onGlobalKeyDown = (event: KeyboardEvent) => {
@@ -351,7 +390,7 @@ const onOtherOpening = (event: Event) => {
 };
 const onButtonClick = () => { void ShowAt(buttonAnchor?.value); };
 for (const name of Object.keys(props) as (keyof typeof props)[]) {
-  if (name === 'PrimaryCommands' || name === 'SecondaryCommands') continue;
+  if (name === 'PrimaryCommands' || name === 'SecondaryCommands' || name === 'SystemBackdrop') continue;
   Object.defineProperty(api, name, { enumerable: true, get: () => value(name), set: next => { overrides[name] = next; updateXamlBinding(props[name], next, instance); emit(`update:${name}`, next); onViewport(); } });
   watch(() => resolve(props[name]), () => { delete overrides[name]; onViewport(); });
 }
@@ -361,6 +400,7 @@ for (const name of ['PrimaryCommands', 'SecondaryCommands'] as const) {
   watch(() => { const source = resolve(props[name]); return Array.isArray(source) ? [...source] : undefined; }, next => { if (next) collection.splice(0, collection.length, ...next.filter(isVNode)); });
 }
 Object.defineProperty(api, 'IsOpen', { enumerable: true, get: () => isOpen.value }); Object.defineProperty(api, 'Target', { enumerable: true, get: () => target.value });
+Object.defineProperty(api,'SystemBackdrop',{enumerable:true,get:()=>SystemBackdropProperty.value,set:next=>{SystemBackdropProperty.value=next}});
 onMounted(() => {
   mountCommands();
   resizeObserver = new ResizeObserver(onViewport);

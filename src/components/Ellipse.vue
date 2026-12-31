@@ -1,5 +1,7 @@
 <template>
-  <div ref="root" class="win-ellipse" v-acrylic-brush="ellipseStyle" :class="attrs.class" :style="ellipseStyle" v-bind="forwardedAttrs">
+  <div ref="root" class="win-ellipse" v-acrylic-brush="ellipseStyle" v-radial-gradient-brush="usesPaint ? null : fill" :class="attrs.class" :style="ellipseStyle" v-bind="forwardedAttrs">
+    <PropertyOutlet />
+    <PaintVisual v-if="usesPaint"/>
     <Image
       v-if="imageBrush"
       class="win-ellipse-image-fill"
@@ -14,19 +16,24 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, onBeforeUnmount, onMounted, provide, reactive, ref, useAttrs, watch, type CSSProperties } from 'vue'
+import { computed, defineComponent, h, getCurrentInstance, onBeforeUnmount, onMounted, provide, reactive, ref, useAttrs, useSlots, watch, type CSSProperties } from 'vue'
 import Image from './Image.vue'
+import { closedShapeStrokeProps, closedShapeStroke, ellipseStrokePath, triangleDashCaps } from './closedShapeStroke'
 import { alignment, cssLength, xamlThickness } from './layout'
 import { resolveXamlResourceObject, resolveXamlValue, xamlScopeKey } from './xamlRuntime'
 import { resolveBrushStyle } from './AcrylicBrush'
+import { vRadialGradientBrush, isGradientBrush, gradientPaint } from './RadialGradientVisual'
+import { imageBrushPaint } from './imageBrushPaint'
+import { isSolidColorBrush, cssColor, isAcrylicBrush } from './brushCore'
+import { isImageBrush } from './ImageBrush'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
+  ...closedShapeStrokeProps,
   Fill: { type: [String, Object], default: '' },
   Stroke: { type: [String, Object], default: '' },
   StrokeThickness: { type: [String, Number], default: '' },
-  StrokeDashArray: { type: [String, Array], default: '' },
   Width: { type: [String, Number], default: '' },
   Height: { type: [String, Number], default: '' },
   MinWidth: { type: [String, Number], default: '' },
@@ -40,6 +47,8 @@ const props = defineProps({
   Visibility: { type: String, default: 'Visible' }
 })
 const attrs = useAttrs()
+const slots=useSlots()
+const PropertyOutlet=defineComponent({setup:()=>()=>{slots.default?.();return null}})
 const instance = getCurrentInstance()
 const root = ref<HTMLElement | null>(null)
 const fill = computed(() => {
@@ -50,11 +59,37 @@ const fill = computed(() => {
     ? resolveXamlResourceObject(resourceKey, instance)
     : resolveXamlValue(props.Fill, instance)
 })
-const imageBrush = computed(() => fill.value && typeof fill.value === 'object' && 'ImageSource' in fill.value
+const imageBrush = computed(() => fill.value && typeof fill.value === 'object' && !isImageBrush(fill.value) && 'ImageSource' in fill.value
   ? fill.value as { ImageSource: unknown; Stretch?: unknown }
   : null)
 const fillSize = ref<{ width: number; height: number } | null>(null)
 const stroke = computed(() => resolveXamlValue(props.Stroke, instance))
+const usesPaint = computed(() => isGradientBrush(stroke.value) || isImageBrush(stroke.value) || (Boolean(stroke.value)&&closedShapeStroke(props,v=>resolveXamlValue(v,instance),strokeInset.value).dash.length>0))
+const outerSize = ref({width:0,height:0})
+const PaintVisual = defineComponent({setup:()=>()=>{
+  const {width,height}=outerSize.value, thickness=strokeInset.value
+  const rx=Math.max(0,(width-thickness)/2),ry=Math.max(0,(height-thickness)/2)
+  const defs:import('vue').VNode[]=[]
+  const paint=(brush:unknown,property:string)=>{
+    if(isGradientBrush(brush)||isImageBrush(brush)){
+      const inset=property==='stroke'?0:thickness/2
+      const bounds={X:inset,Y:inset,Width:Math.max(0,width-inset*2),Height:Math.max(0,height-inset*2)}
+      const id='ellipse-'+instance?.uid+'-'+property
+      const result=isImageBrush(brush)?imageBrushPaint(brush,id,bounds):gradientPaint(brush,id,bounds)
+      defs.push(result.definition)
+      return {color:result.paint,opacity:result.opacity}
+    }
+    if(isSolidColorBrush(brush))return {color:cssColor(brush.Color),opacity:brush.Opacity}
+    return {color:typeof brush==='string'&&brush?cssColor(brush):'none',opacity:1}
+  }
+  const paintedFill=paint(fill.value,'fill'),paintedStroke=paint(stroke.value,'stroke')
+  const line=closedShapeStroke(props,v=>resolveXamlValue(v,instance),thickness)
+  const triangles=line.cap==='Triangle'&&paintedStroke.color!=='none'?triangleDashCaps(ellipseStrokePath(width/2,height/2,rx,ry),line.dash,line.offset,thickness):''
+
+  return h('svg',{class:'win-ellipse-paint',width:'100%',height:'100%','aria-hidden':'true',focusable:'false'},[
+    h('defs',defs),h('ellipse',{cx:width/2,cy:height/2,rx,ry,fill:paintedFill.color,'fill-opacity':paintedFill.opacity,stroke:paintedStroke.color,'stroke-opacity':paintedStroke.opacity,'stroke-width':thickness,...line.attrs}),triangles?h('path',{class:'win-shape-triangle-dash-caps',d:triangles,fill:paintedStroke.color,'fill-opacity':paintedStroke.opacity}):null
+  ])
+}})
 const numericDimension = (input: unknown) => {
   const resolved = resolveXamlValue(input, instance)
   const number = Number(resolved)
@@ -82,6 +117,8 @@ function measureFill() {
   const element = root.value
   if (!element) return
   const computedStyle = getComputedStyle(element)
+  const outerWidth=Number.parseFloat(computedStyle.width)||element.offsetWidth,outerHeight=Number.parseFloat(computedStyle.height)||element.offsetHeight
+  if(outerSize.value.width!==outerWidth||outerSize.value.height!==outerHeight)outerSize.value={width:outerWidth,height:outerHeight}
   const inset = (name: string) => Number.parseFloat(computedStyle.getPropertyValue(name)) || 0
   // An ImageBrush never contributes its source dimensions to Shape's measure.
   // Image receives the arranged fill region after the shape's stroke insets.
@@ -121,11 +158,11 @@ const ellipseStyle = computed(() => {
     maxWidth: cssLength(resolveXamlValue(props.MaxWidth, instance)) || undefined,
     maxHeight: cssLength(resolveXamlValue(props.MaxHeight, instance)) || undefined,
     margin: xamlThickness(resolveXamlValue(props.Margin, instance)) || undefined,
-    ...resolveBrushStyle(fill.value, instance),
+    ...((usesPaint.value || isGradientBrush(fill.value)) && !isAcrylicBrush(fill.value) ? { background: 'transparent' } : resolveBrushStyle(fill.value, instance)),
     boxSizing: 'border-box',
     borderRadius: '50%'
   }
-  if (strokeColor) {
+  if (strokeColor && !usesPaint.value) {
     style.borderStyle = 'solid'
     style.borderColor = String(strokeColor)
     style.borderWidth = strokeThickness || '1px'
@@ -142,5 +179,6 @@ const ellipseStyle = computed(() => {
 
 <style scoped>
 .win-ellipse { display: block; position: relative; overflow: hidden; box-sizing: border-box; min-width: 0; min-height: 0; flex: 0 0 auto; }
+.win-ellipse-paint { position:absolute; inset:0; display:block; pointer-events:none; }
 .win-ellipse-image-fill { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 </style>

@@ -38,19 +38,21 @@
 </template>
 
 <script>
-import { CollectionItemTemplate, CollectionLayout } from './CollectionProperties'
+import { CollectionItemTemplate, CollectionLayout, CollectionItemTransitionProvider } from './CollectionProperties'
 
 export default {
   ItemTemplate: CollectionItemTemplate,
-  Layout: CollectionLayout
+  Layout: CollectionLayout,
+  ItemTransitionProvider: CollectionItemTransitionProvider
 }
 </script>
 
 <script setup>
 import { useInteractionSound } from './useInteractionSound'
 const soundFocus = useInteractionSound().focus
-import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, toRaw, useAttrs, useSlots, watch } from 'vue';
+import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, toRaw, useAttrs, useSlots, watch } from 'vue';
 import ScrollView from './ScrollView.vue';
+import { useItemTransitionProvider, useItemCollectionTransitions } from './itemCollectionTransitions';
 import TextBlock from './TextBlock.vue';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
 import { vAcrylicBrush } from './acrylicBrushVisual';
@@ -64,6 +66,7 @@ const props = defineProps({
   ItemTemplate: { type: [String, Object, Function], default: undefined },
   ItemTemplateSelector: { type: [String, Object, Function], default: undefined },
   Layout: { type: [String, Object], default: 'StackLayout' },
+  ItemTransitionProvider: { type: [String, Object], default: undefined },
   SelectionMode: {
     type: String,
     default: 'Single',
@@ -126,7 +129,9 @@ const directChildren = (node) => {
   if (Array.isArray(node.children)) return node.children;
   if (node.children && typeof node.children === 'object') {
     const slot = node.children.default;
-    return typeof slot === 'function' ? slot() : [];
+    if (typeof slot !== 'function') return [];
+    const content = slot();
+    return Array.isArray(content) ? content : content == null ? [] : [content];
   }
   return [];
 };
@@ -175,11 +180,13 @@ const layoutNodes = computed(() => {
 // MaximumRowsOrColumns to -1 (unlimited); LinedFlowLayout defaults LineHeight to
 // NaN (content driven) and falls back to a 1.0 aspect ratio when no
 // ItemsInfoRequested handler supplies one.
+import { useWrapLayout } from './wrapLayoutRuntime'
+const namedLayout = useWrapLayout(() => instance?.vnode.props?.Layout == null ? layoutNodes.value[0] : undefined,instance)
 const normalizedLayout = computed(() => {
   const boundLayout = resolveXamlValue(props.Layout, instance);
   const boundDescriptor = typeof boundLayout === 'object' && boundLayout !== null ? boundLayout : null;
   const matchingNode = layoutNodes.value.find((node) => typeNameOf(node) === boundLayout);
-  const rawLayout = boundDescriptor
+  const rawLayout = namedLayout.value ?? boundDescriptor
     ?? (matchingNode ? getLayoutDescriptor([matchingNode]) : layoutNodes.value.length ? getLayoutDescriptor([layoutNodes.value[0]]) : boundLayout);
   const source = typeof rawLayout === 'object' && rawLayout !== null
     ? Object.fromEntries(Object.entries(rawLayout).map(([key, value]) => [key, resolveXamlValue(value, instance)]))
@@ -187,7 +194,7 @@ const normalizedLayout = computed(() => {
 
   return {
     Type: source.Type ?? 'StackLayout',
-    Orientation: source.Orientation ?? (source.Type === 'UniformGridLayout' ? 'Horizontal' : 'Vertical'),
+    Orientation: source.Orientation ?? (['UniformGridLayout','WrapLayout'].includes(String(source.Type)) ? 'Horizontal' : 'Vertical'),
     Spacing: Number(source.Spacing ?? 0),
     MinItemWidth: source.MinItemWidth === undefined ? NaN : Number(source.MinItemWidth),
     MinItemHeight: source.MinItemHeight === undefined ? NaN : Number(source.MinItemHeight),
@@ -228,6 +235,8 @@ const repeaterStyle = computed(() => {
   // PART_ScrollView, so it participates in the scrollable content extent.
   style.margin = xamlThickness(resolveXamlValue(props.Padding, instance));
   if (isUniformGridLayout.value) Object.assign(style, uniformGrid.value.style);
+  const plan = virtualPlan.value;
+  if (plan) Object.assign(style, { position: 'relative', display: 'block', width: plan.horizontal ? `${plan.extent}px` : 'auto', height: plan.horizontal ? `${plan.crossSize}px` : `${plan.extent}px` });
   return style;
 });
 
@@ -295,15 +304,26 @@ const rootStyle = computed(() => {
 let realizationKey = 0;
 const createRecord = item => ({ item, key: ++realizationKey });
 const realizedItems = shallowRef(items.value.map(createRecord));
+const recordIndices = computed(() => new Map(realizedItems.value.map((record, index) => [record.key, index])));
 const selectedIndices = ref([]);
+const selectedIndexSet = computed(() => new Set(selectedIndices.value));
 const selectedItemsValue = computed(() => selectedIndices.value.map(index => realizedItems.value[index]?.item));
 function isSameItem(left, right) { return toRaw(left) === toRaw(right); }
 const indicesFromValues = values => {
-  const used = new Set();
+  if (!values.length) return [];
+  const pools = new Map(), cursors = new Map();
+  realizedItems.value.forEach((entry, index) => {
+    const identity = toRaw(entry.item);
+    if (typeof identity === 'number' && Number.isNaN(identity)) return;
+    let pool = pools.get(identity);
+    if (!pool) pools.set(identity, pool = []);
+    pool.push(index);
+  });
   return values.flatMap(value => {
-    const index = realizedItems.value.findIndex((entry, candidate) => !used.has(candidate) && isSameItem(entry.item, value));
-    if (index < 0) return [];
-    used.add(index);
+    const identity = toRaw(value), cursor = cursors.get(identity) ?? 0;
+    const index = pools.get(identity)?.[cursor];
+    if (index === undefined) return [];
+    cursors.set(identity, cursor + 1);
     return [index];
   });
 };
@@ -320,7 +340,7 @@ watch(boundSelection, selected => {
   const indices = indicesFromValues(selected.filter(item => item != null));
   selectedIndices.value = resolvedSelectionMode.value === 'Single' ? indices.slice(0, 1) : indices;
 }, { immediate: true });
-const isSelectedIndex = index => selectedIndices.value.includes(index);
+const isSelectedIndex = index => selectedIndexSet.value.has(index);
 
 // --- LinedFlowLayout measurement -------------------------------------------
 // The layout measures each item with an infinite width at the actual line
@@ -331,9 +351,15 @@ const naturalImageSizes = new Map();
 // invalidate the cached template metrics once a ratio becomes known.
 const imageMetricsVersion = ref(0);
 const itemWidthCache = new Map();
+let metricsTemplateNodes;
 const templateMetricsFor = (item) => {
   // Reading the version keeps the cached metrics reactive to late image loads.
   void imageMetricsVersion.value;
+  const nodes = activeTemplateNodes.value;
+  if (metricsTemplateNodes !== nodes) {
+    metricsTemplateNodes = nodes;
+    itemWidthCache.clear();
+  }
   const cached = itemWidthCache.get(item);
   if (cached) return cached;
   let width = NaN;
@@ -370,7 +396,7 @@ const templateMetricsFor = (item) => {
       visit(directChildren(node));
     }
   };
-  visit(activeTemplateNodes.value);
+  visit(nodes);
   const metrics = { width, minWidth, maxWidth, aspectRatio };
   itemWidthCache.set(item, metrics);
   return metrics;
@@ -405,7 +431,8 @@ const measureImageRatios = () => {
 // ComputeLineShrinkFactor.
 const linedFlowLines = computed(() => {
   const layout = normalizedLayout.value;
-  const availableWidth = repeaterWidth.value;
+  const declaredWidth = Number(resolveXamlValue(props.Width, instance));
+  const availableWidth = repeaterWidth.value || (Number.isFinite(declaredWidth) ? Math.max(0, declaredWidth) : 0);
   const spacing = layout.MinItemSpacing;
   const lineHeight = Number.isNaN(layout.LineHeight) ? 0 : layout.LineHeight;
   if (!availableWidth || !lineHeight || !items.value.length) return [];
@@ -479,8 +506,13 @@ const linedFlowLines = computed(() => {
   });
 });
 
+const linedFlowItemLines = computed(() => {
+  const result = [];
+  for (const line of linedFlowLines.value) for (let i = 0; i < line.count; i++) result[line.start + i] = line;
+  return result;
+});
 const linedFlowStyleFor = (index) => {
-  const line = linedFlowLines.value.find((entry) => index >= entry.start && index < entry.start + entry.count);
+  const line = linedFlowItemLines.value[index];
   if (!line) return undefined;
   const width = line.itemWidths[index - line.start];
   return { width: `${width}px`, height: `${line.lineHeight}px`, flex: `0 0 ${width}px` };
@@ -522,7 +554,7 @@ const uniformGrid = computed(() => {
   } else {
     style.gridTemplateColumns = `repeat(${itemsPerLine}, minmax(${itemWidth}px, max-content))`;
   }
-  return { style, columns: itemsPerLine };
+  return { style, columns: itemsPerLine, columnWidth };
 });
 
 // The active layout owns each realized element's box.
@@ -548,11 +580,11 @@ const focusable = index => {
   return typeof item !== 'object' || (item.IsTabStop !== false && item.IsTabStop !== 'False'
     && item.Visibility !== 'Collapsed' && item.Visibility !== 'Hidden');
 };
+const rovingItemIndex = computed(() => focusable(currentItemIndex.value) ? currentItemIndex.value : realizedItems.value.findIndex((_, candidate) => focusable(candidate)));
 const itemTabIndex = index => {
   if (!focusable(index) || resolveXamlValue(props.IsTabStop, instance) === false
     || (!isSelectionEnabled.value && !resolvedIsItemInvokedEnabled.value)) return -1;
-  const current = focusable(currentItemIndex.value) ? currentItemIndex.value
-    : realizedItems.value.findIndex((_, candidate) => focusable(candidate));
+  const current = rovingItemIndex.value;
   return index === current ? 0 : -1;
 };
 const normalizedIndices = values => [...new Set(values.filter(index => Number.isInteger(index)
@@ -679,9 +711,15 @@ const handleContainerItemInvoked = (index, trigger, event) => {
 // existing item-based callbacks are scoped to this realized element's index.
 const RealizedItem = defineComponent({
   name: 'ItemsViewItemTemplate',
-  props: { Entry: { type: Object, required: true } },
+  props: { Entry: { type: Object, required: true }, Active: { type: Boolean, default: true } },
   setup(itemProps) {
-    const index = () => realizedItems.value.findIndex(entry => entry.key === itemProps.Entry.key);
+    const index = () => recordIndices.value.get(itemProps.Entry.key) ?? -1;
+    let realizedElement;
+    watch(() => [itemProps.Entry.key, itemProps.Active], () => {
+      // Reassigning a visual-only slot must not carry over a pressed/hovered
+      // visual from the old logical item (pointer cancellation is idempotent).
+      if (realizedElement?.matches?.('.SelectedPressed,.UnselectedPressed,.SelectedPointerOver,.UnselectedPointerOver')) realizedElement.dispatchEvent(new Event('pointercancel'));
+    });
     let preparedSelection = false;
     const onElementPrepared = node => {
       if (preparedSelection || !isSelectionEnabled.value) return;
@@ -693,11 +731,11 @@ const RealizedItem = defineComponent({
         || (node?.props?.IsSelected !== undefined && resolveXamlValue(node.props.IsSelected, instance, scope) === true);
       if (initiallySelected) selectProgrammatically(index());
     };
-    provide(xamlItemContextKey, itemProps.Entry.item);
+    provide(xamlItemContextKey, computed(() => itemProps.Entry.item));
     provide(itemsViewItemContextKey, {
       get index() { return index(); },
       geometry: () => containerGeometry(index()),
-      tabIndex: () => itemTabIndex(index())
+      tabIndex: () => itemProps.Active ? itemTabIndex(index()) : -1
     });
     provide(itemContainerControllerKey, {
       isEnabled: () => itemEnabled(index()),
@@ -725,6 +763,8 @@ const RealizedItem = defineComponent({
             root.props = { ...root.props, onVnodeMounted: vnode => { previous?.(vnode); onElementPrepared(vnode); } };
           }
         }
+        const plan = virtualPlan.value;
+        if (plan && materialized.length === 1) return cloneVNode(materialized[0], { 'data-items-view-index': itemProps.Active ? index() : undefined, 'aria-hidden': itemProps.Active ? undefined : 'true', 'aria-posinset': itemProps.Active ? index() + 1 : undefined, 'aria-setsize': itemProps.Active ? realizedItems.value.length : undefined, style: itemProps.Active ? plan.style(index()) : { display: 'none' }, onVnodeMounted: vnode => { realizedElement = vnode.el; } });
         return h(Fragment, materialized);
       }
       if (typeof item?.[itemsViewElementKey] === 'function') {
@@ -742,7 +782,7 @@ const RealizedItem = defineComponent({
 });
 const ItemsOutlet = defineComponent({
   name: 'ItemsViewItemsOutlet',
-  setup() { return () => h(Fragment, realizedItems.value.map(entry => h(RealizedItem, { Entry: entry, key: entry.key }))); }
+  setup() { return () => h(Fragment, renderEntries.value.map(({entry,key,active}) => h(RealizedItem, { Entry: entry, Active: active, key }))); }
 });
 
 const activeTemplateNodes = computed(() => {
@@ -756,10 +796,131 @@ const activeTemplateNodes = computed(() => {
   return itemTemplateNodes.value;
 });
 
+// Only deterministic templates are windowed. Intrinsically sized templates,
+// explicit initialization, and custom transition providers retain normal layout.
+const numericLength = value => typeof value === 'number' ? value : typeof value === 'string' && /^\d+(?:\.\d+)?(?:px)?$/.test(value.trim()) ? parseFloat(value) : NaN;
+// Only display-only templates may be reassigned without leaking editable or
+// named control state. Other templates keep their original persistent instances.
+const displayOnlyTemplate = computed(() => {
+  const allowed = new Set(['ItemContainer', 'TextBlock', 'FontIcon', 'SymbolIcon', 'Border', 'Grid', 'StackPanel', 'Rectangle', 'Ellipse']);
+  const safe = node => !node || typeof node !== 'object' || (allowed.has(typeNameOf(node)) &&
+    !Object.keys(node.props ?? {}).some(key => key === 'ref' || key === 'Name' || key === 'x:Name' || key === 'IsTextSelectionEnabled' || key.startsWith('on')) && directChildren(node).every(safe));
+  return activeTemplateNodes.value.every(safe);
+});
+const virtualPlan = computed(() => {
+  const count = realizedItems.value.length;
+  if (count < 80 || props.ItemTemplateSelector || props.ItemTransitionProvider || localTransitionProvider.value !== undefined || slotNodes.value.some(node => getCollectionProperty(node) === 'itemTransitionProvider')) return null;
+  const nodes = activeTemplateNodes.value, p = nodes[0]?.props ?? {};
+  if (nodes.length !== 1 || typeNameOf(nodes[0]) !== 'ItemContainer' || !displayOnlyTemplate.value) return null;
+  if (p.IsSelected !== undefined || p.style || p.class || p.Style || p.Margin || p.MinWidth || p.MaxWidth || p.MinHeight || p.MaxHeight || p.Visibility || items.value.some(i => i && typeof i === 'object' && (i.IsSelected || i.Visibility))) return null;
+  const l = normalizedLayout.value;
+  const horizontal = isStackLayout.value && l.Orientation === 'Horizontal';
+  const bound = numericLength(resolveXamlValue(horizontal ? props.Width : props.Height, instance));
+  if (!(bound > 0)) return null;
+  const w = numericLength(p.Width), h = numericLength(p.Height);
+  let stride, columns = 1, crossSize, extent, style, variableRows, itemOffsets;
+  if (isStackLayout.value && h > 0 && w > 0) {
+    stride = (horizontal ? w : h) + l.Spacing;
+    crossSize = horizontal ? h : w;
+    extent = count * stride - l.Spacing;
+    style = i => ({ position: 'absolute', insetInlineStart: `${horizontal ? i * stride : 0}px`, top: `${horizontal ? 0 : i * stride}px` });
+  } else if (isUniformGridLayout.value && l.Orientation === 'Horizontal' && h > 0 && w > 0) {
+    columns = uniformGrid.value.columns;
+    const cw = uniformGrid.value.columnWidth;
+    const rh = Math.max(h, Number.isFinite(l.MinItemHeight) ? l.MinItemHeight : 0);
+    if (!(cw >= w)) return null;
+    stride = rh + l.MinRowSpacing;
+    extent = Math.ceil(count / columns) * stride - l.MinRowSpacing;
+    style = i => ({ position: 'absolute', insetInlineStart: `${(i % columns)*(cw + l.MinColumnSpacing)}px`, top: `${Math.floor(i / columns)*stride}px`, width: `${w}px`, height: `${h}px` });
+  } else if (isLinedFlowLayout.value && l.LineHeight > 0 && w > 0 && h > 0 && ['Start', undefined].includes(l.ItemsJustification)) {
+    const lines = linedFlowLines.value;
+    if (!lines.length) return null;
+    stride = l.LineHeight + l.LineSpacing;
+    extent = lines.length * stride - l.LineSpacing;
+    variableRows = lines;
+    columns = lines.reduce((max, line) => Math.max(max, line.count), 1);
+    itemOffsets = [];
+    const positions = [];
+    lines.forEach((line, row) => {
+      let x = 0;
+      line.itemWidths.forEach((width, i) => {
+        itemOffsets[line.start + i] = row * stride;
+        positions[line.start + i] = x;
+        x += width + l.MinItemSpacing;
+      });
+    });
+    style = i => ({ position: 'absolute', insetInlineStart: `${positions[i]}px`, top: `${itemOffsets[i]}px` });
+  } else return null;
+  if (!(stride > 0) || !Number.isFinite(extent)) return null;
+  return { horizontal, bound, stride, columns, crossSize, extent, style, variableRows, offset: i => itemOffsets?.[i] ?? Math.floor(i / columns) * stride };
+});
+const scrollPosition = shallowRef({ offset: 0, size: 0 });
+const visibleRecords = computed(() => {
+  const plan = virtualPlan.value, records = realizedItems.value;
+  if (!plan) return records;
+  const {offset,size} = scrollPosition.value;
+  const effectiveSize = size || plan.bound;
+  const firstRow = Math.max(0,Math.floor((offset-effectiveSize)/plan.stride));
+  const lastRow = Math.ceil((offset+effectiveSize*2.5)/plan.stride);
+  const start = Math.min(records.length-1, plan.variableRows ? plan.variableRows[firstRow]?.start ?? records.length : firstRow * plan.columns);
+  const end = Math.min(records.length, plan.variableRows ? plan.variableRows[lastRow]?.start ?? records.length : lastRow * plan.columns);
+  const result = records.slice(start,end);
+  const pinned = rovingItemIndex.value;
+  if (pinned >= 0 && (pinned < start || pinned >= end)) {
+    if (pinned < start) result.unshift(records[pinned]); else result.push(records[pinned]);
+  }
+  return result;
+});
+// Recycle display-only templates, not data templates with interactive controls,
+// declared refs, named elements or custom events. Keep the roving item pinned
+// and never reassign its slot while another item is focused on it.
+let recycleCache = [];
+const renderEntries = computed(() => {
+  if (!virtualPlan.value) {
+    recycleCache = [];
+    return visibleRecords.value.map(entry => ({entry,key:entry.key,active:true}));
+  }
+  const plan = virtualPlan.value, records = realizedItems.value;
+  const size = scrollPosition.value.size || plan.bound;
+  const capacity = Math.min(records.length, Math.max(8, Math.ceil(size * 4 / plan.stride + 4) * plan.columns));
+  const pinned = rovingItemIndex.value;
+  const slots = new Map(), overflow = [];
+  for (const entry of visibleRecords.value) {
+    const index = recordIndices.value.get(entry.key), slot = index % capacity;
+    if (index !== pinned && pinned >= 0 && pinned % capacity === slot) overflow.push({entry,key:`overflow:${entry.key}`,active:true});
+    else slots.set(slot, entry);
+  }
+  const next = Array.from({length:capacity}, (_,slot) => {
+    const active = slots.has(slot);
+    let entry = slots.get(slot) ?? recycleCache[slot];
+    if (!entry || !recordIndices.value.has(entry.key)) entry = records[slot];
+    return {entry,key:`slot:${slot}`,active};
+  });
+  recycleCache = next.map(({entry}) => entry);
+  return next.concat(overflow);
+});
+let viewportObserver, viewportFrame, viewportElement;
+const measureViewport = () => {
+  const plan = virtualPlan.value, port = viewportElement;
+  if (!plan || !port) return;
+  const zoom = Number(scrollViewRef.value?.ZoomFactor) || 1;
+  const offset = Math.abs(plan.horizontal ? port.scrollLeft : port.scrollTop) / zoom;
+  const size = (plan.horizontal ? port.clientWidth : port.clientHeight) / zoom;
+  // Move the window in half-viewport batches, not for each crossed row. Its
+  // overscan keeps the visible area covered during ordinary compositor scroll.
+  const batch = Math.max(plan.stride, Math.floor(size / (2 * plan.stride)) * plan.stride);
+  const row = Math.floor(offset / batch) * batch;
+  if (scrollPosition.value.offset !== row || scrollPosition.value.size !== size) scrollPosition.value = { offset: row, size };
+};
+const scheduleViewport = () => {
+  if (viewportFrame !== undefined) return;
+  viewportFrame = requestAnimationFrame(() => { viewportFrame = undefined; measureViewport(); });
+};
+
 watch(resolvedSelectionMode, () => { selectionAnchorIndex.value = -1; });
-watch(items, () => {
+watch([items, isLinedFlowLayout], () => {
   itemWidthCache.clear();
-  measureImageRatios();
+  if (isLinedFlowLayout.value) measureImageRatios();
 }, { immediate: true });
 
 onMounted(() => {
@@ -784,9 +945,19 @@ onMounted(() => {
     });
   });
   repeaterObserver.observe(element);
+  viewportElement = scrollViewRef.value?.ScrollPresenter;
+  if (viewportElement) {
+    viewportElement.addEventListener('scroll', scheduleViewport, { passive: true });
+    viewportObserver = new ResizeObserver(scheduleViewport);
+    viewportObserver.observe(viewportElement);
+    measureViewport();
+  }
 });
 onBeforeUnmount(() => {
   repeaterObserver?.disconnect();
+  viewportObserver?.disconnect();
+  viewportElement?.removeEventListener('scroll', scheduleViewport);
+  if (viewportFrame !== undefined) cancelAnimationFrame(viewportFrame);
   if (repeaterMeasureFrame !== undefined) cancelAnimationFrame(repeaterMeasureFrame);
   window.removeEventListener('keydown', captureModifiers);
   window.removeEventListener('keyup', captureModifiers);
@@ -795,6 +966,12 @@ onBeforeUnmount(() => {
 
 // Match occurrences by identity in source order. Reorder preserves the actual
 // control object, while removing its occurrence clears selection and current.
+const localTransitionProvider = shallowRef(undefined);
+const transitionProvider = useItemTransitionProvider(() => localTransitionProvider.value !== undefined ? localTransitionProvider.value : props.ItemTransitionProvider, () => slotNodes.value, () => layoutType.value, instance);
+const itemTransitions = useItemCollectionTransitions(() => repeaterRef.value, () => new Map(Array.from(repeaterRef.value?.children ?? []).flatMap((element,index) => virtualPlan.value ? element.hasAttribute('data-items-view-index') ? [[Number(element.getAttribute('data-items-view-index')),element]] : [] : [[index,element]])), () => transitionProvider.value);
+watch(virtualPlan, scheduleViewport, { flush: 'post' });
+watch(transitionProvider, () => itemTransitions.cancel(), { flush: 'sync' });
+watch(() => JSON.stringify([normalizedLayout.value, isLinedFlowLayout.value ? repeaterWidth.value : 0]), () => { const keys=realizedItems.value.map(entry=>entry.key); itemTransitions.capture(keys,keys,true); });
 const reconcileItems = next => {
   const previousRecords = realizedItems.value;
   if (next.length === previousRecords.length && next.every((item, index) => isSameItem(item, previousRecords[index].item))) return;
@@ -808,9 +985,16 @@ const reconcileItems = next => {
     pool.push(entry);
     pools.set(identity, pool);
   }
-  const nextRecords = next.map(item => pools.get(toRaw(item))?.shift() ?? createRecord(item));
+  const cursors = new Map();
+  const nextRecords = next.map(item => {
+    const identity = toRaw(item), cursor = cursors.get(identity) ?? 0;
+    cursors.set(identity, cursor + 1);
+    return pools.get(identity)?.[cursor] ?? createRecord(item);
+  });
+  itemTransitions.capture(previousRecords.map(entry=>entry.key), nextRecords.map(entry=>entry.key));
   realizedItems.value = nextRecords;
-  const retainedIndices = oldIndices.map(index => nextRecords.indexOf(previousRecords[index])).filter(index => index >= 0);
+  const nextIndices = recordIndices.value;
+  const retainedIndices = oldIndices.map(index => nextIndices.get(previousRecords[index]?.key) ?? -1).filter(index => index >= 0);
   raiseSelectionChanged(retainedIndices, null, { records: previousRecords, indices: oldIndices });
   currentItemIndex.value = currentRecord ? nextRecords.indexOf(currentRecord) : -1;
   selectionAnchorIndex.value = anchorRecord ? nextRecords.indexOf(anchorRecord) : -1;
@@ -819,7 +1003,20 @@ watch(() => [...items.value], reconcileItems);
 const focusItem = async index => {
   currentItemIndex.value = index;
   await nextTick();
-  const element = repeaterRef.value?.children[index];
+  const plan = virtualPlan.value;
+  if (plan && viewportElement) {
+    const zoom = Number(scrollViewRef.value?.ZoomFactor) || 1;
+    const offset = plan.offset(index) * zoom;
+    const pos = plan.horizontal ? Math.abs(viewportElement.scrollLeft) : viewportElement.scrollTop;
+    const size = plan.horizontal ? viewportElement.clientWidth : viewportElement.clientHeight;
+    if (offset < pos || offset + plan.stride * zoom > pos + size) {
+      if (plan.horizontal) viewportElement.scrollLeft = (flowDirection.value === 'RightToLeft' ? -1 : 1) * offset;
+      else viewportElement.scrollTop = offset;
+      measureViewport();
+      await nextTick();
+    }
+  }
+  const element = plan ? repeaterRef.value?.querySelector(`[data-items-view-index="${index}"]`) : repeaterRef.value?.children[index];
   element?.focus?.({ preventScroll: true });
   element?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 };
@@ -853,6 +1050,8 @@ const onNavigationKeyDown = event => {
 };
 
 defineExpose({
+  get ItemTransitionProvider() { return transitionProvider.value; },
+  set ItemTransitionProvider(value) { localTransitionProvider.value = value; },
   get ItemsSource() { return items.value; },
   set ItemsSource(value) {
     const source = Array.isArray(value) ? value : [];
@@ -974,10 +1173,11 @@ defineExpose({
   min-width: 0;
   overflow: hidden;
 }
-.win-items-view-repeater.layout-wraplayout {
+ .win-items-view-repeater.layout-wraplayout {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--items-view-row-spacing) var(--items-view-column-spacing);
 }
+.win-items-view-repeater.layout-wraplayout.orientation-vertical { flex-direction: column; }
 </style>

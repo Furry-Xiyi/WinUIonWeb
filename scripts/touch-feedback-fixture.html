@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    * { transition-duration: 0s !important }
+    .samples { display: flex; align-items: start; gap: 16px }
+    .column { display: grid; width: 270px; gap: 10px }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import { createApp } from 'vue'
+    import WinUIOnWeb from '../src/index.ts'
+    import App from './touch-feedback-fixture.vue'
+    createApp(App).use(WinUIOnWeb).mount('#app')
+  </script>
+</body>
+</html>

@@ -9,6 +9,10 @@ const structural = (name: string, marker?: string) => defineComponent({
 
 export const FrameContentTransitions = structural('Frame.ContentTransitions', 'contentTransitions')
 export const TransitionCollection = structural('TransitionCollection')
+export const EntranceThemeTransition = structural('EntranceThemeTransition')
+export const RepositionThemeTransition = structural('RepositionThemeTransition')
+export const ContentThemeTransition = structural('ContentThemeTransition')
+export const PopupThemeTransition = structural('PopupThemeTransition')
 const NavigationThemeTransitionInfo = structural('NavigationThemeTransition.DefaultNavigationTransitionInfo')
 export const NavigationThemeTransition = Object.assign(structural('NavigationThemeTransition'), {
   DefaultNavigationTransitionInfo: NavigationThemeTransitionInfo

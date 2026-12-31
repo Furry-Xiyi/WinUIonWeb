@@ -15,10 +15,13 @@
   </Teleport>
 </template>
 <script lang="ts">
-import { ToolTipContent, ToolTipContentTemplate, ToolTipContentTransitions } from './ToolTipServiceProperties'
-export default { Content: ToolTipContent, ContentTemplate: ToolTipContentTemplate, ContentTransitions: ToolTipContentTransitions }
+import { ToolTipContent, ToolTipContentTemplate, ToolTipContentTemplateSelector, ToolTipContentTransitions } from './ToolTipServiceProperties'
+export default { Content: ToolTipContent, ContentTemplate: ToolTipContentTemplate, ContentTemplateSelector: ToolTipContentTemplateSelector, ContentTransitions: ToolTipContentTransitions }
 </script>
 <script setup lang="ts">
+import { selectContentTemplate } from './contentTemplateSelector'
+import { getVNodeChildren } from './CollectionProperties'
+import {acceleratorPlacementTarget} from './toolTipRuntime'
 import { useScopedPopupTheme } from './actualTheme'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, unref, useAttrs, useSlots, watch, type Component, type CSSProperties, type Ref, type VNode } from 'vue'
 import TextBlock from './TextBlock.vue'
@@ -36,6 +39,7 @@ defineOptions({ name: 'ToolTip', inheritAttrs: false })
 const props = defineProps({
   Content: { type: [String, Number, Object], default: '' as unknown },
   ContentTemplate: { type: [String, Object, Function], default: null },
+  ContentTemplateSelector: { type: [String, Object, Function], default: null },
   ContentTransitions: { type: [String, Object, Array], default: null },
   IsOpen: { type: [Boolean, String], default: false },
   IsEnabled: { type: [Boolean, String], default: true },
@@ -100,16 +104,22 @@ const contentNodes = computed(() => propertyNodes.value.flatMap(node => {
 }))
 const templateNodes = computed(() => propertyNodes.value.flatMap(node => (node.type as { __toolTipProperty?: string })?.__toolTipProperty === 'ContentTemplate'
   ? (node.children as { default?: () => VNode[] })?.default?.() ?? [] : []))
-const contentTemplate = computed(() => {
-  const input = props.ContentTemplate
+const resolveTemplate = (input:unknown) => {
   const key = typeof input === 'string' ? input.match(/^\{(?:StaticResource|ThemeResource)\s+([^\s}]+)\}$/)?.[1] ?? input.match(/^var\(--([^,)]+)\)$/)?.[1] : undefined
   return key ? resolveXamlResourceObject(key, instance) ?? pageResources?.[key] : value(input)
+}
+const contentTemplate = computed(() => {
+  const direct=resolveTemplate(props.ContentTemplate)
+  if(direct!=null||templateNodes.value.length)return direct
+  const marker=propertyNodes.value.find(node=>(node.type as {__toolTipProperty?:string})?.__toolTipProperty==='ContentTemplateSelector')
+  const selector=marker?(marker.children as {default?:()=>VNode[]})?.default?.()[0]:resolveTemplate(props.ContentTemplateSelector)
+  return selectContentTemplate(selector,content.value,instance,resolveTemplate)
 })
 const hasContentTemplate = computed(() => Boolean(templateNodes.value.length || contentTemplate.value))
 const isComponent = (input: unknown) => input && typeof input === 'object' && ('render' in input || 'setup' in input)
 const hasVisualContent = computed(() => isVNode(content.value) || Boolean(isComponent(content.value)))
 const unwrapTemplate = (nodes: VNode[]) => nodes.flatMap(node => (node.type as { name?: string })?.name === 'DataTemplate'
-  ? (node.children as { default?: () => VNode[] })?.default?.() ?? [] : [node])
+  ? getVNodeChildren(node) : [node])
 const ContentOutlet = defineComponent({ setup: () => () => {
   if (templateNodes.value.length) return xamlTemplateComponent(unwrapTemplate(templateNodes.value), content.value, instance)
   const template = contentTemplate.value
@@ -166,7 +176,7 @@ function elementFrom(input: unknown): HTMLElement | null {
 }
 function targetElement() {
   const owner = ownerContext?.owner.value ?? null
-  return elementFrom(owner?.getAttribute('tooltipservice.placementtarget')) ?? elementFrom(value(props.PlacementTarget)) ?? owner
+  return elementFrom(owner?.getAttribute('tooltipservice.placementtarget')) ?? acceleratorPlacementTarget(owner) ?? elementFrom(value(props.PlacementTarget)) ?? owner
 }
 function placementRect(target: HTMLElement) {
   const input = value(props.PlacementRect)
@@ -228,7 +238,7 @@ async function updatePosition() {
   const mode = ownerContext?.inputMode.value ?? automaticInput.value, point = ownerContext?.point.value ?? pointer.value
   const requested = ownerContext?.owner.value?.getAttribute('tooltipservice.placement') || String(value(props.Placement))
   const placement = ['Top', 'Bottom', 'Left', 'Right', 'Mouse'].includes(requested) ? requested : 'Top'
-  const pointerRect = point && (mode === 'mouse' || mode === 'touch')
+  const pointerRect = point && (!ownerContext?.owner.value || target===ownerContext.owner.value || placement==='Mouse') && (mode === 'mouse' || mode === 'touch')
     ? { left: point.x, right: point.x, top: point.y + (mode === 'touch' ? -5 : 0), bottom: point.y + (mode === 'touch' ? -5 : 0) } : null
   const docking = placementRect(target) ?? pointerRect ?? target.getBoundingClientRect()
   const defaultOffset = mode === 'mouse' ? 20 : mode === 'touch' ? 44 : mode === 'keyboard' ? 12 : 0

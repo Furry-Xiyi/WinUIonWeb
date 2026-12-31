@@ -68,6 +68,7 @@ const visibleRoots: { Element: HTMLElement; Start: number }[] = [];
 let observer: ResizeObserver | undefined, frame = 0, lastSignature = '', active = true;
 const observed = new Set<HTMLElement>();
 const overflowHosts = new Set<HTMLElement>();
+const overflowControllers=new Map<HTMLElement,{MaxLines?:number;__UpdateFlowState?:(overflow:boolean,trimmed:boolean)=>void}>();
 const hasOverflowContent = ref(false), isTextTrimmed = ref(false), selectedText = ref('');
 const textHighlighterCollection = {
   Add: (item: TextHighlighterValue) => highlighters.push(item), Clear: () => highlighters.splice(0),
@@ -135,6 +136,7 @@ const updateObserved = (hosts: HTMLElement[]) => {
   hosts.forEach(host => { if(!observed.has(host)) { observer?.observe(host); observed.add(host); } });
 };
 const clearOverflowHost = (host: HTMLElement) => {
+  overflowControllers.get(host)?.__UpdateFlowState?.(false,false);overflowControllers.delete(host);
   host.replaceChildren(); host.removeEventListener('contextmenu',onContextMenu); host.removeEventListener('copy',onCopy);
 };
 const layoutOverflow = () => {
@@ -149,14 +151,14 @@ const layoutOverflow = () => {
   const hosts: HTMLElement[] = [element.value];
   let target = resolve('OverflowContentTarget') as any;
   const visited = new Set();
-  while(target && !visited.has(target)) { visited.add(target); if(target.Element instanceof HTMLElement) { targets.push(target.Element); hosts.push(target.Element); } target = target.OverflowContentTarget; }
+  while(target && !visited.has(target)) { visited.add(target); if(target.Element instanceof HTMLElement) { targets.push(target.Element); hosts.push(target.Element);overflowControllers.set(target.Element,target); } target = target.OverflowContentTarget; }
   overflowHosts.forEach(host => { if(!targets.includes(host)) clearOverflowHost(host); });
   overflowHosts.clear(); targets.slice(1).forEach(host => { overflowHosts.add(host); host.removeEventListener('contextmenu',onContextMenu); host.addEventListener('contextmenu',onContextMenu); host.removeEventListener('copy',onCopy); host.addEventListener('copy',onCopy); });
   updateObserved(hosts);
   const computedStyle = getComputedStyle(element.value);
   const inheritedProperties = ['font-family','font-size','font-weight','font-style','font-stretch','line-height','letter-spacing','color','text-align','text-indent','white-space','overflow-wrap','direction','user-select','--rich-text-selection'];
   targets.forEach(destination => inheritedProperties.forEach(property => destination.style.setProperty(property,computedStyle.getPropertyValue(property))));
-  const signature = source.value.innerHTML + hosts.map(host => `${host.clientWidth}:${host.clientHeight}`).join('|') + inheritedProperties.map(property => computedStyle.getPropertyValue(property)).join('|');
+  const signature = source.value.innerHTML + hosts.map((host,index) => `${host.clientWidth}:${host.clientHeight}:${index===0?resolve('MaxLines'):overflowControllers.get(host)?.MaxLines??0}`).join('|') + inheritedProperties.map(property => computedStyle.getPropertyValue(property)).join('|');
   if(signature === lastSignature) return;
   lastSignature = signature;
   // Split the original document at browser-measured character boundaries.
@@ -167,11 +169,22 @@ const layoutOverflow = () => {
   measure.className = 'win-rich-text-block'; document.body.append(measure);
   const length = source.value.textContent?.length ?? 0;
   let offset = 0;
+  // Count browser text line rectangles only when MaxLines is explicitly set.
+  // Merge overlapping inline rectangles rather than dividing by nominal line-height.
+  const countLines=(host:HTMLElement)=>{
+   const walker=document.createTreeWalker(host,NodeFilter.SHOW_TEXT);const rects:DOMRect[]=[]
+   for(let node=walker.nextNode();node;node=walker.nextNode()){if(!node.textContent?.trim())continue;const range=document.createRange();range.selectNodeContents(node);rects.push(...Array.from(range.getClientRects()).filter(r=>r.width&&r.height))}
+   rects.sort((a,b)=>a.top-b.top)
+   const lines:{top:number;bottom:number}[]=[]
+   for(const r of rects){const last=lines[lines.length-1];if(last&&r.top<last.bottom-1){last.bottom=Math.max(last.bottom,r.bottom)}else lines.push({top:r.top,bottom:r.bottom})}
+   return lines.length
+  };
   visibleRoots.splice(0);
   targets.forEach((destination,index) => {
     const host = hosts[index];
     const hostStyle = getComputedStyle(host);
     const width = Math.max(0,host.clientWidth-parseFloat(hostStyle.paddingLeft || '0')-parseFloat(hostStyle.paddingRight || '0'));
+    const maxLines=Math.max(0,Math.floor(Number(index===0?resolve('MaxLines'):overflowControllers.get(host)?.MaxLines??0)||0));
     const height = Math.max(0,host.clientHeight-parseFloat(hostStyle.paddingTop || '0')-parseFloat(hostStyle.paddingBottom || '0'));
     measure.style.width = `${width}px`;
     let low = offset, high = length;
@@ -180,13 +193,14 @@ const layoutOverflow = () => {
       fragment.querySelectorAll('p').forEach(paragraph => { if(!paragraph.textContent && !paragraph.querySelector('img,br,.win-inline-ui-container')) paragraph.remove(); });
       return fragment;
     };
-    while(low < high && width > 0 && height > 0) { const middle = Math.ceil((low+high)/2); measure.replaceChildren(fragment(middle)); if(measure.scrollHeight <= height) low = middle; else high = middle-1; }
+    while(low < high && width > 0 && height > 0) { const middle = Math.ceil((low+high)/2); measure.replaceChildren(fragment(middle)); if(measure.scrollHeight <= height&&(!maxLines||countLines(measure)<=maxLines)) low = middle; else high = middle-1; }
     if(low < length && low > offset) { const text = source.value!.textContent ?? ''; let boundary = low; while(boundary > offset && !/\s/.test(text[boundary] ?? '')) boundary--; if(boundary > offset) low = boundary+1; }
     if(low > offset && /[\uD800-\uDBFF]/.test(source.value!.textContent?.[low-1] ?? '')) low--;
     destination.replaceChildren(fragment(low));
     restoreInlineInteractions(destination);
     visibleRoots.push({ Element:destination, Start:offset });
     if(index === 0) hasOverflowContent.value = low < length;
+    else overflowControllers.get(host)?.__UpdateFlowState?.(low<length,index===targets.length-1&&low<length&&resolve('TextTrimming')!=='None');
     offset = low;
   });
   setTrimmed(offset < length && resolve('TextTrimming') !== 'None');
@@ -198,7 +212,7 @@ onUpdated(schedule);
 watch(highlighters,schedule,{deep:true});
 watch(() => {
   const targets = []; const visited = new Set(); let target = resolve('OverflowContentTarget') as any;
-  while(target && !visited.has(target)) { visited.add(target); targets.push(target); target = target.OverflowContentTarget; }
+  while(target && !visited.has(target)) { visited.add(target); targets.push(target,target.MaxLines); target = target.OverflowContentTarget; }
   return targets;
 }, () => { lastSignature = ''; schedule(); }, { flush:'post' });
 watch(selectionEnabled,(enabled) => { if(!enabled) { if(selectedText.value) window.getSelection()?.removeAllRanges(); selectedText.value = ''; contextMenuRef.value?.Hide?.(); } });

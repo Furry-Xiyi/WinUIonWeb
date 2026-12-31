@@ -1,5 +1,6 @@
 <script lang="ts">
 import { defineComponent, Fragment, markRaw, reactive, shallowRef, watch, type ComponentInternalInstance, type VNode } from 'vue'
+import {brushTransformProps,brushTransformElements,bindBrushTransforms,type BrushTransforms} from './brushTransform'
 import { clampOpacity, colorString } from './brushCore'
 import { resolveXamlValue, updateXamlBinding, xamlNameScopeKey } from './xamlRuntime'
 
@@ -68,7 +69,7 @@ export class GradientStopCollection implements Iterable<GradientStopValue> {
   }
 }
 
-export interface RadialGradientBrushValue {
+export interface RadialGradientBrushValue extends BrushTransforms {
   readonly __radialGradient: true
   Center: GradientPoint
   GradientOrigin: GradientPoint
@@ -86,7 +87,7 @@ export const createRadialGradientBrush = (): RadialGradientBrushValue => {
   return reactive(new Proxy({
     __radialGradient: true as const, Center: { X: .5, Y: .5 }, GradientOrigin: { X: .5, Y: .5 },
     RadiusX: .5, RadiusY: .5, MappingMode: 'RelativeToBoundingBox' as const,
-    SpreadMethod: 'Pad' as const, InterpolationSpace: 'Auto', Opacity: 1, FallbackColor: colorString('Transparent'),
+    SpreadMethod: 'Pad' as const, InterpolationSpace: 'Auto', Opacity: 1, Transform:null,RelativeTransform:null, FallbackColor: colorString('Transparent'),
     get GradientStops() { return stops }
   }, {
     set(target, property, input, receiver) {
@@ -107,22 +108,24 @@ export const GradientStop = defineComponent({ name: 'GradientStop', __xamlReacti
 export const RadialGradientStops = defineComponent({ name: 'RadialGradientBrush.GradientStops', setup: () => () => null })
 const childrenOf = (node: VNode): VNode[] => Array.isArray(node.children) ? node.children as VNode[]
   : (node.children as { default?: () => VNode[] } | null)?.default?.() ?? []
-type ResourceContext = { Dispose: (stop: () => void) => void; Node?: () => VNode; instance?: ComponentInternalInstance | null }
-const createResource = (read: (name: string) => unknown, context: ResourceContext) => {
-  const brush = createRadialGradientBrush()
+export type GradientResourceContext = { Dispose: (stop: () => void) => void; Node?: () => VNode; instance?: ComponentInternalInstance | null }
+export const createGradientResource = <T extends {GradientStops:GradientStopCollection}&BrushTransforms>(brush:T, fields:readonly string[], read:(name:string)=>unknown,context:GradientResourceContext):T => {
+  bindBrushTransforms(brush,read,context)
+  const record=brush as unknown as Record<string,unknown>
   const resolve = (value: unknown) => resolveXamlValue(value, context.instance ?? null)
-  for (const name of ['Center', 'GradientOrigin', 'RadiusX', 'RadiusY', 'MappingMode', 'SpreadMethod', 'InterpolationSpace', 'Opacity', 'FallbackColor'] as const) {
+  for (const name of fields) {
     context.Dispose(watch(() => resolve(read(name)), input => {
       if (input === undefined || input === null) return
-      if (name === 'Center' || name === 'GradientOrigin') {
+      if (['Center','GradientOrigin','StartPoint','EndPoint'].includes(name)) {
         const point = gradientPoint(input)
-        if (brush[name].X === point.X && brush[name].Y === point.Y) return
+        const previous=record[name] as GradientPoint|undefined
+        if (previous?.X === point.X && previous?.Y === point.Y) return
       }
       Reflect.set(brush, name, input)
     }, { immediate: true, deep: true }))
-    context.Dispose(watch(() => brush[name], value => {
+    context.Dispose(watch(() => record[name], value => {
       const binding = context.Node?.().props?.[name]
-      if (name === 'Center' || name === 'GradientOrigin') {
+      if (['Center','GradientOrigin','StartPoint','EndPoint'].includes(name)) {
         const current = resolve(binding)
         const point = value as GradientPoint
         if (current && typeof current === 'object' && 'X' in current && 'Y' in current
@@ -138,7 +141,7 @@ const createResource = (read: (name: string) => unknown, context: ResourceContex
     const result: VNode[] = []
     const visit = (nodes: VNode[]) => {
       for (const node of nodes) {
-        if (node.type === Fragment || node.type === RadialGradientStops) visit(childrenOf(node))
+        if (node.type === Fragment || (node.type as {name?:string})?.name?.endsWith('.GradientStops')) visit(childrenOf(node))
         else if ((node.type as { name?: string }).name === 'GradientStop') result.push(node)
       }
     }
@@ -193,10 +196,11 @@ const createResource = (read: (name: string) => unknown, context: ResourceContex
   return brush
 }
 
+const createResource=(read:(name:string)=>unknown,context:GradientResourceContext)=>createGradientResource(createRadialGradientBrush(),['Center','GradientOrigin','RadiusX','RadiusY','MappingMode','SpreadMethod','InterpolationSpace','Opacity','FallbackColor'],read,context)
 export default defineComponent({
   name: 'RadialGradientBrush', __xamlBrush: true, __xamlReactive: true,
-  __createXamlResource: createResource, GradientStops: RadialGradientStops,
-  props: {
+  __createXamlResource: createResource, GradientStops: RadialGradientStops, ...brushTransformElements('RadialGradientBrush'),
+  props: { ...brushTransformProps,
     Center: { type: [String, Object], default: '0.5,0.5' }, GradientOrigin: { type: [String, Object], default: '0.5,0.5' },
     RadiusX: { type: [String, Number], default: .5 }, RadiusY: { type: [String, Number], default: .5 },
     MappingMode: { type: String, default: 'RelativeToBoundingBox' }, SpreadMethod: { type: String, default: 'Pad' },

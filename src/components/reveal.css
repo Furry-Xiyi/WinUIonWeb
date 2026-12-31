@@ -1,0 +1,216 @@
+/* SDK Generic.xaml, SystemReveal*Color. Resolve at the nearest themed surface. */
+:root, .theme-light, [data-theme="light"], [RequestedTheme="Light" i] {
+  --reveal-rgb: 0 0 0;
+  --reveal-ink: black;
+  --reveal-high: #000000e6;
+  --reveal-medium-high: #000000b8;
+  --reveal-medium: #0000008a;
+  --reveal-medium-low: #00000061;
+  --reveal-low: #0000002e;
+  --reveal-list-low: #00000017;
+  --rv-commandbar-background: #e6e6e6;
+}
+.theme-dark, [data-theme="dark"], [RequestedTheme="Dark" i] {
+  --reveal-rgb: 255 255 255;
+  --reveal-ink: white;
+  --reveal-high: #fffffff2;
+  --reveal-medium-high: #ffffffc2;
+  --reveal-medium: #ffffff91;
+  --reveal-medium-low: #ffffff61;
+  --reveal-low: #ffffff30;
+  --reveal-list-low: #ffffff18;
+  --rv-commandbar-background: #1f1f1f;
+}
+
+@property --rv-radius { syntax: "<length>"; initial-value: 47.25px; inherits: false; }
+@property --rv-alpha { syntax: "<number>"; initial-value: 0; inherits: false; }
+[data-reveal-fill] {
+  background: var(--rv-fill) !important;
+  background-clip: padding-box !important;
+  background-origin: border-box !important;
+}
+[data-reveal-fill-lit] {
+  --rv-center: var(--rv-hx, 50%) var(--rv-hy, 50%);
+  --rv-intensity: 0;
+  background-image:
+    radial-gradient(circle var(--rv-radius) at var(--rv-center),
+      rgb(255 255 255 / calc(.38 * var(--rv-alpha) * var(--rv-fill-opacity))), transparent),
+    radial-gradient(circle var(--rv-size, 100px) at var(--rv-center),
+      rgb(255 255 255 / calc(var(--rv-intensity) * var(--rv-fill-opacity))), transparent) !important;
+}
+[data-reveal-fill-lit][data-reveal-state="PointerOver"] { --rv-intensity: .14; }
+[data-reveal-fill-lit][data-reveal-state="Pressed"] { --rv-intensity: .07; }
+[data-reveal-edge] {
+  position: relative;
+  border-color: transparent !important;
+  --rv-stroke: linear-gradient(var(--rv-edge), var(--rv-edge));
+}
+/* Project the two border lights using h * tan(angle), in local CSS pixels. */
+[data-reveal-edge-lit][data-reveal-near] {
+  --rv-spot: var(--rv-x) var(--rv-y);
+  --rv-stroke:
+    radial-gradient(circle 39px at var(--rv-spot), rgb(var(--rv-edge-rgb) / calc(.62 * var(--rv-edge-opacity))), transparent),
+    radial-gradient(circle 77px at var(--rv-spot), rgb(var(--rv-edge-rgb) / calc(.34 * var(--rv-edge-opacity))), transparent),
+    linear-gradient(var(--rv-edge), var(--rv-edge));
+}
+.win-btn[data-reveal-edge]::after { background: var(--rv-stroke) !important; }
+.win-btn[data-reveal-fill] > .win-button-content-presenter { background: transparent !important; }
+.win-btn[data-reveal-checked]:not([aria-disabled="true"]) { color: var(--TextOnAccentFillColorPrimaryBrush, white); }
+/* EllipsisButtonRevealStyle uses a separate Root Grid with Margin="1,0,0,0".
+   Keep the entire hit target; never reuse the normal AppBar inner-border margin.
+   Content, fill and outline refer to the same Reveal face. */
+.commandbar-more-button[data-reveal-button] .commandbar-ellipsis-content,
+.commandbar-more-button[data-reveal-button]:is(:hover,:active,:disabled) .commandbar-ellipsis-content {
+  inset: var(--rv-ellipsis-face-insets);
+  color: inherit;
+  background: transparent !important;
+  transition: none;
+}
+.commandbar-more-button[data-reveal-button]::after {
+  content: "";
+  position: absolute;
+  inset: var(--rv-ellipsis-face-insets);
+  pointer-events: none;
+}
+.commandbar-more-button[data-reveal-button]::after,
+.win-appbar-button[data-reveal-button] > .appbar-button-inner-border {
+  background: var(--rv-stroke);
+  border-radius: inherit;
+  border: none;
+  padding: 1px;
+  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  mask-composite: exclude;
+}
+/* In WinUI 2.8 the AppBarButton inner surface is inset 2,6,2,6 DIP.
+   Reveal replaces the brush, not the default template's visual dimensions. */
+.win-appbar-button[data-reveal-button]:not(.is-overflow)[data-reveal-fill] {
+  background: transparent !important;
+  background-image: none !important;
+}
+.win-appbar-button[data-reveal-button]:not(.is-overflow)[data-reveal-fill]::before {
+  content: "";
+  position: absolute;
+  inset: 6px 2px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--rv-fill);
+}
+.win-appbar-button[data-reveal-button]:not(.is-overflow)[data-reveal-fill-lit]::before {
+  --rv-alpha: inherit;
+  --rv-radius: inherit;
+  background-image:
+    radial-gradient(circle var(--rv-radius) at var(--rv-center), rgb(255 255 255 / calc(.38 * var(--rv-alpha) * var(--rv-fill-opacity))), transparent),
+    radial-gradient(circle var(--rv-size, 100px) at var(--rv-center), rgb(255 255 255 / calc(var(--rv-intensity) * var(--rv-fill-opacity))), transparent);
+}
+.win-appbar-button[data-reveal-button]:not(.is-overflow) > .appbar-button-inner-border { inset: 6px 2px; }
+.win-appbar-button[data-reveal-button].compact:not(.label-right):not(.is-overflow)[data-reveal-fill]::before,
+.win-appbar-button[data-reveal-button].compact:not(.label-right):not(.is-overflow) > .appbar-button-inner-border { bottom: 22px; }
+.win-appbar-button[data-reveal-button].is-overflow > .appbar-button-inner-border { inset: 0 4px; }
+/* Native Reveal root is not the ordinary rounded 2,6,6,6 presenter.
+   Use the same face for fill, light and 1-DIP outline. Gradients are sized
+   to the whole logical hit box, then translated into this clipped face:
+   pointer coordinates arrive in that hit box, not in the inset pseudo-element. */
+.commandbar-more-button[data-reveal-button] {
+  --rv-ellipsis-face-insets: 0px 0px 0px 1px;
+  --win-pixel-outline-insets: var(--rv-ellipsis-face-insets);
+  --win-pixel-outline-thickness: 1px;
+}
+.commandbar-more-button[data-reveal-button]::after {
+  inset: var(--rv-ellipsis-face-insets);
+  background-size: calc(100% + 1px) 100%;
+  background-position: -1px 0;
+  background-origin: border-box;
+  background-repeat: no-repeat;
+}
+.commandbar-more-button[data-reveal-button][data-reveal-fill] { background: transparent !important; background-image: none !important; }
+.commandbar-more-button[data-reveal-button][data-reveal-fill]::before {
+  content: ""; position: absolute; inset: var(--rv-ellipsis-face-insets); border-radius: inherit; pointer-events: none;
+  background: var(--rv-fill);
+  background-size: calc(100% + 1px) 100%;
+  background-position: -1px 0;
+  background-origin: border-box;
+  background-repeat: no-repeat;
+}
+.commandbar-more-button[data-reveal-button][data-reveal-fill-lit]::before {
+  --rv-alpha: inherit; --rv-radius: inherit;
+  background-image:
+    radial-gradient(circle var(--rv-radius) at var(--rv-center), rgb(255 255 255 / calc(.38 * var(--rv-alpha) * var(--rv-fill-opacity))), transparent),
+    radial-gradient(circle var(--rv-size, 100px) at var(--rv-center), rgb(255 255 255 / calc(var(--rv-intensity) * var(--rv-fill-opacity))), transparent);
+}
+.win-border[data-reveal-edge]:not(.has-theme-shadow) {
+  overflow: clip;
+  overflow-clip-margin: border-box;
+}
+:is(.win-border, .win-grid)[data-reveal-edge]::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--rv-top)) calc(-1 * var(--rv-right)) calc(-1 * var(--rv-bottom)) calc(-1 * var(--rv-left));
+  padding: var(--rv-top) var(--rv-right) var(--rv-bottom) var(--rv-left);
+  border-radius: inherit;
+  background: var(--rv-stroke);
+  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+button[data-reveal-contrast] {
+  --rv-edge: ButtonText !important;
+  --rv-fill: ButtonFace !important;
+  color: ButtonText !important;
+  outline: 1px solid ButtonText !important;
+  outline-offset: -1px;
+}
+button[data-reveal-contrast]:is([data-reveal-checked], [data-reveal-state="PointerOver"], [data-reveal-state="Pressed"]) {
+  --rv-fill: Highlight !important;
+  color: HighlightText !important;
+  forced-color-adjust: none;
+}
+button[data-reveal-contrast][aria-disabled="true"] {
+  --rv-fill: ButtonFace !important;
+  --rv-edge: GrayText !important;
+  color: GrayText !important;
+  outline-color: GrayText !important;
+}
+button[data-reveal-contrast]:focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal-fill-lit][data-reveal-state="Pressed"] { --rv-intensity: .23; }
+}
+
+/* SDK CommandBarRevealStyle uses one unchanged ContentRoot background. Its
+   border in normal themes is transparent, only high contrast displays it. */
+.commandbar-reveal-style .commandbar-open-border { border-color: transparent !important; }
+@media (forced-colors:active) {
+ .commandbar-reveal-style.is-open .commandbar-open-border { border-color: CanvasText !important; }
+}
+
+.commandbar-reveal-overflow .commandbar-overflow-presenter { border-color: rgb(0 0 0 / .14); }
+.commandbar-reveal-overflow.theme-dark .commandbar-overflow-presenter, .theme-dark .commandbar-reveal-overflow:not(.theme-light) .commandbar-overflow-presenter { border-color: rgb(0 0 0 / .36); }
+
+/* Reveal illumination is visual only; never allow a decorative layer to own a pointer hit. */
+button[data-reveal-button]::before,
+button[data-reveal-button]::after,
+button[data-reveal-button] > .appbar-button-inner-border,
+button[data-reveal-button] > .win-focus-visual { pointer-events:none; }
+/* Same four device-snapped edge strips for every Reveal button template. */
+  .win-button-reveal-outline {
+    display: none; position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; overflow: visible; z-index: 1;
+  }
+  [data-win-pixel-svg-outline][data-reveal-edge] > .win-button-reveal-outline { display: block; }
+  .win-btn[data-win-pixel-svg-outline][data-reveal-edge]::after { display: none; }
+  .win-button-reveal-outline-base { fill: var(--rv-edge); }
+  .win-button-reveal-hotspot, .win-button-reveal-ambient { stop-color: rgb(var(--rv-edge-rgb)); }
+  .win-button-reveal-hotspot:first-child { stop-opacity: calc(.62 * var(--rv-edge-opacity)); }
+  .win-button-reveal-ambient:first-child { stop-opacity: calc(.34 * var(--rv-edge-opacity)); }
+  .win-button-reveal-outline-light { display: none; }
+  [data-reveal-edge-lit][data-reveal-near] .win-button-reveal-outline-light { display: inline; }
+
+.win-appbar-button[data-reveal-button] { --win-pixel-outline-insets: 6px 2px 6px 2px; --win-pixel-outline-thickness: 1px; }
+.win-appbar-button[data-reveal-button].compact:not(.label-right):not(.is-overflow) { --win-pixel-outline-insets: 6px 2px 22px 2px; }
+.win-appbar-button[data-reveal-button].is-overflow { --win-pixel-outline-insets: 0px 4px 0px 4px; }
+.win-appbar-button[data-win-pixel-svg-outline][data-reveal-edge] > .appbar-button-inner-border { visibility: hidden; }
+.commandbar-more-button[data-win-pixel-svg-outline][data-reveal-edge]::after { display: none; }
+
+:is(.win-border,.win-grid)[data-reveal-edge] {
+  --win-pixel-outline-thickness: var(--rv-top,0px) var(--rv-right,0px) var(--rv-bottom,0px) var(--rv-left,0px);
+}
+:is(.win-border,.win-grid)[data-win-pixel-svg-outline][data-reveal-edge]::after { display:none; }

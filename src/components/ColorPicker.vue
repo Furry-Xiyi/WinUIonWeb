@@ -1,10 +1,10 @@
 <template>
-  <div class="win-color-picker" @focus.capture="soundFocus" :class="{ 'cp-has-preview': IsColorPreviewVisible, 'cp-no-preview': !IsColorPreviewVisible }">
-    <div class="cp-spectrum-grid">
-      <div class="cp-spectrum-area" :class="{ 'cp-ring': isRing }">
+  <div class="win-color-picker" @focus.capture="soundFocus" :class="{ 'cp-has-preview': IsColorPreviewVisible, 'cp-no-preview': !IsColorPreviewVisible, 'cp-horizontal': horizontal, 'cp-no-spectrum': !IsColorSpectrumVisible }">
+    <div class="cp-visuals"><div class="cp-spectrum-grid" v-if="IsColorSpectrumVisible || IsColorPreviewVisible">
+      <div v-if="IsColorSpectrumVisible" class="cp-spectrum-area" :class="{ 'cp-ring': isRing }">
         <canvas ref="spectrumCanvas" class="cp-spectrum"
                 :width="spectrumSize" :height="spectrumSize"
-                tabindex="0"
+                tabindex="0" :aria-label="spectrumLabel" @keydown="onSpectrumKey"
                 @pointerdown="onSpectrumDown" @pointermove="onSpectrumMove" @pointerup="onSpectrumUp"
                 @pointercancel="onSpectrumCancel" @lostpointercapture="onSpectrumCancel" @focus="onSpectrumFocus" @blur="onSpectrumBlur"></canvas>
         <div ref="spectrumThumbRef" class="cp-spectrum-thumb" :style="spectrumThumbStyle"></div>
@@ -12,24 +12,24 @@
 
       <div class="cp-preview-bar" v-if="IsColorPreviewVisible">
         <div class="cp-preview-current" :style="{ background: currentHex }"></div>
-        <div class="cp-preview-previous" v-if="previousColor" :style="{ background: previousColor }"></div>
+        <div class="cp-preview-previous" v-if="previousPreview" :style="{ background: previousPreview }"></div>
       </div>
     </div>
 
-    <div class="cp-sliders" v-if="IsColorSliderVisible">
-      <div class="cp-slider-row" @pointerdown="onValueDown">
+    <div class="cp-sliders" v-if="IsColorSliderVisible || (IsAlphaEnabled && IsAlphaSliderVisible)">
+      <div v-if="IsColorSliderVisible" class="cp-slider-row" role="slider" tabindex="0" :aria-label="thirdLabel" :aria-valuemin="displayRange(thirdChannel)[0]" :aria-valuemax="displayRange(thirdChannel)[1]" :aria-valuenow="displayValue(thirdChannel)" @keydown="onThirdKey" @pointerdown="onValueDown">
         <div class="cp-value-track" ref="valueTrack" :style="{ background: valueGradient }">
-          <div class="cp-slider-thumb" :style="{ left: hsv.v * 100 + '%' }"></div>
+          <div class="cp-slider-thumb" :style="{ left: thirdPercent * 100 + '%' }"></div>
         </div>
       </div>
       <div class="cp-slider-row" v-if="IsAlphaEnabled && IsAlphaSliderVisible" @pointerdown="onAlphaDown">
-        <div class="cp-alpha-track" ref="alphaTrack" :style="{ '--alpha-color': hsvToRgbStr(hsv.h, hsv.s, 1) }">
+        <div class="cp-alpha-track" ref="alphaTrack" :style="{ '--alpha-color': hsvToRgbStr(hsv.h, hsv.s, hsv.v) }">
           <div class="cp-slider-thumb" :style="{ left: alpha * 100 + '%' }"></div>
         </div>
       </div>
     </div>
 
-    <div v-if="IsMoreButtonVisible" class="cp-more-row">
+    </div><div v-if="IsMoreButtonVisible && !horizontal" class="cp-more-row">
       <Button class="cp-more-button" Style="{StaticResource SubtleButtonStyle}" Click="OnMoreButtonClick">
         <TextBlock class="cp-more-label" Text="{x:Bind ButtonContent1, Mode=OneWay}" />
         <FontIcon class="icon" Glyph="{x:Bind moreGlyph, Mode=OneWay}" />
@@ -56,11 +56,11 @@
       </template>
 
       <template v-if="IsColorChannelTextInputVisible && selectedColorModel === 'HSV'">
-        <NumberBox Width="120" :Value="hsvHue" :Minimum="0" :Maximum="359" @update:Value="onHsvValueInput('h', $event)" />
+        <NumberBox Width="120" :Value="hsvHue" :Minimum="displayRange('h')[0]" :Maximum="displayRange('h')[1]" @update:Value="onHsvValueInput('h', $event)" />
         <TextBlock :Text="t('text.hue')" />
-        <NumberBox Width="120" :Value="hsvSaturation" :Minimum="0" :Maximum="100" @update:Value="onHsvValueInput('s', $event)" />
+        <NumberBox Width="120" :Value="hsvSaturation" :Minimum="displayRange('s')[0]" :Maximum="displayRange('s')[1]" @update:Value="onHsvValueInput('s', $event)" />
         <TextBlock :Text="t('text.saturation')" />
-        <NumberBox Width="120" :Value="hsvValue" :Minimum="0" :Maximum="100" @update:Value="onHsvValueInput('v', $event)" />
+        <NumberBox Width="120" :Value="hsvValue" :Minimum="displayRange('v')[0]" :Maximum="displayRange('v')[1]" @update:Value="onHsvValueInput('v', $event)" />
         <TextBlock :Text="t('text.value')" />
       </template>
 
@@ -101,6 +101,13 @@ const attrs = useAttrs();
 const props = defineProps({
   Color: { type: [String, Object], default: undefined },
   ColorSpectrumShape: { type: [String, Number], default: undefined },
+  ColorSpectrumComponents: { type: [String, Number], default: 'HueSaturation' },
+  Orientation: { type: [String, Number], default: 'Vertical' },
+  IsColorSpectrumVisible: { type: [Boolean, String], default: undefined },
+  PreviousColor: { type: [String, Object], default: undefined },
+  MinHue: { type: [String, Number], default: 0 }, MaxHue: { type: [String, Number], default: 359 },
+  MinSaturation: { type: [String, Number], default: 0 }, MaxSaturation: { type: [String, Number], default: 100 },
+  MinValue: { type: [String, Number], default: 0 }, MaxValue: { type: [String, Number], default: 100 },
   IsMoreButtonVisible: { type: [Boolean, String], default: false },
   IsColorPreviewVisible: { type: [Boolean, String], default: undefined },
   IsColorSliderVisible: { type: [Boolean, String], default: undefined },
@@ -134,7 +141,7 @@ const alpha = ref(1);
 const moreExpanded = ref(false);
 const hexInputText = ref('');
 const selectedColorModelIndex = ref(0);
-const resolvedColor = computed(() => String(resolveXamlValue(props.Color, instance) ?? props.modelValue ?? '#0067C0'));
+const resolvedColor = computed(() => colorString(resolveXamlValue(props.Color, instance) ?? props.modelValue ?? '#0067C0'));
 const lastEmittedColor = ref(resolvedColor.value);
 let spectrumPointer = null;
 let spectrumFrame = 0;
@@ -157,10 +164,13 @@ const IsHexInputVisible = computed(() => boolValue(props.IsHexInputVisible, prop
 const IsAlphaEnabled = computed(() => boolValue(props.IsAlphaEnabled, props.isAlphaEnabled));
 const IsAlphaSliderVisible = computed(() => boolValue(props.IsAlphaSliderVisible, props.isAlphaSliderVisible));
 const IsAlphaTextInputVisible = computed(() => boolValue(props.IsAlphaTextInputVisible, props.isAlphaTextInputVisible));
-const detailsVisible = computed(() => !IsMoreButtonVisible.value || moreExpanded.value);
+const horizontal = computed(() => ['horizontal','0'].includes(String(resolveXamlValue(props.Orientation,instance)).toLowerCase()));
+const IsColorSpectrumVisible = computed(() => boolValue(props.IsColorSpectrumVisible, true));
+const previousPreview = computed(() => { const color=resolveXamlValue(props.PreviousColor,instance) ?? props.previousColor;return color==null?null:colorString(color); });
+const detailsVisible = computed(() => horizontal.value || !IsMoreButtonVisible.value || moreExpanded.value);
 const colorModelItems = computed(() => [t('control.colorpicker.rgb'), t('control.colorpicker.hsv')]);
 const selectedColorModel = computed(() => selectedColorModelIndex.value === 1 ? 'HSV' : 'RGB');
-const isRing = computed(() => ColorSpectrumShape.value === 'Ring');
+const isRing = computed(() => ['Ring','1'].includes(ColorSpectrumShape.value));
 const moreGlyph = computed(() => moreExpanded.value ? '\uE70E' : '\uE70D');
 
 const rgb = computed(() => {
@@ -186,29 +196,65 @@ const hsvHue = computed(() => Math.round(hsv.h) % 360);
 const hsvSaturation = computed(() => Math.round(hsv.s * 100));
 const hsvValue = computed(() => Math.round(hsv.v * 100));
 
-const valueGradient = computed(() => {
-  const black = 'rgb(0,0,0)';
-  const full = hsvToRgbStr(hsv.h, hsv.s, 1);
-  return `linear-gradient(to right, ${black}, ${full})`;
+// WinUI enum order and axis contracts: Microsoft Learn ColorSpectrumComponents.
+const componentNames=['HueValue','ValueHue','HueSaturation','SaturationHue','SaturationValue','ValueSaturation'];
+const namedAxes={HueValue:['h','v'],ValueHue:['v','h'],HueSaturation:['h','s'],SaturationHue:['s','h'],SaturationValue:['s','v'],ValueSaturation:['v','s']};
+const axes=computed(()=>{const raw=resolveXamlValue(props.ColorSpectrumComponents,instance);return namedAxes[componentNames[Number(raw)] ?? String(raw)] ?? namedAxes.HueSaturation;});
+const thirdChannel=computed(()=>['h','s','v'].find(c=>!axes.value.includes(c)));
+const rangeNames={h:['MinHue','MaxHue',359],s:['MinSaturation','MaxSaturation',100],v:['MinValue','MaxValue',100]};
+const ranges=computed(()=>Object.fromEntries(Object.entries(rangeNames).map(([c,[min,max,limit]])=>{
+ const convert=(name,fallback)=>{const n=Number(resolveXamlValue(props[name],instance));return Number.isFinite(n)?Math.max(0,Math.min(limit,n)):fallback;};
+ const lo=convert(min,0),hi=Math.max(lo,convert(max,limit)),scale=c==='h'?1:100;return [c,[lo/scale,hi/scale]];
+})));
+const channelLabels={h:'text.hue',s:'text.saturation',v:'text.value'};
+const spectrumLabel=computed(()=>axes.value.map(c=>t(channelLabels[c])).join(' / '));
+const thirdLabel=computed(()=>t(channelLabels[thirdChannel.value]));
+const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+const displayRange=c=>ranges.value[c].map(n=>Math.round(n*(c==='h'?1:100)));
+const displayValue=c=>Math.round(hsv[c]*(c==='h'?1:100));
+const fraction=(c,value)=>{const [lo,hi]=ranges.value[c];return hi===lo?0:clamp((value-lo)/(hi-lo),0,1);};
+const fromFraction=(c,f)=>{const [lo,hi]=ranges.value[c];return lo+(hi-lo)*clamp(f,0,1);};
+const inverted=c=>c==='v'||(c==='s'&&axes.value.includes('h'));
+const toAxis=(c,n)=>inverted(c)?1-fraction(c,n):fraction(c,n);
+const fromAxis=(c,n)=>fromFraction(c,inverted(c)?1-n:n);
+const thirdPercent=computed(()=>fraction(thirdChannel.value,hsv[thirdChannel.value]));
+const valueGradient=computed(()=>{
+ const ch=thirdChannel.value, [lo,hi]=ranges.value[ch];
+ const stop=n=>{const c={...hsv,[ch]:n};if(ch==='s')c.v=1;return hsvToRgbStr(c.h,c.s,c.v);};
+ if(hi===lo)return stop(lo);
+ const values=ch==='h'?[lo,...[60,120,180,240,300].filter(n=>n>lo&&n<hi),hi]:[lo,hi];
+ return 'linear-gradient(to right, '+values.map(n=>stop(n)+' '+((n-lo)/(hi-lo)*100)+'%').join(',')+')';
 });
-
 const spectrumThumbStyle = computed(() => {
-  const dark = hsv.v > 0.6 && hsv.s < 0.4;
-  const thumbColor = (hsv.v > 0.5 && hsv.s < 0.5) ? 'rgba(0,0,0,0.8)' : 'rgba(255,255,255,0.9)';
-  if (isRing.value) {
-    const cx = spectrumSize / 2;
-    const cy = spectrumSize / 2;
-    const radius = spectrumSize / 2 - 2;
-    const angle = (hsv.h - 90) * Math.PI / 180;
-    const dist = hsv.s * radius;
-    const x = cx + Math.cos(angle) * dist;
-    const y = cy + Math.sin(angle) * dist;
-    return { left: x + 'px', top: y + 'px', '--spectrum-thumb-color': thumbColor };
-  }
-  const x = (hsv.h / 360) * spectrumSize;
-  const y = (1 - hsv.s) * spectrumSize;
-  return { left: x + 'px', top: y + 'px', '--spectrum-thumb-color': thumbColor };
+ const thumbColor = (hsv.v > 0.5 && hsv.s < 0.5) ? 'rgba(0,0,0,0.8)' : 'rgba(255,255,255,0.9)';
+ const [x,y]=axes.value;let a=toAxis(x,hsv[x]),b=toAxis(y,hsv[y]);
+ if(isRing.value){
+  // Match native radius/angle mapping, including inverted HSV axes.
+  b=1-b;const radius=spectrumSize/2-2, angle=a*2*Math.PI;
+  return {left:spectrumSize/2+Math.cos(angle)*b*radius+'px',top:spectrumSize/2+Math.sin(angle)*b*radius+'px','--spectrum-thumb-color':thumbColor};
+ }
+ return {left:a*(spectrumSize-1)+'px',top:b*(spectrumSize-1)+'px','--spectrum-thumb-color':thumbColor};
 });
+function colorString(value){
+ if(typeof value==='object'&&value!==null){
+  const pairs=['R','G','B','A'].map(k=>Math.round(Math.max(0,Math.min(255,Number(value[k]??value[k.toLowerCase()]??(k==='A'?255:0))||0))).toString(16).padStart(2,'0'));
+  return '#'+pairs.slice(0,pairs[3]==='ff'?3:4).join('');
+ }
+ return String(value);
+}
+function applyBounds(){for(const c of ['h','s','v'])hsv[c]=clamp(hsv[c],...ranges.value[c]);}
+function onSpectrumKey(e){
+ const [x,y]=axes.value;const key=e.key;if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key))return;
+ e.preventDefault();const c=key==='ArrowLeft'||key==='ArrowRight'?x:y;
+ const delta=(key==='ArrowRight'||key==='ArrowDown'?1:-1)*(c==='h'?1:.01);
+ const dir=inverted(c)?-1:1;hsv[c]=clamp(hsv[c]+dir*delta,...ranges.value[c]);emitColor();
+}
+function onThirdKey(e){
+ const c=thirdChannel.value, [lo,hi]=ranges.value[c],step=c==='h'?1:.01;
+ if(e.key==='Home')hsv[c]=lo;else if(e.key==='End')hsv[c]=hi;
+ else if(['ArrowLeft','ArrowDown','ArrowRight','ArrowUp'].includes(e.key))hsv[c]=clamp(hsv[c]+(['ArrowLeft','ArrowDown'].includes(e.key)?-step:step),lo,hi);else return;
+ e.preventDefault();emitColor();
+}
 
 function hsvToRgb(h, s, v) {
   let r, g, b;
@@ -273,54 +319,25 @@ function drawSpectrum() {
   }
 }
 
-function drawBoxSpectrum(ctx, w, h) {
-  const imageData = ctx.createImageData(w, h);
-  const data = imageData.data;
-  for (let y = 0; y < h; y++) {
-    const sat = 1 - y / (h - 1);
-    for (let x = 0; x < w; x++) {
-      const hue = (x / (w - 1)) * 360;
-      const { r, g, b } = hsvToRgb(hue, sat, hsv.v);
-      const idx = (y * w + x) * 4;
-      data[idx] = r;
-      data[idx + 1] = g;
-      data[idx + 2] = b;
-      data[idx + 3] = 255;
-    }
+function paintSpectrum(ctx,w,h,ring){
+ const image=ctx.createImageData(w,h),data=image.data;
+ const [xAxis,yAxis]=axes.value,base={...hsv},[xl,xh]=ranges.value[xAxis],[yl,yh]=ranges.value[yAxis];
+ const xi=inverted(xAxis),yi=inverted(yAxis),radius=w/2-2;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  let xf=x/(w-1),yf=y/(h-1);
+  if(ring){
+   const dx=x-w/2,dy=y-h/2,dist=Math.hypot(dx,dy);
+   if(dist>radius)continue;
+   xf=(Math.atan2(dy,dx)/(2*Math.PI)+1)%1;yf=1-dist/radius;
   }
-  ctx.putImageData(imageData, 0, 0);
+  base[xAxis]=xl+(xh-xl)*(xi?1-xf:xf);base[yAxis]=yl+(yh-yl)*(yi?1-yf:yf);
+  const {r,g,b}=hsvToRgb(base.h,base.s,base.v),i=(y*w+x)*4;
+  data[i]=r;data[i+1]=g;data[i+2]=b;data[i+3]=255;
+ }
+ ctx.putImageData(image,0,0);
 }
-
-function drawRingSpectrum(ctx, w, h) {
-  const cx = w / 2;
-  const cy = h / 2;
-  const radius = w / 2 - 1;
-  const imageData = ctx.createImageData(w, h);
-  const data = imageData.data;
-
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const dx = x - cx;
-      const dy = y - cy;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const idx = (y * w + x) * 4;
-
-      if (dist <= radius) {
-        let angle = Math.atan2(dy, dx) * 180 / Math.PI + 90;
-        if (angle < 0) angle += 360;
-        const sat = Math.min(1, dist / radius);
-        const { r, g, b } = hsvToRgb(angle % 360, sat, hsv.v);
-        data[idx] = r;
-        data[idx + 1] = g;
-        data[idx + 2] = b;
-        data[idx + 3] = 255;
-      } else {
-        data[idx + 3] = 0;
-      }
-    }
-  }
-  ctx.putImageData(imageData, 0, 0);
-}
+function drawBoxSpectrum(ctx,w,h){paintSpectrum(ctx,w,h,false);}
+function drawRingSpectrum(ctx,w,h){paintSpectrum(ctx,w,h,true);}
 
 function emitColor() {
   const args = { OldColor: lastEmittedColor.value, NewColor: currentHex.value };
@@ -394,29 +411,14 @@ function onSpectrumBlur() {
 onBeforeUnmount(endSpectrumDrag);
 
 function updateSpectrumFromEvent(e) {
-  const rect = spectrumCanvas.value?.getBoundingClientRect();
-  if (!rect?.width || !rect.height) return;
-  const ex = (e.clientX - rect.left) / rect.width * spectrumSize;
-  const ey = (e.clientY - rect.top) / rect.height * spectrumSize;
-
-  if (isRing.value) {
-    const cx = spectrumSize / 2;
-    const cy = spectrumSize / 2;
-    const radius = spectrumSize / 2 - 2;
-    const dx = ex - cx;
-    const dy = ey - cy;
-    let angle = Math.atan2(dy, dx) * 180 / Math.PI + 90;
-    if (angle < 0) angle += 360;
-    const dist = Math.min(radius, Math.sqrt(dx * dx + dy * dy));
-    hsv.h = angle % 360;
-    hsv.s = dist / radius;
-  } else {
-    const x = Math.max(0, Math.min(spectrumSize - 1, ex));
-    const y = Math.max(0, Math.min(spectrumSize - 1, ey));
-    hsv.h = (x / (spectrumSize - 1)) * 360;
-    hsv.s = 1 - y / (spectrumSize - 1);
-  }
-  emitColor();
+ const rect=spectrumCanvas.value?.getBoundingClientRect();if(!rect?.width||!rect?.height)return;
+ const ex=(e.clientX-rect.left)/rect.width*spectrumSize,ey=(e.clientY-rect.top)/rect.height*spectrumSize;
+ let xf=clamp(ex/(spectrumSize-1),0,1),yf=clamp(ey/(spectrumSize-1),0,1);
+ if(isRing.value){
+  const dx=ex-spectrumSize/2,dy=ey-spectrumSize/2;
+  xf=(Math.atan2(dy,dx)/(2*Math.PI)+1)%1;yf=1-clamp(Math.hypot(dx,dy)/(spectrumSize/2-2),0,1);
+ }
+ const [x,y]=axes.value;hsv[x]=fromAxis(x,xf);hsv[y]=fromAxis(y,yf);emitColor();
 }
 
 function onValueDown(e) {
@@ -431,8 +433,7 @@ function onValueDown(e) {
 function updateValueFromEvent(e) {
   const rect = valueTrack.value.getBoundingClientRect();
   const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-  hsv.v = x / rect.width;
-  drawSpectrum();
+  hsv[thirdChannel.value] = fromFraction(thirdChannel.value,x / rect.width);
   emitColor();
 }
 
@@ -462,7 +463,7 @@ function applyRgbValue(channel, value) {
   hsv.h = newHsv.h;
   hsv.s = newHsv.s;
   hsv.v = newHsv.v;
-  drawSpectrum();
+  applyBounds();
   emitColor();
 }
 
@@ -472,10 +473,7 @@ function onRgbValueInput(channel, value) {
 
 function onHsvValueInput(channel, value) {
   const numeric = Number(value) || 0;
-  if (channel === 'h') hsv.h = Math.max(0, Math.min(359, numeric));
-  if (channel === 's') hsv.s = Math.max(0, Math.min(100, numeric)) / 100;
-  if (channel === 'v') hsv.v = Math.max(0, Math.min(100, numeric)) / 100;
-  drawSpectrum();
+  hsv[channel]=clamp(numeric/(channel==='h'?1:100),...ranges.value[channel]);
   emitColor();
 }
 
@@ -501,7 +499,7 @@ function onHexInput(source) {
     hsv.s = newHsv.s;
     hsv.v = newHsv.v;
     if (IsAlphaEnabled.value) alpha.value = a;
-    drawSpectrum();
+    applyBounds();
     emitColor();
   }
 }
@@ -513,7 +511,7 @@ function syncFromProp(hex) {
   hsv.s = newHsv.s;
   hsv.v = newHsv.v;
   if (IsAlphaEnabled.value) alpha.value = a;
-  nextTick(() => drawSpectrum());
+  
 }
 
 watch(resolvedColor, (val) => {
@@ -523,11 +521,9 @@ watch(resolvedColor, (val) => {
   }
 });
 
-watch(ColorSpectrumShape, () => {
-  nextTick(() => drawSpectrum());
-});
+watch([axes,ranges,isRing,IsColorSpectrumVisible,()=>hsv[thirdChannel.value]],()=>nextTick(drawSpectrum),{flush:'post'});
+watch(ranges,()=>{const previous=currentHex.value;applyBounds();if(previous!==currentHex.value)emitColor();});
 
-watch(() => hsv.v, () => {});
 
 watch([spectrumToolTipContent, spectrumThumbStyle], () => {
   if (spectrumToolTipOpen.value) nextTick(() => spectrumToolTipRef.value?.updatePosition?.());
@@ -535,6 +531,8 @@ watch([spectrumToolTipContent, spectrumThumbStyle], () => {
 
 onMounted(() => {
   syncFromProp(resolvedColor.value);
+  applyBounds();
+  nextTick(drawSpectrum);
   lastEmittedColor.value = resolvedColor.value;
 });
 
@@ -560,6 +558,11 @@ const ButtonContent1 = ButtonContentComputed(() => t('text.more'));
     --cp-total-width: var(--cp-spectrum-size);
   }
 
+  .cp-visuals { display:flex;flex-direction:column; }
+  .win-color-picker.cp-horizontal { flex-direction:row;align-items:flex-start;gap:16px;max-width:none; }
+  .win-color-picker.cp-horizontal .cp-details-grid { width:var(--cp-total-width); }
+  .win-color-picker.cp-no-spectrum .cp-spectrum-grid { grid-template-columns:1fr; width:var(--cp-total-width); }
+  .win-color-picker.cp-no-spectrum .cp-preview-bar { flex-direction:row;width:100%; }
   .cp-spectrum-grid {
     display: grid;
     grid-template-columns: var(--cp-spectrum-size) auto;

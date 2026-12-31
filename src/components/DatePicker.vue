@@ -83,7 +83,8 @@ const emit = defineEmits(['DateChanged', 'SelectedDateChanged', 'update:Date', '
 const instance = getCurrentInstance()
 const attrs = useAttrs()
 const slots = useSlots()
-const { t, locale } = useI18n()
+const i18n = useI18n()
+const { t } = i18n
 const inheritedTheme = inject('winuiTheme', null)
 const resources = inject<Record<string, VNode> | null>(xamlResourceDictionaryKey, null)
 const rootRef = ref<HTMLElement | null>(null)
@@ -95,7 +96,7 @@ const draft = ref(calendarDateSerial(new globalThis.Date()))
 const draftBaseDate = ref(new globalThis.Date())
 const value = (input: unknown) => resolveXamlValue(input, instance)
 const enabled = computed(() => value(props.IsEnabled) !== false)
-const language = computed(() => String(value(props.Language) || locale))
+const language = computed(() => String(value(props.Language) || i18n.locale))
 const asDate = (input: unknown, fallback: globalThis.Date) => {
   const date = input instanceof globalThis.Date ? input : new globalThis.Date(String(input))
   return Number.isFinite(date.getTime()) ? date : fallback

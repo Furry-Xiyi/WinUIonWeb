@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict'
+import {createServer} from 'vite';import vue from '@vitejs/plugin-vue'
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright')
+const s=await createServer({configFile:false,plugins:[vue()],server:{host:'127.0.0.1',port:0,watch:{ignored:['**/.vs/**']}},optimizeDeps:{include:['vue']}});await s.listen();let b
+try{b=await chromium.launch({channel:'msedge'});const p=await b.newPage({viewport:{width:1100,height:900}}),errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
+ await p.goto('http://127.0.0.1:'+s.httpServer.address().port+'/scripts/collection-containers-fixture.html');await p.waitForFunction(()=>window.containerFixture,null,{timeout:20000});await p.waitForFunction(()=>window.containerFixture?.events.l.some(e=>e[0]==='next')&&window.containerFixture?.events.g.some(e=>e[0]==='next'),null,{timeout:10000})
+ for(const [target,cls] of [['l','list'],['g','grid']]){
+  const row=p.locator('.container-'+cls+' [aria-label="Chosen '+target+'"]');await row.waitFor();assert.match(await row.innerText(),new RegExp('Prepared '+target));await p.waitForFunction(target=>getComputedStyle(document.querySelector('[aria-label="Chosen '+target+'"]')).backgroundColor==='rgb(255, 0, 0)',target,{timeout:2000});assert.equal(await row.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 0, 0)')
+  const events=await p.evaluate(target=>window.containerFixture.events[target],target);assert.ok(events.some(e=>e[0]==='choose'&&e[1]==='A'&&e[2]===0&&e[3]===true));assert.ok(events.some(e=>e[0]==='phase'&&e[1]==='A'&&e[2]===0&&e[3]&&e[4]&&!e[5]));assert.ok(events.some(e=>e[0]==='callback'&&e[2]===2));assert.ok(events.some(e=>e[0]==='next'&&e[2]===3))
+  await p.evaluate(target=>{const f=window.containerFixture;f[target].value=[...f[target].value,'Gone']},target);await p.waitForTimeout(300);assert.equal(await p.evaluate(target=>window.containerFixture.events[target].some(e=>e[0]==='stale'),target),false)
+ }
+ for(const [target,cls] of [['lh','list'],['gh','grid']]){const h=p.locator('.container-'+cls+'-group [aria-label="Accessible '+target+'"]');await h.waitFor();assert.match(await h.innerText(),new RegExp('Header '+target));assert.deepEqual(await p.evaluate(t=>window.containerFixture.events[t],target),[[0,'First']])}
+ assert.deepEqual(await p.evaluate(()=>window.containerFixture.events.custom),[]);assert.deepEqual(errors,[]);console.log('ListView/GridView actual chosen and prepared row, group header name and content, phased callbacks and stale cancellation, nonvirtualizing panel event restriction PASS')
+}finally{await b?.close();await s.close()}

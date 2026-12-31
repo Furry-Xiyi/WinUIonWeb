@@ -1,5 +1,5 @@
 <template>
-  <Grid x:Name="PART_Root" v-bind="rootAttrs" class="win-scroll-view"
+  <Grid x:Name="PART_Root" v-bind="rootAttrs" class="win-scroll-view" :style="scrollbarGeometry"
         Width="{x:Bind properties.Width, Mode=OneWay}" Height="{x:Bind properties.Height, Mode=OneWay}"
         MinWidth="{x:Bind properties.MinWidth, Mode=OneWay}" MinHeight="{x:Bind properties.MinHeight, Mode=OneWay}"
         MaxWidth="{x:Bind properties.MaxWidth, Mode=OneWay}" MaxHeight="{x:Bind properties.MaxHeight, Mode=OneWay}"
@@ -20,6 +20,8 @@
   </Grid>
 </template>
 <script setup lang="ts">
+import { useNativeScrollBoundary } from './nativeScrollBoundary'
+import { scrollBarGeometryStyle } from './scrollBarGeometry'
 import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowReactive, shallowRef, useAttrs, useSlots, watch, withDirectives, unref, type CSSProperties, type VNode } from 'vue'
 import Grid from './Grid.vue'
 import RowDefinition from './RowDefinition.vue'
@@ -60,6 +62,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits(['ExtentChanged', 'StateChanged', 'ViewChanged', 'ScrollAnimationStarting', 'ZoomAnimationStarting', 'ScrollCompleted', 'ZoomCompleted', 'ScrollStarting', 'ZoomStarting', 'AnchorRequested', 'BringingIntoView', 'Loaded'])
 const instance = getCurrentInstance()
 const attrs = useAttrs()
+const scrollbarGeometry = computed(() => scrollBarGeometryStyle(typeof window === 'undefined' ? null : window, resolveXamlValue(attrs.UseLayoutRounding, instance)))
 const rootAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([name]) =>
   !/^(?:x:Name|ExtentChanged|StateChanged|ViewChanged|ScrollAnimationStarting|ZoomAnimationStarting|ScrollCompleted|ZoomCompleted|ScrollStarting|ZoomStarting|AnchorRequested|BringingIntoView|Loaded)$/i.test(name)
 )))
@@ -77,6 +80,8 @@ const zoom = ref(1)
 const state = ref('Idle')
 const currentAnchor = ref<Element | null>(null)
 const anchorCandidates = new Set<Element>()
+const anchorCount=ref(0)
+let anchorPosition:{x:number;y:number}|undefined
 const scrollableWidth = computed(() => Math.max(0, metrics.ExtentWidth * zoom.value - metrics.ViewportWidth))
 const scrollableHeight = computed(() => Math.max(0, metrics.ExtentHeight * zoom.value - metrics.ViewportHeight))
 const computedMode = (axis: 'Horizontal' | 'Vertical') => {
@@ -102,7 +107,7 @@ provide(scrollBarOwnerKey, {
   autoHide: () => uiSettings.AutoHideScrollBars,
   onHover: (axis, over) => { hoveredBar.value = over ? axis : ''; if (!over) showIndicator() },
   onPointerActivity: type => { lastPointerKind = type; showIndicator() },
-  onInteraction: (axis, active) => { pressedBar.value = active ? axis : ''; if (active) { complete(true); changeState('Interaction') } else { changeState('Idle'); showIndicator() } }
+  onInteraction: (axis, active) => { pressedBar.value = active ? axis : ''; if (active) { complete(); changeState('Interaction') } else { changeState('Idle'); showIndicator() } }
 })
 const hoveredBar = ref('')
 const pressedBar = ref('')
@@ -151,14 +156,13 @@ const ignored = (kind: 'Touch' | 'Pen' | 'MouseWheel' | 'Keyboard') => {
   const flags = property('IgnoredInputKinds')
   return typeof flags === 'number' ? (flags & ({ Touch: 1, Pen: 2, MouseWheel: 4, Keyboard: 8 }[kind])) !== 0 : String(flags).split(/[ ,|]+/).some(value => value === kind || value === 'All')
 }
-const complete = (interrupted = false) => {
+const complete = () => {
   if (frame) cancelAnimationFrame(frame)
   frame = 0
-  void interrupted
   const completed = operation; operation = null; changeState('Idle')
   if (completed) event(completed.Kind === 'Scroll' ? 'ScrollCompleted' : 'ZoomCompleted', { CorrelationId: completed.Id })
 }
-const begin = (kind: 'Scroll' | 'Zoom', nextState: string) => { complete(true); operation = { Id: ++correlation, Kind: kind }; changeState(nextState); return operation.Id }
+const begin = (kind: 'Scroll' | 'Zoom', nextState: string) => { complete(); operation = { Id: ++correlation, Kind: kind }; changeState(nextState); return operation.Id }
 const syncOffsets = () => {
   const node = viewport.value
   if (!node) return false
@@ -181,25 +185,45 @@ const setOffsets = (horizontal: number, vertical: number) => {
     top: clampEnd(Number.isFinite(vertical) ? vertical : metrics.VerticalOffset, maxVertical),
     behavior: 'instant',
   })
-  if (syncOffsets()) { event('ViewChanged'); showIndicator() }
+  if (syncOffsets()) { if(anchorCandidates.size)chooseAnchor();event('ViewChanged'); showIndicator() }
 }
 const chooseAnchor = () => {
   const bounds = viewport.value?.getBoundingClientRect()
   if (!bounds) return
   const target = { x: bounds.left + bounds.width * Number(property('HorizontalAnchorRatio')), y: bounds.top + bounds.height * Number(property('VerticalAnchorRatio')) }
-  const candidates = Array.from(anchorCandidates).filter(node => node.isConnected && content.value?.contains(node))
+  const candidates = Array.from(anchorCandidates).filter(node => node.isConnected && content.value?.contains(node) && node.getClientRects().length>0)
   let distance = Infinity, selected: Element | null = null
-  for (const candidate of candidates) { const rect = candidate.getBoundingClientRect(); const next = (rect.left - target.x) ** 2 + (rect.top - target.y) ** 2; if (next < distance) { selected = candidate; distance = next } }
+  for (const candidate of candidates) { const rect = candidate.getBoundingClientRect(); if(rect.bottom<=bounds.top||rect.top>=bounds.bottom||rect.right<=bounds.left||rect.left>=bounds.right)continue;const next = (rect.left - target.x) ** 2 + (rect.top - target.y) ** 2; if (next < distance) { selected = candidate; distance = next } }
   const args: Record<string, unknown> = { AnchorCandidates: candidates, AnchorElement: selected }; event('AnchorRequested', args)
-  currentAnchor.value = args.AnchorElement instanceof Element ? args.AnchorElement : selected
+  currentAnchor.value = args.AnchorElement instanceof Element && candidates.includes(args.AnchorElement) ? args.AnchorElement : selected
+  const rect=currentAnchor.value?.getBoundingClientRect()
+  anchorPosition=rect?{x:rect.left,y:rect.top}:undefined
 }
+const updateBoundary = useNativeScrollBoundary(viewport, axis => {
+  const mode = property(axis === 'x' ? 'HorizontalScrollChainMode' : 'VerticalScrollChainMode')
+  return mode === 'Always' || mode === 'Never' ? mode : 'Auto'
+})
 const measure = () => {
   if (!viewport.value || !content.value) return
+  updateBoundary()
   const oldWidth = metrics.ExtentWidth, oldHeight = metrics.ExtentHeight
   metrics.ViewportWidth = viewport.value.clientWidth; metrics.ViewportHeight = viewport.value.clientHeight
   metrics.ExtentWidth = content.value.offsetWidth; metrics.ExtentHeight = content.value.offsetHeight
-  if (oldWidth !== metrics.ExtentWidth || oldHeight !== metrics.ExtentHeight) { event('ExtentChanged'); chooseAnchor() }
-  setOffsets(metrics.HorizontalOffset, metrics.VerticalOffset)
+  if (oldWidth !== metrics.ExtentWidth || oldHeight !== metrics.ExtentHeight) {
+    const anchor=currentAnchor.value,position=anchorPosition
+    event('ExtentChanged')
+    if(anchor&&position&&anchorCandidates.has(anchor)&&anchor.isConnected&&!operation){
+      void nextTick(()=>{
+        if(currentAnchor.value!==anchor||!anchor.isConnected)return
+        const rect=anchor.getBoundingClientRect()
+        setOffsets(metrics.HorizontalOffset+rect.left-position.x,metrics.VerticalOffset+rect.top-position.y)
+        chooseAnchor()
+      });return
+    }
+    if(anchorCandidates.size)chooseAnchor()
+  }
+  // A resize notification must not cancel a native pan or fling.
+  syncOffsets()
 }
 const queueMeasure = () => { if (!measureFrame) measureFrame = requestAnimationFrame(() => { measureFrame = 0; measure() }) }
 const clampZoom = (value: number) => Math.max(Math.max(0.01, Number(property('MinZoomFactor'))), Math.min(Math.max(Number(property('MinZoomFactor')), Number(property('MaxZoomFactor'))), value))
@@ -263,65 +287,80 @@ const ZoomBy = (delta: number, center?: Point | null, options?: ScrollOptions) =
 const vector = (value: Point | [number, number]): Point => Array.isArray(value) ? { x: value[0], y: value[1] } : value
 const AddScrollVelocity = (offsetsVelocity: Point | [number, number], inertiaDecayRate?: Point | [number, number] | null) => {
   if (!viewport.value) return -1
-  const velocity = vector(offsetsVelocity), rate = inertiaDecayRate ? vector(inertiaDecayRate) : { x: 0.9995, y: 0.9995 }
+  // Only an explicit constant-velocity programmatic command can be
+  // represented here. The web platform exposes no injectable fling API.
+  if (!inertiaDecayRate) return -1
+  const rate = vector(inertiaDecayRate)
+  if (rate.x !== 0 || rate.y !== 0) return -1
+  const velocity = vector(offsetsVelocity)
   // The controller velocity includes the 30 units/s InteractionTracker baseline.
   // A zero decay vector is the Gallery's request for constant velocity.
-  let vx = Math.sign(velocity.x) * Math.max(0, Math.abs(velocity.x) - 30), vy = Math.sign(velocity.y) * Math.max(0, Math.abs(velocity.y) - 30)
+  const vx = Math.sign(velocity.x) * Math.max(0, Math.abs(velocity.x) - 30), vy = Math.sign(velocity.y) * Math.max(0, Math.abs(velocity.y) - 30)
   const id = begin('Scroll', 'Inertia'); let previousTime = performance.now()
   const tick = (timestamp: number) => {
     if (operation?.Id !== id) return
     const elapsed = Math.min(50, timestamp - previousTime); previousTime = timestamp
     const x = metrics.HorizontalOffset, y = metrics.VerticalOffset
     setOffsets(x + vx * elapsed / 1000, y + vy * elapsed / 1000)
-    vx *= rate.x === 0 ? 1 : Math.pow(rate.x, elapsed); vy *= rate.y === 0 ? 1 : Math.pow(rate.y, elapsed)
     if (Math.abs(vx) < 0.1 && Math.abs(vy) < 0.1 || metrics.HorizontalOffset === x && metrics.VerticalOffset === y) complete()
     else frame = requestAnimationFrame(tick)
   }
   frame = requestAnimationFrame(tick); return id
 }
-const AddZoomVelocity = (velocity: number, center?: Point | null, inertiaDecayRate = 0.995) => {
-  const point = center ?? { x: metrics.ViewportWidth / 2, y: metrics.ViewportHeight / 2 }, id = begin('Zoom', 'Inertia')
-  let speed = velocity, previousTime = performance.now()
-  const tick = (timestamp: number) => { if (operation?.Id !== id) return; const elapsed = Math.min(50, timestamp - previousTime); previousTime = timestamp; const before = zoom.value; setZoom(before + speed * elapsed / 1000, point); speed *= Math.pow(inertiaDecayRate, elapsed); if (Math.abs(speed) < 0.001 || zoom.value === before) complete(); else frame = requestAnimationFrame(tick) }
-  frame = requestAnimationFrame(tick); return id
-}
-const settle = () => { if (settleTimer) clearTimeout(settleTimer); settleTimer = setTimeout(() => { if (!operation && !pointers.size && !pressedBar.value) changeState('Idle') }, 120) }
-const onScroll = () => { if (syncOffsets()) { if (!operation) changeState('Interaction'); event('ViewChanged'); showIndicator(); settle() } }
+// Unsupported platform operation. Follow ScrollTo's invalid correlation ID convention.
+const AddZoomVelocity = (_velocity: number, _center?: Point | null, _inertiaDecayRate?: number) => -1
+const settle = () => { if (settleTimer) clearTimeout(settleTimer); settleTimer = setTimeout(() => { if (!operation && !pinch && !pressedBar.value) changeState('Idle') }, 120) }
+const onScroll = () => { if (syncOffsets()) { if(anchorCandidates.size)chooseAnchor();if (!operation) changeState('Interaction'); event('ViewChanged'); showIndicator(); settle() } }
 const onWheel = (e: WheelEvent) => {
-  if (ignored('MouseWheel')) { e.preventDefault(); return }
+  if (e.defaultPrevented) return
+  if (ignored('MouseWheel')) { if (e.cancelable) e.preventDefault(); return }
   lastPointerKind = 'mouse'
+  if (operation) complete()
+  if (!e.ctrlKey || !e.cancelable || property('ZoomMode') !== 'Enabled') return
   const rect = viewport.value?.getBoundingClientRect()
-  if (e.ctrlKey && property('ZoomMode') === 'Enabled' && rect) { complete(true); changeState('Interaction'); setZoom(zoom.value * Math.exp(-e.deltaY / 300), { x: e.clientX - rect.left, y: e.clientY - rect.top }); showIndicator(); e.preventDefault(); settle(); return }
-  complete(true)
-  const multiplier = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? metrics.ViewportHeight : 1
-  const horizontal = computedMode('Horizontal') === 'Enabled' ? (e.shiftKey ? e.deltaY : e.deltaX) * multiplier : 0, vertical = computedMode('Vertical') === 'Enabled' ? (e.shiftKey ? 0 : e.deltaY) * multiplier : 0
-  const before = { x: metrics.HorizontalOffset, y: metrics.VerticalOffset }
-  changeState('Interaction'); setOffsets(before.x + horizontal, before.y + vertical); settle()
-  if (before.x !== metrics.HorizontalOffset || before.y !== metrics.VerticalOffset || horizontal !== 0 && property('HorizontalScrollChainMode') === 'Never' || vertical !== 0 && property('VerticalScrollChainMode') === 'Never') e.preventDefault()
-}
-const pointers = new Map<number, Point>()
-const setPointerCaptureSafe = (node: HTMLElement | null, pointerId: number) => { try { node?.setPointerCapture(pointerId) } catch { /* synthetic/cancelled pointer */ } }
-let lastPointer: Point | null = null
-let rail: 'Horizontal' | 'Vertical' | null = null
-let pinch: { distance: number; zoom: number; offsets: Point; center: Point } | null = null
-const onPointerDown = (e: PointerEvent) => {
-  lastPointerKind = e.pointerType || 'mouse'
-  if (e.pointerType === 'touch') hoveredBar.value = ''
+  if (!rect) return
+  e.preventDefault()
+  e.stopPropagation()
+  changeState('Interaction')
+  setZoom(zoom.value * Math.exp(-e.deltaY / 300), { x: e.clientX - rect.left, y: e.clientY - rect.top })
   showIndicator()
-  if (e.pointerType !== 'touch' && e.pointerType !== 'pen' || ignored(e.pointerType === 'pen' ? 'Pen' : 'Touch')) return
-  complete(true); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); lastPointer = { x: e.clientX, y: e.clientY }; rail = null; changeState('Interaction'); showIndicator()
-  setPointerCaptureSafe(viewport.value, e.pointerId)
-  if (pointers.size === 2 && property('ZoomMode') === 'Enabled') { const [first, second] = Array.from(pointers.values()) as [Point, Point]; const rect = viewport.value!.getBoundingClientRect(); pinch = { distance: Math.hypot(second.x - first.x, second.y - first.y), zoom: zoom.value, offsets: { x: metrics.HorizontalOffset, y: metrics.VerticalOffset }, center: { x: (first.x + second.x) / 2 - rect.left, y: (first.y + second.y) / 2 - rect.top } } }
-  e.preventDefault()
+  settle()
 }
-const onPointerMove = (e: PointerEvent) => {
-  if (!pointers.has(e.pointerId)) return
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-  if (pinch && pointers.size === 2) { const [first, second] = Array.from(pointers.values()) as [Point, Point]; setZoom(pinch.zoom * Math.hypot(second.x - first.x, second.y - first.y) / Math.max(1, pinch.distance), pinch.center, pinch.zoom, pinch.offsets) }
-  else if (lastPointer) { const dx = lastPointer.x - e.clientX, dy = lastPointer.y - e.clientY; if (!rail && Math.hypot(dx, dy) > 3) rail = Math.abs(dx) > Math.abs(dy) ? 'Horizontal' : 'Vertical'; setOffsets(metrics.HorizontalOffset + (computedMode('Horizontal') === 'Enabled' && !(rail === 'Vertical' && property('HorizontalScrollRailMode') === 'Enabled') ? dx : 0), metrics.VerticalOffset + (computedMode('Vertical') === 'Enabled' && !(rail === 'Horizontal' && property('VerticalScrollRailMode') === 'Enabled') ? dy : 0)); lastPointer = { x: e.clientX, y: e.clientY } }
-  e.preventDefault()
+let pinch: { distance: number; zoom: number; offsets: Point; center: Point } | null = null
+const onTouchStart = (e: TouchEvent) => {
+  if (ignored('Touch') || e.defaultPrevented) return
+  if (operation) complete()
+  lastPointerKind = 'touch'
+  hoveredBar.value = ''
+  showIndicator()
+  if (property('ZoomMode') !== 'Enabled') return
+  e.stopPropagation()
+  pinch = null
+  if (e.touches.length !== 2) return
+  const first = e.touches[0]!, second = e.touches[1]!
+  const rect = viewport.value!.getBoundingClientRect()
+  pinch = {
+    distance: Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY),
+    zoom: zoom.value, offsets: { x: metrics.HorizontalOffset, y: metrics.VerticalOffset },
+    center: { x: (first.clientX + second.clientX) / 2 - rect.left, y: (first.clientY + second.clientY) / 2 - rect.top },
+  }
+  changeState('Interaction')
 }
-const onPointerEnd = (e?: PointerEvent) => { if (e) { if (!pointers.has(e.pointerId)) return; pointers.delete(e.pointerId); if (viewport.value?.hasPointerCapture(e.pointerId)) viewport.value.releasePointerCapture(e.pointerId) } else pointers.clear(); pinch = null; lastPointer = pointers.size ? Array.from(pointers.values())[0]! : null; if (!pointers.size) { changeState('Idle'); showIndicator() } }
+const onPinch = (e: TouchEvent) => {
+  if (!pinch || e.touches.length !== 2) return
+  const first = e.touches[0]!, second = e.touches[1]!
+  e.stopPropagation()
+  setZoom(pinch.zoom * Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY) /
+    Math.max(1, pinch.distance), pinch.center, pinch.zoom, pinch.offsets)
+}
+const endPinch = () => { if (pinch) { pinch = null; settle() } }
+const gestureListeners = computed(() => ({
+  ...(property('ZoomMode') === 'Enabled' || ignored('MouseWheel') ? { onWheel } : { onWheelPassive: onWheel }),
+  onTouchstartPassive: onTouchStart,
+  ...(property('ZoomMode') === 'Enabled' ? {
+    onTouchmovePassive: onPinch, onTouchendPassive: endPinch, onTouchcancelPassive: endPinch,
+  } : {}),
+}))
 const onKeyDown = (e: KeyboardEvent) => {
   if (ignored('Keyboard') || e.target !== viewport.value) return
   const horizontal = metrics.HorizontalOffset, vertical = metrics.VerticalOffset
@@ -336,14 +375,23 @@ const onFocusIn = (e: FocusEvent) => {
   const args = { TargetElement: e.target, Cancel: false, HorizontalOffset: metrics.HorizontalOffset + (target.left < view.left ? target.left - view.left : target.right > view.right ? target.right - view.right : 0), VerticalOffset: metrics.VerticalOffset + (target.top < view.top ? target.top - view.top : target.bottom > view.bottom ? target.bottom - view.bottom : 0) }
   event('BringingIntoView', args); if (!args.Cancel) setOffsets(args.HorizontalOffset, args.VerticalOffset)
 }
-// ScrollPresenter measures a vertical content tree with a finite width. The
-// image decoder then preserves its aspect ratio, as XAML Image.Measure does.
+// ScrollPresenter::MeasureOverride constrains both dimensions for None.
+// Use the unzoomed viewport for auto-sized images. Measuring against the
+// scaled surface feeds the previous extent back into the next zoom pass.
 const measureContentNodes = (nodes: VNode[]): VNode[] => nodes.map(node => {
   if (!node || typeof node !== 'object') return node
-  const vertical = ['Vertical', 'Both'].includes(String(property('ContentOrientation')))
+  const orientation = String(property('ContentOrientation'))
   const type = node.type as { __name?: string; name?: string }
-  const clone = vertical && metrics.ViewportWidth > 0 && (type?.__name === 'Image' || type?.name === 'Image') && !node.props?.Width
-    ? cloneVNode(node, { MaxWidth: Math.min(metrics.ViewportWidth, Number(node.props?.MaxWidth) || Infinity) }) : cloneVNode(node)
+  const limits: Record<string, number> = {}
+  if (type?.__name === 'Image' || type?.name === 'Image') {
+    if ((orientation === 'Vertical' || orientation === 'None') && metrics.ViewportWidth > 0 && !node.props?.Width) {
+      limits.MaxWidth = Math.min(metrics.ViewportWidth, Number(node.props?.MaxWidth) || Infinity)
+    }
+    if ((orientation === 'Horizontal' || orientation === 'None') && metrics.ViewportHeight > 0 && !node.props?.Height) {
+      limits.MaxHeight = Math.min(metrics.ViewportHeight, Number(node.props?.MaxHeight) || Infinity)
+    }
+  }
+  const clone = cloneVNode(node, limits)
   if (node.type === Fragment && Array.isArray(node.children)) clone.children = measureContentNodes(node.children as VNode[])
   else if (node.children && typeof node.children === 'object' && !Array.isArray(node.children)) {
     const slotChildren = node.children as Record<string, any>
@@ -355,7 +403,10 @@ const ScrollPresenter = defineComponent({
   name: 'ScrollPresenter', inheritAttrs: false,
   setup(_, { attrs: partAttrs }) {
     const backgroundStyle = useAcrylicBrushStyle(() => property('Background'), instance)
-    return () => withDirectives(h('div', { ref: viewport, class: ['win-scroll-presenter', `content-orientation-${String(property('ContentOrientation')).toLowerCase()}`], 'data-template-part': 'PART_ScrollPresenter', 'Grid.ColumnSpan': 2, 'Grid.RowSpan': 2, 'data-xaml-ref': partAttrs['data-xaml-ref'], tabindex: enabled.value && boolValue(property('IsTabStop')) ? 0 : -1, style: { ...backgroundStyle.value, margin: xamlThickness(property('Padding')), touchAction: ignored('Touch') ? 'auto' : 'none' } as CSSProperties, onScroll, onWheel, onPointerdown: onPointerDown, onPointermove: onPointerMove, onPointerup: onPointerEnd, onPointercancel: onPointerEnd, onLostpointercapture: onPointerEnd, onKeydown: onKeyDown, onFocusin: onFocusIn }, [h('div', { ref: surface, class: 'scroll-surface', style: { width: `${Math.max(metrics.ViewportWidth, metrics.ExtentWidth * zoom.value)}px`, height: `${Math.max(metrics.ViewportHeight, metrics.ExtentHeight * zoom.value)}px` } }, [h('div', { ref: content, class: 'scroll-content', style: { transform: `scale(${zoom.value})`, width: ['Vertical', 'Both'].includes(String(property('ContentOrientation'))) ? `${metrics.ViewportWidth}px` : 'max-content', minWidth: `${metrics.ViewportWidth}px`, minHeight: `${metrics.ViewportHeight}px` } }, measureContentNodes(slots.default?.() ?? []))])]), [[vAcrylicBrush, backgroundStyle.value]])
+    return () => withDirectives(h('div', { ref: viewport, class: ['win-scroll-presenter', `content-orientation-${String(property('ContentOrientation')).toLowerCase()}`], 'data-template-part': 'PART_ScrollPresenter', 'Grid.ColumnSpan': 2, 'Grid.RowSpan': 2, 'data-xaml-ref': partAttrs['data-xaml-ref'], tabindex: enabled.value && boolValue(property('IsTabStop')) ? 0 : -1, style: { ...backgroundStyle.value, margin: xamlThickness(property('Padding')), touchAction: ignored('Touch') ? 'none' : 'pan-x pan-y',
+      overflowX: !enabled.value || computedMode('Horizontal') === 'Disabled' ? 'hidden' : 'auto',
+      overflowY: !enabled.value || computedMode('Vertical') === 'Disabled' ? 'hidden' : 'auto',
+      overflowAnchor:anchorCount.value?'none':undefined } as CSSProperties, onScroll, ...gestureListeners.value, onKeydown: onKeyDown, onFocusin: onFocusIn }, [h('div', { ref: surface, class: 'scroll-surface', style: { width: `${Math.max(metrics.ViewportWidth, metrics.ExtentWidth * zoom.value)}px`, height: `${Math.max(metrics.ViewportHeight, metrics.ExtentHeight * zoom.value)}px` } }, [h('div', { ref: content, class: 'scroll-content', style: { transform: `scale(${zoom.value})`, width: property('ContentOrientation') === 'Vertical' ? `${metrics.ViewportWidth}px` : 'max-content', minWidth: `${metrics.ViewportWidth}px`, minHeight: `${metrics.ViewportHeight}px` } }, measureContentNodes(slots.default?.() ?? []))])]), [[vAcrylicBrush, backgroundStyle.value]])
   }
 })
 // Run the official Storyboard targets independently. Interruptions preserve
@@ -412,7 +463,7 @@ watch(() => [verticalScrollController.value, scrollableHeight.value, metrics.Ver
   ([controller, maximum, offset, visibleHeight]) => controller?.SetValues(0, maximum, offset, visibleHeight))
 onBeforeUnmount(() => { verticalScrollController.value?.SetScrollRequestHandler(undefined) })
 const exposed = { ScrollTo, ScrollBy, ZoomTo, ZoomBy, AddScrollVelocity, AddZoomVelocity,
-  RegisterAnchorCandidate: (element: Element) => { anchorCandidates.add(element); chooseAnchor() }, UnregisterAnchorCandidate: (element: Element) => { anchorCandidates.delete(element); chooseAnchor() },
+  RegisterAnchorCandidate: (element: Element) => { anchorCandidates.add(element); anchorCount.value=anchorCandidates.size; chooseAnchor() }, UnregisterAnchorCandidate: (element: Element) => { anchorCandidates.delete(element); anchorCount.value=anchorCandidates.size; chooseAnchor() },
   CurrentAnchor: computed(() => currentAnchor.value), State: computed(() => state.value), ZoomFactor: computed(() => zoom.value),
   HorizontalOffset: computed(() => metrics.HorizontalOffset), VerticalOffset: computed(() => metrics.VerticalOffset),
   ExtentWidth: computed(() => metrics.ExtentWidth), ExtentHeight: computed(() => metrics.ExtentHeight), ViewportWidth: computed(() => metrics.ViewportWidth), ViewportHeight: computed(() => metrics.ViewportHeight), ScrollableWidth: scrollableWidth, ScrollableHeight: scrollableHeight,
@@ -423,7 +474,7 @@ const exposed = { ScrollTo, ScrollBy, ZoomTo, ZoomBy, AddScrollVelocity, AddZoom
 for (const name of Object.keys(props)) exposed[name] = computed({ get: () => property(name), set: next => { overrides[name] = next; updateXamlBinding(props[name as keyof typeof props], next, instance) } })
 defineExpose(exposed)
 watch(() => [property('ContentOrientation'), property('Width'), property('Height')], () => void nextTick(queueMeasure))
-watch(enabled, next => { if (!next) { hoveredBar.value = ''; onPointerEnd(); complete(true); if (indicatorTimer) clearTimeout(indicatorTimer); indicator.value = 'NoIndicator' } })
+watch(enabled, next => { if (!next) { hoveredBar.value = ''; endPinch(); complete(); if (indicatorTimer) clearTimeout(indicatorTimer); indicator.value = 'NoIndicator' } })
 watch(() => uiSettings.AutoHideScrollBars, () => {
   if (indicatorTimer) clearTimeout(indicatorTimer)
   indicatorTimer = undefined
@@ -431,10 +482,10 @@ watch(() => uiSettings.AutoHideScrollBars, () => {
   else indicator.value = 'NoIndicator'
 })
 watch(() => [property('MinZoomFactor'), property('MaxZoomFactor')], () => { if (zoom.value !== clampZoom(zoom.value)) setZoom(clampZoom(zoom.value), { x: 0, y: 0 }) })
-const onWindowBlur = () => { hoveredBar.value = ''; onPointerEnd(); complete(true); showIndicator() }
+const onWindowBlur = () => { hoveredBar.value = ''; endPinch(); complete(); showIndicator() }
 let rootElement: HTMLElement | null = null
 onMounted(() => {
-  void nextTick(() => { measure(); observer = new ResizeObserver(queueMeasure); if (viewport.value) observer.observe(viewport.value); if (content.value) observer.observe(content.value); mutationObserver = new MutationObserver(queueMeasure); if (content.value) mutationObserver.observe(content.value, { childList: true, subtree: true });
+  void nextTick(() => { measure(); observer = new ResizeObserver(queueMeasure); if (viewport.value) observer.observe(viewport.value); if (content.value) observer.observe(content.value); if (surface.value) observer.observe(surface.value); mutationObserver = new MutationObserver(queueMeasure); if (content.value) mutationObserver.observe(content.value, { childList: true, subtree: true });
     rootElement = viewport.value?.closest('.win-scroll-view') as HTMLElement | null
     rootElement?.addEventListener('pointerenter', ScrollView_PointerEntered)
     rootElement?.addEventListener('pointermove', ScrollView_PointerMoved)
@@ -442,7 +493,7 @@ onMounted(() => {
     event('Loaded') })
   window.addEventListener('blur', onWindowBlur)
 })
-onBeforeUnmount(() => { complete(true); observer?.disconnect(); mutationObserver?.disconnect(); if (measureFrame) cancelAnimationFrame(measureFrame); if (indicatorTimer) clearTimeout(indicatorTimer); if (settleTimer) clearTimeout(settleTimer); window.removeEventListener('blur', onWindowBlur);
+onBeforeUnmount(() => { complete(); observer?.disconnect(); mutationObserver?.disconnect(); if (measureFrame) cancelAnimationFrame(measureFrame); if (indicatorTimer) clearTimeout(indicatorTimer); if (settleTimer) clearTimeout(settleTimer); window.removeEventListener('blur', onWindowBlur);
   rootElement?.removeEventListener('pointerenter', ScrollView_PointerEntered)
   rootElement?.removeEventListener('pointermove', ScrollView_PointerMoved)
   rootElement?.removeEventListener('pointerleave', ScrollView_PointerExited)
@@ -451,7 +502,7 @@ onBeforeUnmount(() => { complete(true); observer?.disconnect(); mutationObserver
 
 <style scoped>
 .win-scroll-view { --ScrollViewScrollBarsMargin: 1px; position: relative; min-width: 0; min-height: 0; max-width: 100%; overflow: hidden; box-sizing: border-box; }
-.win-scroll-view :deep(.win-scroll-presenter) { min-width: 0; min-height: 0; overflow: auto; scrollbar-width: none; position: relative; box-sizing: border-box; }
+.win-scroll-view :deep(.win-scroll-presenter) { min-width: 0; min-height: 0; overflow: auto; scrollbar-width: none; contain: layout style paint; will-change: scroll-position; position: relative; box-sizing: border-box; }
 .win-scroll-view :deep(.win-scroll-presenter::-webkit-scrollbar) { display: none; width: 0; height: 0; }
 .win-scroll-view :deep(.win-scroll-presenter:focus-visible) { outline: 2px solid var(--ControlFocusBorderBrush, var(--AccentFillColorDefaultBrush)); outline-offset: -2px; }
 .win-scroll-view :deep(.scroll-surface) { position: relative; min-width: 100%; min-height: 100%; overflow: clip; }
@@ -462,10 +513,11 @@ onBeforeUnmount(() => { complete(true); observer?.disconnect(); mutationObserver
 .win-scroll-view :deep(.content-orientation-vertical .scroll-content > .win-stack-panel) { width: 100%; min-width: 0; }
 .win-scroll-view :deep(.content-orientation-vertical .scroll-content > .win-stack-panel > .win-image-host) { width: 100%; max-width: 100%; flex: 0 0 auto; }
 .win-scroll-view :deep(.content-orientation-vertical .scroll-content > .win-stack-panel > .win-image-host > .win-image.stretch-uniform) { width: 100%; height: auto; max-width: 100%; }
-.win-scroll-view :deep(.horizontal-scrollbar-host), .win-scroll-view :deep(.vertical-scrollbar-host) { position: relative; z-index: 2; min-width: 0; min-height: 0; pointer-events: auto; padding: 1px; }
+.win-scroll-view :deep(.horizontal-scrollbar-host), .win-scroll-view :deep(.vertical-scrollbar-host) { position: relative; z-index: 2; min-width: 0; min-height: 0; pointer-events: auto; padding: var(--ScrollViewScrollBarsMargin, 1px); }
 /* Auto tracks measure the official 12px bar plus the two 1px margins.
    The visual surfaces are absolute, so animation cannot resize the Grid. */
-.win-scroll-view :deep(.horizontal-scrollbar-host) { height: 14px; }
-.win-scroll-view :deep(.vertical-scrollbar-host) { width: 14px; }
-.win-scroll-view :deep(.scrollbar-separator) { width: 14px; height: 14px; opacity: 0; background: var(--ScrollViewScrollBarsSeparatorBackground, var(--ControlFillColorTransparentBrush)); }
+.win-scroll-view :deep(.horizontal-scrollbar-host) { height: calc(var(--wui-scrollbar-size, 12px) + 2 * var(--ScrollViewScrollBarsMargin, 1px)); }
+.win-scroll-view :deep(.vertical-scrollbar-host) { width: calc(var(--wui-scrollbar-size, 12px) + 2 * var(--ScrollViewScrollBarsMargin, 1px)); }
+.win-scroll-view :deep(.scrollbar-separator) { width: calc(var(--wui-scrollbar-size, 12px) + 2 * var(--ScrollViewScrollBarsMargin, 1px)); height: calc(var(--wui-scrollbar-size, 12px) + 2 * var(--ScrollViewScrollBarsMargin, 1px)); opacity: 0; background: var(--ScrollViewScrollBarsSeparatorBackground, var(--ControlFillColorTransparentBrush)); }
 </style>
+

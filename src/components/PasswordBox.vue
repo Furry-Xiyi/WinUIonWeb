@@ -55,14 +55,14 @@ import { textCommandFlyout } from './textCommandFlyout';
 const rawProps = withDefaults(defineProps<{
   Password?: string; Header?: string; HeaderTemplate?: unknown; Description?: string; PlaceholderText?: string;
   ContextFlyout?: unknown; SelectionFlyout?: unknown;
-  PasswordChar?: string; PasswordRevealMode?: string; MaxLength?: number | string;
+  PasswordChar?: string; PasswordRevealMode?: string; IsPasswordRevealButtonEnabled?: boolean | string; MaxLength?: number | string;
   IsEnabled?: boolean | string; InputScope?: string; SelectionHighlightColor?: string;
   PreventKeyboardDisplayOnProgrammaticFocus?: boolean | string; Width?: number | string; Height?: number | string;
   MinWidth?: number | string; MaxWidth?: number | string; Margin?: number | string; Padding?: number | string;
   HorizontalAlignment?: string; VerticalAlignment?: string; Background?: string; BorderBrush?: string;
   BorderThickness?: number | string; CornerRadius?: number | string; FontFamily?: string; FontSize?: number | string;
   FontWeight?: number | string; Foreground?: string;
-}>(), { Password: '', Header: '', Description: '', PlaceholderText: '', PasswordChar: '\u25CF', PasswordRevealMode: 'Peek', MaxLength: 0, IsEnabled: true,
+}>(), { Password: '', Header: '', Description: '', PlaceholderText: '', PasswordChar: '\u25CF', PasswordRevealMode: 'Peek', IsPasswordRevealButtonEnabled: undefined, MaxLength: 0, IsEnabled: true,
   InputScope: 'Password', SelectionHighlightColor: '', Width: '', Height: '', MinWidth: 64, MaxWidth: '', Margin: '', Padding: '',
   HorizontalAlignment: '', VerticalAlignment: '', Background: '', BorderBrush: '', BorderThickness: 1, CornerRadius: 4,
   FontFamily: '', FontSize: 14, FontWeight: 400, Foreground: '' });
@@ -161,7 +161,13 @@ const focused = ref(false);
 const peeking = ref(false);
 const revealEligible = ref(false);
 const fieldWidth = ref(0);
-const mode = computed(() => props.PasswordRevealMode);
+const mode = computed(() => {
+  // Legacy reveal-button property maps to Peek/Hidden; an explicitly supplied
+  // modern PasswordRevealMode takes precedence, including Visible.
+  const explicit=instance?.vnode.props?.PasswordRevealMode!==undefined||instance?.vnode.props?.['password-reveal-mode']!==undefined||'PasswordRevealMode' in overrides;
+  if(explicit||props.IsPasswordRevealButtonEnabled===undefined)return props.PasswordRevealMode;
+  return [false,'False','false',0,'0'].includes(props.IsPasswordRevealButtonEnabled as never)?'Hidden':'Peek';
+});
 const composing = ref(false);
 const visible = computed(() => mode.value === 'Visible' || peeking.value);
 const showReveal = computed(() => mode.value === 'Peek' && focused.value && revealEligible.value && password.value.length > 0 && props.IsEnabled && fieldWidth.value > Number(props.FontSize) * 5);
@@ -340,7 +346,7 @@ provide(textInputTemplateKey, {
   }, [h('span','\uF78D')]) : null
 });
 watch(() => resolveXamlValue(rawProps.Password,instance), value => applyPassword(String(value ?? '')));
-watch(() => props.PasswordRevealMode, stopPeek);
+watch(mode, stopPeek);
 watch(() => props.IsEnabled, () => { stopPeek(); if (!props.IsEnabled) field.value?.blur(); });
 watch(rawProps, () => { for (const key of Object.keys(overrides)) delete overrides[key]; });
 const isMenuTarget = (target: EventTarget | null) => target instanceof Element
@@ -386,7 +392,8 @@ defineExpose({
     if (value.length !== 1 || value === '\0') throw new RangeError('PasswordBox.PasswordChar must be one non-null UTF-16 character.');
     overrides.PasswordChar = value;
   },
-  get PasswordRevealMode() { return mode.value; }, set PasswordRevealMode(value: string) { overrides.PasswordRevealMode = value; stopPeek(); },
+  get PasswordRevealMode() { return mode.value; }, set PasswordRevealMode(value: string) { overrides.PasswordRevealMode = value; updateXamlBinding(rawProps.PasswordRevealMode,value,instance); stopPeek(); },
+  get IsPasswordRevealButtonEnabled(){return mode.value==='Peek';},set IsPasswordRevealButtonEnabled(value:boolean){overrides.IsPasswordRevealButtonEnabled=value;overrides.PasswordRevealMode=value?'Peek':'Hidden';updateXamlBinding(rawProps.IsPasswordRevealButtonEnabled,value,instance);stopPeek();},
   get IsEnabled() { return props.IsEnabled as boolean; }, set IsEnabled(value: boolean) { overrides.IsEnabled = value; },
   Focus: () => field.value?.focus({ preventScroll: !!props.PreventKeyboardDisplayOnProgrammaticFocus }), SelectAll: () => field.value?.select(),
   PasteFromClipboard: () => { contextSelection.value = { start: field.value?.selectionStart ?? 0, end: field.value?.selectionEnd ?? 0 }; return pasteFromClipboard(); },

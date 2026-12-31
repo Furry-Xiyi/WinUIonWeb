@@ -1,0 +1,7 @@
+<!doctype html><html><body><div id="app"></div><script type="module">
+import {createApp} from 'vue';import WinUIOnWeb,* as library from '../src/index.ts';
+const app=createApp({render(){return null}});app.use(WinUIOnWeb)
+const list=Object.entries(app._context.components);
+window.auditMetadata={components:Object.fromEntries(list.filter(([name])=>!name.includes('.')&&!name.includes(':')).map(([name,c])=>[name,{props:Array.isArray(c.props)?c.props:Object.keys(c.props??{}),emits:Array.isArray(c.emits)?c.emits:Object.keys(c.emits??{}),markers:list.filter(([key])=>key.startsWith(name+'.')).map(([key])=>key.slice(name.length+1))}])),tags:list.map(([key])=>key),exports:Object.keys(library)}
+app.mount('#app')
+</script></body></html>

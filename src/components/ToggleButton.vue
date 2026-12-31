@@ -2,7 +2,7 @@
   <Button ref="button" v-bind="buttonAttrs" class="win-toggle-button"
     :class="{ 'is-checked': IsChecked === true, 'is-indeterminate': IsChecked === null }"
     :aria-pressed="IsChecked === null ? 'mixed' : IsChecked"
-    Content="{x:Bind Content, Mode=OneWay}" ContentTemplate="{x:Bind ContentTemplate}" ContentTransitions="{x:Bind ContentTransitions}" IsEnabled="{x:Bind IsEnabled, Mode=OneWay}" RequestedTheme="{x:Bind RequestedTheme}" Click="OnButtonClick">
+    Content="{x:Bind Content, Mode=OneWay}" ContentTemplate="{x:Bind ContentTemplate}" :ContentTemplateSelector="ContentTemplateSelector" ContentTransitions="{x:Bind ContentTransitions}" :Template="Template" IsEnabled="{x:Bind IsEnabled, Mode=OneWay}" RequestedTheme="{x:Bind RequestedTheme}" Click="OnButtonClick">
     <slot v-if="hasContent" />
   </Button>
 </template>
@@ -11,7 +11,7 @@
 import { defineComponent } from 'vue'
 import { buttonContentProperty } from './buttonContentRuntime'
 export const ToggleButtonContent = defineComponent({ name: 'ToggleButton.Content', __buttonProperty: 'content', setup() { return () => null } })
-export default { Content: ToggleButtonContent, ContentTemplate: buttonContentProperty('ToggleButton', 'ContentTemplate'), ContentTransitions: buttonContentProperty('ToggleButton', 'ContentTransitions'), Resources: buttonContentProperty('ToggleButton', 'Resources') }
+export default { Content: ToggleButtonContent, ContentTemplate: buttonContentProperty('ToggleButton', 'ContentTemplate'), ContentTemplateSelector: buttonContentProperty('ToggleButton', 'ContentTemplateSelector'), ContentTransitions: buttonContentProperty('ToggleButton', 'ContentTransitions'), Resources: buttonContentProperty('ToggleButton', 'Resources'), Template: buttonContentProperty('ToggleButton','Template') }
 </script>
 
 <script setup lang="ts">
@@ -24,14 +24,14 @@ import { useButtonContent } from './buttonContentRuntime'
 
 defineOptions({ name: 'ToggleButton', inheritAttrs: false })
 type CheckedState = boolean | null
-const props = defineProps({ Content: { type: null, default: '' }, ContentTemplate: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined }, IsChecked: { type: [Boolean, String], default: false }, IsThreeState: { type: [Boolean, String], default: false }, IsEnabled: { type: [Boolean, String], default: true }, RequestedTheme: { type: String, default: 'Default' } })
+const props = defineProps({ Content: { type: null, default: '' }, Template: { type: null, default: undefined }, ContentTemplate: { type: null, default: undefined }, ContentTemplateSelector: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined }, IsChecked: { type: [Boolean, String], default: false }, IsThreeState: { type: [Boolean, String], default: false }, IsEnabled: { type: [Boolean, String], default: true }, RequestedTheme: { type: String, default: 'Default' } })
 const emit = defineEmits(['Click', 'Checked', 'Unchecked', 'Indeterminate'])
 const attrs = useAttrs()
 const slots = useSlots()
 const instance = getCurrentInstance()
 const button = ref<any>(null)
 const resolve = (value: unknown) => resolveXamlValue(value, instance)
-const { ContentTemplate, ContentTransitions } = useButtonContent(props, () => slots.default?.() ?? [], instance)
+const { ContentTemplate, ContentTemplateSelector, ContentTransitions, Template } = useButtonContent(props, () => slots.default?.() ?? [], instance)
 const Command = useUICommand(() => resolve(attrs.Command))
 const CommandParameter = computed(() => resolve(attrs.CommandParameter))
 const Content = computed(() => resolve(props.Content))
@@ -49,7 +49,7 @@ const IsEnabled = computed({ get: () => (localIsEnabled.value ?? sourceIsEnabled
 const IsThreeState = computed(() => boolValue(resolve(props.IsThreeState)))
 const buttonAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([key]) => !['Click', 'onClick', 'Checked', 'onChecked', 'Unchecked', 'onUnchecked', 'Indeterminate', 'onIndeterminate'].includes(key))))
 const hasContent = computed(() => Boolean(slots.default))
-const api = proxyRefs({ IsChecked, IsEnabled, IsThreeState, RequestedTheme, Command, CommandParameter, ContentTemplate, ContentTransitions, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Content: computed({ get: () => button.value?.Content ?? Content.value, set: value => { if (button.value) button.value.Content = value; updateXamlBinding(props.Content, value, instance) } }), Element: computed(() => button.value?.Element), IsPressed: computed(() => button.value?.IsPressed ?? false), Focus: () => button.value?.Focus?.() })
+const api = proxyRefs({ IsChecked, IsEnabled, IsThreeState, RequestedTheme, Command, CommandParameter, ContentTemplate, ContentTemplateSelector, ContentTransitions, Template, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Content: computed({ get: () => button.value?.Content ?? Content.value, set: value => { if (button.value) button.value.Content = value; updateXamlBinding(props.Content, value, instance) } }), Element: computed(() => button.value?.Element), IsPressed: computed(() => button.value?.IsPressed ?? false), Focus: () => button.value?.Focus?.() })
 defineExpose(api)
 function raise(name: 'Click' | 'Checked' | 'Unchecked' | 'Indeterminate', event?: Event) {
   const args = { OriginalSource: api, OriginalEvent: event, Handled: false }
@@ -70,7 +70,7 @@ function onClick(_sender: unknown, args: { OriginalEvent?: Event }) {
 }
 watch(sourceChecked, (value, previous) => { const alreadyRaised = localChecked.value !== undefined && localChecked.value === value; localChecked.value = undefined; if (!alreadyRaised && value !== previous) raise(value === true ? 'Checked' : value === false ? 'Unchecked' : 'Indeterminate') })
 watch(sourceIsEnabled, () => { localIsEnabled.value = undefined })
-provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), Content, ContentTemplate, ContentTransitions, IsEnabled, RequestedTheme, OnButtonClick: onClick })
+provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), Content, ContentTemplate, ContentTemplateSelector, ContentTransitions, IsEnabled, RequestedTheme, OnButtonClick: onClick })
 </script>
 
 <style>

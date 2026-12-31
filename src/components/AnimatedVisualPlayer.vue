@@ -28,14 +28,16 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { resolveXamlValue } from './xamlRuntime';
+import { boolValue } from './layout';
 
 const props = defineProps({
   Source: { type: [String, Object], default: null },
   FallbackContent: { type: [String, Object], default: null },
-  AutoPlay: { type: Boolean, default: true },
+  AutoPlay: { type: [Boolean, String], default: true },
   AnimationOptimization: { type: String, default: 'Latency' },
-  PlaybackRate: { type: Number, default: 1 },
+  PlaybackRate: { type: [Number, String], default: 1 },
   Stretch: { type: String, default: 'Uniform' },
   Width: { type: [String, Number], default: '' },
   Height: { type: [String, Number], default: '' },
@@ -47,14 +49,19 @@ const props = defineProps({
   VerticalAlignment: { type: String, default: '' }
 });
 
+const instance = getCurrentInstance();
+const resolve = value => resolveXamlValue(value, instance);
+const source = computed(() => resolve(props.Source));
+const autoPlay = computed(() => boolValue(resolve(props.AutoPlay)));
+const playbackRate = computed(() => { const value = Number(resolve(props.PlaybackRate)); return Number.isFinite(value) ? value : 1; });
 const rootRef = ref(null);
 const IsPlaying = ref(false);
 const IsAnimatedVisualLoaded = ref(false);
 const progress = ref(0);
-const visualSource = computed(() => typeof props.Source?.render === 'function' && props.Source?.size ? props.Source : null);
+const visualSource = computed(() => typeof source.value?.render === 'function' && source.value?.size ? source.value : null);
 const Duration = computed(() => visualSource.value ? visualSource.value.duration * 1000 : 5967);
 const visualViewBox = computed(() => "0 0 " + visualSource.value.size.width + " " + visualSource.value.size.height);
-const aspectRatio = computed(() => props.Stretch === 'Fill' ? 'none' : props.Stretch === 'UniformToFill' ? 'xMidYMid slice' : 'xMidYMid meet');
+const aspectRatio = computed(() => resolve(props.Stretch) === 'Fill' ? 'none' : resolve(props.Stretch) === 'UniformToFill' ? 'xMidYMid slice' : 'xMidYMid meet');
 const visualFrame = computed(() => visualSource.value?.render(progress.value));
 let frame = 0;
 let timeline = null;
@@ -66,7 +73,7 @@ const animate = (time) => {
   const { from, to, looped } = timeline;
   const direction = Math.sign(to - from);
   const distance = Math.abs(to - from);
-  const delta = lastTime === undefined ? 0 : (time - lastTime) * Math.abs(props.PlaybackRate) / Duration.value;
+  const delta = lastTime === undefined ? 0 : (time - lastTime) * Math.abs(playbackRate.value) / Duration.value;
   lastTime = time;
   const total = Math.max(0, (progress.value - from) * direction) + delta;
   if (!distance || (!looped && total >= distance)) {
@@ -89,27 +96,27 @@ const cssLength = (value) => {
 };
 
 const fallbackSource = computed(() => {
-  if (typeof props.Source === 'string') return props.Source;
-  if (props.Source && typeof props.Source === 'object') {
-    return props.Source.UriSource || '';
+  if (typeof source.value === 'string') return source.value;
+  if (source.value && typeof source.value === 'object') {
+    return source.value.UriSource || '';
   }
-  if (typeof props.FallbackContent === 'string' && /^(https?:|data:|\/)/.test(props.FallbackContent)) {
-    return props.FallbackContent;
+  if (typeof resolve(props.FallbackContent) === 'string' && /^(https?:|data:|\/)/.test(resolve(props.FallbackContent))) {
+    return resolve(props.FallbackContent);
   }
   return '';
 });
 
 const rootStyle = computed(() => ({
-  width: cssLength(props.Width),
-  height: cssLength(props.Height),
-  minWidth: cssLength(props.MinWidth),
-  minHeight: cssLength(props.MinHeight),
-  maxWidth: cssLength(props.MaxWidth),
-  maxHeight: cssLength(props.MaxHeight),
-  justifySelf: ({ Left: 'start', Center: 'center', Right: 'end', Stretch: 'stretch' })[props.HorizontalAlignment] || undefined,
-  alignSelf: ({ Top: 'start', Center: 'center', Bottom: 'end', Stretch: 'stretch' })[props.VerticalAlignment] || undefined,
-  '--win-avp-rate': String(Math.abs(props.PlaybackRate) || 1),
-  '--win-avp-direction': props.PlaybackRate < 0 ? 'reverse' : 'normal',
+  width: cssLength(resolve(props.Width)),
+  height: cssLength(resolve(props.Height)),
+  minWidth: cssLength(resolve(props.MinWidth)),
+  minHeight: cssLength(resolve(props.MinHeight)),
+  maxWidth: cssLength(resolve(props.MaxWidth)),
+  maxHeight: cssLength(resolve(props.MaxHeight)),
+  justifySelf: ({ Left: 'start', Center: 'center', Right: 'end', Stretch: 'stretch' })[resolve(props.HorizontalAlignment)] || undefined,
+  alignSelf: ({ Top: 'start', Center: 'center', Bottom: 'end', Stretch: 'stretch' })[resolve(props.VerticalAlignment)] || undefined,
+  '--win-avp-rate': String(Math.abs(playbackRate.value) || 1),
+  '--win-avp-direction': playbackRate.value < 0 ? 'reverse' : 'normal',
   '--win-avp-progress': String(progress.value)
 }));
 
@@ -138,7 +145,7 @@ const Pause = () => {
 };
 
 const Resume = () => {
-  if (props.PlaybackRate === 0 || IsPlaying.value || (visualSource.value && !timeline)) return;
+  if (playbackRate.value === 0 || IsPlaying.value || (visualSource.value && !timeline)) return;
   IsPlaying.value = true;
   if (visualSource.value) frame = requestAnimationFrame(animate);
 };
@@ -152,7 +159,7 @@ const Stop = () => {
 const PlayAsync = (fromProgress = 0, toProgress = 1, looped = false) => {
   clearPlayTimer();
   progress.value = Math.max(0, Math.min(1, Number(fromProgress)));
-  IsPlaying.value = props.PlaybackRate !== 0;
+  IsPlaying.value = playbackRate.value !== 0;
   if (!IsPlaying.value) return Promise.resolve();
   return new Promise((resolve) => {
     playResolve = resolve;
@@ -168,7 +175,7 @@ const PlayAsync = (fromProgress = 0, toProgress = 1, looped = false) => {
       playTimer = null;
       playResolve = null;
       resolve();
-    }, Duration.value / Math.max(Math.abs(props.PlaybackRate), 0.01));
+    }, Duration.value / Math.max(Math.abs(playbackRate.value), 0.01));
   });
 };
 
@@ -178,24 +185,24 @@ const SetProgress = (value) => {
 
 onMounted(() => {
   IsAnimatedVisualLoaded.value = true;
-  if (props.AutoPlay) props.PlaybackRate < 0 ? PlayAsync(1, 0, true) : PlayAsync(0, 1, true);
+  if (autoPlay.value) playbackRate.value < 0 ? PlayAsync(1, 0, true) : PlayAsync(0, 1, true);
 });
 
-watch(() => props.AutoPlay, (value) => {
-  if (value) PlayAsync(progress.value, props.PlaybackRate < 0 ? 0 : 1, true);
+watch(() => autoPlay.value, (value) => {
+  if (value) PlayAsync(progress.value, playbackRate.value < 0 ? 0 : 1, true);
   else Pause();
 });
 
-watch(() => props.PlaybackRate, (value) => {
+watch(() => playbackRate.value, (value) => {
   if (value === 0) Pause();
 });
 
-watch(() => props.Source, () => {
+watch(() => source.value, () => {
   Stop();
   IsAnimatedVisualLoaded.value = false;
   requestAnimationFrame(() => {
     IsAnimatedVisualLoaded.value = true;
-    if (props.AutoPlay) props.PlaybackRate < 0 ? PlayAsync(1, 0, true) : PlayAsync(0, 1, true);
+    if (autoPlay.value) playbackRate.value < 0 ? PlayAsync(1, 0, true) : PlayAsync(0, 1, true);
   });
 });
 

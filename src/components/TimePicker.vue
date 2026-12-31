@@ -94,7 +94,8 @@ const emit = defineEmits(['TimeChanged', 'SelectedTimeChanged', 'update:Time', '
 const instance = getCurrentInstance()
 const attrs = useAttrs()
 const slots = useSlots()
-const { t, locale } = useI18n()
+const i18n = useI18n()
+const { t } = i18n
 const inheritedTheme = inject('winuiTheme', null)
 const resources = inject<Record<string, VNode> | null>(xamlResourceDictionaryKey, null)
 const rootRef = ref<HTMLElement | null>(null)
@@ -107,7 +108,7 @@ const minuteIncrement = ref(1)
 const clockIdentifier = ref('')
 const value = (input: unknown) => resolveXamlValue(input, instance)
 const enabled = computed(() => ![false, 'False', 'false'].includes(value(props.IsEnabled) as any))
-const language = computed(() => String(value(props.Language) || locale))
+const language = computed(() => String(value(props.Language) || i18n.locale))
 const DAY = 86400000
 const HOUR = 3600000
 const MINUTE = 60000

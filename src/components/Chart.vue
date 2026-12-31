@@ -11,9 +11,9 @@ import type { ChartAxes, ChartAxis, ChartData, ChartSeries, ChartValue, ChartMar
 import { chartAxis, chartDashes, chartDomain, chartFormat, chartNumber, chartPalette, chartSamples, chartTicks } from './chartLayout'
 
 const props = withDefaults(defineProps<{
-  Data?: ChartData
-  Axes?: ChartAxes
-  Series?: readonly ChartSeries[]
+  Data?: ChartData | string
+  Axes?: ChartAxes | string
+  Series?: readonly ChartSeries[] | string
   Height?: number | string
   ShowLegend?: boolean | string
   LegendTitle?: string
@@ -23,6 +23,7 @@ const props = withDefaults(defineProps<{
 }>(), { Height: 320, ShowLegend: false })
 const slots = useSlots()
 const instance = getCurrentInstance()
+const resolve = (value: unknown) => resolveXamlValue(value, instance)
 const clipId = useId()
 const host = ref<HTMLElement>()
 const width = ref(600), height = ref(320)
@@ -53,9 +54,9 @@ function partList(nodes: VNode[]): VNode[] {
   })
 }
 function model() {
-  const data: Record<string, ChartData[string]> = { ...props.Data }
-  const axes: Record<string, ChartAxis> = { ...props.Axes }
-  const series = [...(props.Series ?? [])]
+  const data: Record<string, ChartData[string]> = { ...(resolve(props.Data) as ChartData | undefined) }
+  const axes: Record<string, ChartAxis> = { ...(resolve(props.Axes) as ChartAxes | undefined) }
+  const series = [...((resolve(props.Series) ?? []) as readonly ChartSeries[])]
   for (const node of partList([...(slots.data?.() ?? []), ...(slots.axes?.() ?? []), ...(slots.default?.() ?? [])])) {
     const kind = partName(node)
     const { Name, name, ['x:Name']: xName, ['data-xaml-ref']: scopeName, ...rawConfig } = node.props ?? {}
@@ -156,7 +157,7 @@ function model() {
     } else values = chartTicks(d, axis, Math.max(2, Math.floor(span / 65)))
     return values.map(value => ({
       value,
-      label: axis.Type === 'Category' ? categories.get(axis)?.[value] ?? '' : chartFormat(value, axis, props.Locale),
+      label: axis.Type === 'Category' ? categories.get(axis)?.[value] ?? '' : chartFormat(value, axis, resolve(props.Locale) as string | undefined),
       ...pos(prop === 'x' ? value : domain(xaxis, 'x')[0], prop === 'y' ? value : domain(yaxis, 'y')[0], xaxis, yaxis),
     }))
   }
@@ -206,10 +207,10 @@ function marker(shape: ChartMarker, r: number) {
 </script>
 
 <template>
-  <figure class="winui-chart" :aria-label="AccessibleName">
+  <figure class="winui-chart" :aria-label="String(resolve(AccessibleName) ?? '')">
     <template v-for="m in [model()]" :key="clipId">
-      <div :ref="el => host = el as HTMLElement" class="winui-chart-plot" :style="{ height: /^\d+(\.\d+)?$/.test(String(Height)) ? Height + 'px' : String(Height) }">
-        <svg :viewBox="`0 0 ${m.w} ${m.h}`" role="img" :aria-label="AccessibleName" :aria-description="AccessibleDescription">
+      <div :ref="el => host = el as HTMLElement" class="winui-chart-plot" :style="{ height: /^\d+(\.\d+)?$/.test(String(resolve(Height))) ? String(resolve(Height)) + 'px' : String(resolve(Height)) }">
+        <svg :viewBox="`0 0 ${m.w} ${m.h}`" role="img" :aria-label="AccessibleName" :aria-description="String(resolve(AccessibleDescription) ?? '')">
           <defs><clipPath :id="clipId"><rect :x="m.left" :y="m.top" :width="m.right-m.left" :height="m.bottom-m.top" /></clipPath></defs>
           <g class="chart-grid">
             <path v-for="t in m.vGrid" :key="t.y" :d="`M${m.left},${t.y}H${m.right}`" />
@@ -253,7 +254,7 @@ function marker(shape: ChartMarker, r: number) {
         </svg>
       </div>
       <figcaption v-if="m.legend.length" class="chart-legend">
-        <strong v-if="LegendTitle">{{ LegendTitle }}</strong>
+        <strong v-if="resolve(LegendTitle)">{{ resolve(LegendTitle) }}</strong>
         <span v-for="(item, i) in m.legend" :key="i" :class="{ 'chart-legend-hidden': item.IsVisible === false }"><i :style="{ background: item.color }" />{{ item.Title }}</span>
       </figcaption>
     </template>

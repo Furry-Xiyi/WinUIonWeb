@@ -2,11 +2,15 @@ import { Comment, defineComponent, Fragment, h, isVNode, Text, type ComponentInt
 import { normalizeXamlNodes, resolveXamlResourceObject, resolveXamlValue, xamlTemplateComponent } from './xamlRuntime'
 import { xamlResourceDictionaryKey } from './Page.vue'
 
-export type PivotPropertyName = 'items' | 'itemTemplate' | 'itemsPanel' | 'title' | 'titleTemplate' | 'headerTemplate' | 'leftHeader' | 'leftHeaderTemplate' | 'rightHeader' | 'rightHeaderTemplate'
-export type PivotItemPropertyName = 'header' | 'content' | 'contentTemplate'
+export type PivotPropertyName = 'items' | 'itemTemplate' | 'itemTemplateSelector' | 'itemContainerStyle' | 'itemContainerStyleSelector' | 'itemContainerTransitions' | 'itemsPanel' | 'title' | 'titleTemplate' | 'headerTemplate' | 'leftHeader' | 'leftHeaderTemplate' | 'rightHeader' | 'rightHeaderTemplate'
+export type PivotItemPropertyName = 'header' | 'content' | 'contentTemplate' | 'contentTemplateSelector' | 'contentTransitions'
 const property = (owner: 'Pivot' | 'PivotItem', name: string) => defineComponent({ name: `${owner}.${name[0]!.toUpperCase()}${name.slice(1)}`, __pivotPropertyOwner: owner, __pivotProperty: name, setup: () => () => null })
 export const PivotItems = property('Pivot', 'items')
 export const PivotItemTemplate = property('Pivot', 'itemTemplate')
+export const PivotItemTemplateSelector = property('Pivot', 'itemTemplateSelector')
+export const PivotItemContainerStyle=property('Pivot','itemContainerStyle')
+export const PivotItemContainerStyleSelector=property('Pivot','itemContainerStyleSelector')
+export const PivotItemContainerTransitions=property('Pivot','itemContainerTransitions')
 export const PivotItemsPanel = property('Pivot', 'itemsPanel')
 export const PivotTitle = property('Pivot', 'title')
 export const PivotTitleTemplate = property('Pivot', 'titleTemplate')
@@ -18,11 +22,13 @@ export const PivotRightHeaderTemplate = property('Pivot', 'rightHeaderTemplate')
 export const PivotItemHeader = property('PivotItem', 'header')
 export const PivotItemContent = property('PivotItem', 'content')
 export const PivotItemContentTemplate = property('PivotItem', 'contentTemplate')
-export const pivotProperties = { Items: PivotItems, ItemTemplate: PivotItemTemplate, ItemsPanel: PivotItemsPanel, Title: PivotTitle, TitleTemplate: PivotTitleTemplate, HeaderTemplate: PivotHeaderTemplate, LeftHeader: PivotLeftHeader, LeftHeaderTemplate: PivotLeftHeaderTemplate, RightHeader: PivotRightHeader, RightHeaderTemplate: PivotRightHeaderTemplate }
-export const pivotItemProperties = { Header: PivotItemHeader, Content: PivotItemContent, ContentTemplate: PivotItemContentTemplate }
+export const PivotItemContentTemplateSelector = property('PivotItem', 'contentTemplateSelector')
+export const PivotItemContentTransitions = property('PivotItem', 'contentTransitions')
+export const pivotProperties = { Items: PivotItems, ItemTemplate: PivotItemTemplate, ItemTemplateSelector: PivotItemTemplateSelector, ItemContainerStyle:PivotItemContainerStyle,ItemContainerStyleSelector:PivotItemContainerStyleSelector,ItemContainerTransitions:PivotItemContainerTransitions, ItemsPanel: PivotItemsPanel, Title: PivotTitle, TitleTemplate: PivotTitleTemplate, HeaderTemplate: PivotHeaderTemplate, LeftHeader: PivotLeftHeader, LeftHeaderTemplate: PivotLeftHeaderTemplate, RightHeader: PivotRightHeader, RightHeaderTemplate: PivotRightHeaderTemplate }
+export const pivotItemProperties = { Header: PivotItemHeader, Content: PivotItemContent, ContentTemplate: PivotItemContentTemplate, ContentTemplateSelector: PivotItemContentTemplateSelector, ContentTransitions: PivotItemContentTransitions }
 export const pivotTypeName = (node: VNode): string => typeof node.type === 'string' ? node.type : (node.type as { name?: string; __name?: string }).name ?? (node.type as { __name?: string }).__name ?? ''
 export const pivotNodes = (nodes: VNode[]): VNode[] => nodes.flatMap(node => { if (node.type === Comment || (node.type === Text && !String(node.children ?? '').trim())) return []; if (node.type === Fragment && Array.isArray(node.children)) return pivotNodes(node.children as VNode[]); return [node] })
-export const pivotChildren = (node: VNode): VNode[] => { if (Array.isArray(node.children)) return pivotNodes(node.children as VNode[]); const children = node.children as { default?: () => VNode[] } | null; return pivotNodes(children?.default?.() ?? []) }
+export const pivotChildren = (node: VNode): VNode[] => { if (Array.isArray(node.children)) return pivotNodes(node.children as VNode[]); const children = (node.children as { default?: () => VNode | VNode[] } | null)?.default?.(); return pivotNodes(Array.isArray(children)?children:children?[children]:[]) }
 export const getPivotProperty = (node: VNode, owner: 'Pivot' | 'PivotItem'): string | undefined => { const type = node.type as { __pivotPropertyOwner?: string; __pivotProperty?: string }; return type?.__pivotPropertyOwner === owner ? type.__pivotProperty : undefined }
 export const pivotPropertyChildren = (nodes: VNode[], owner: 'Pivot' | 'PivotItem', name: string): VNode[] => { const node = nodes.find(node => getPivotProperty(node, owner) === name); return node ? pivotChildren(node) : [] }
 export const pivotText = (value: unknown): string => typeof value === 'string' || typeof value === 'number' ? String(value) : ''

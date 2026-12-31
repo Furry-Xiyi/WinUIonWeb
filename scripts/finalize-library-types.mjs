@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -15,22 +15,27 @@ const sourceRoot = new URL('../src/', import.meta.url)
 const genericTypes = new Set(['MenuBar', 'MenuBarItem', 'ThemeShadow'])
 let replacements = 0
 const declaration = original.replace(
-  /^export \{ default as (\w+) \} from '(\.\/components\/[^']+\.vue)';$/gm,
-  (line, name, modulePath) => {
+  /^export \{ ((?:default as \w+(?:, )?)+) \} from '(\.\/components\/[^']+\.vue)';$/gm,
+  (line, exports, modulePath) => {
     const emitted = path.join(typesRoot, `${modulePath}.d.ts`)
-    if (existsSync(emitted) && !genericTypes.has(name)) return line
+    const names = [...exports.matchAll(/default as (\w+)/g)].map(([, name]) => name)
+    if (existsSync(emitted) && names.every(name => !genericTypes.has(name))) return line
     replacements++
     // Preserve explicit XAML property elements on JS controls whose Vue type was not emitted.
     const source = readFileSync(new URL(modulePath, sourceRoot), 'utf8')
-    const object = source.match(/export default \{([\s\S]*?)^\}/m)?.[1] ??
+    const object = source.match(/export default\s*\{([^}\r\n]*)\}/)?.[1] ??
+      source.match(/export default \{([\s\S]*?)^\}/m)?.[1] ??
       source.match(/export default Object\.assign\([^,]+, \{([^}]*)\}/)?.[1] ?? ''
-    const fields = [...object.matchAll(/(?:^|,)\s*([A-Z][\w]*)\s*:/gm)].map(([, key]) => key)
+    const fields = [...new Set([...object.matchAll(/(?:^|,)\s*([A-Z][\w]*)\s*:/gm)].map(([, key]) => key))]
     const properties = fields.length ? ' & { ' + fields.map(key => key + ": import('vue').Component").join('; ') + ' }' : ''
-    return 'export declare const ' + name + ": import('vue').Component" + properties + ';'
+    return names.map(name => 'export declare const ' + name + ": import('vue').Component" + properties + ';').join('\n')
   }
 )
 if (replacements === 0) throw new Error('No library component declarations were finalized')
 await writeFile(entry, declaration, 'utf8')
+// vue-tsc resolves hand-written declarations but does not emit them.
+await mkdir(path.join(typesRoot, 'utils'), { recursive: true })
+await copyFile(new URL('utils/navigationTransitionInfo.d.ts', sourceRoot), path.join(typesRoot, 'utils/navigationTransitionInfo.d.ts'))
 
 // CSS is shipped as the separate style.css export. Declaration-only output
 // does not include the source CSS paths, so strict consumers must not resolve
@@ -44,13 +49,19 @@ async function* declarationFiles(directory) {
 }
 
 let cssImportsRemoved = 0
+let globalComponentRefsNormalized = 0
 for await (const file of declarationFiles(typesRoot)) {
   const content = await readFile(file, 'utf8')
   const cleaned = content.replace(/^import[ \t]+['"][^'"\r\n]+\.css['"];?\r?\n?/gm, () => {
     cssImportsRemoved++
     return ''
   })
-  if (cleaned !== content) await writeFile(file, cleaned, 'utf8')
+  // Vue's inferred globals interface has no string index signature in a strict consumer.
+  const normalized = cleaned.replace(/import\("vue"\)\.(GlobalComponents|GlobalDirectives)\b/g, (match, kind) => {
+    globalComponentRefsNormalized++
+    return '(' + match + ' & Record<string, import("vue").' + (kind === 'GlobalComponents' ? 'Component' : 'Directive') + '>)'
+  })
+  if (normalized !== content) await writeFile(file, normalized, 'utf8')
 }
 if (cssImportsRemoved === 0) throw new Error('No CSS-only declaration imports were removed')
-console.log(`Finalized ${replacements} component declarations and removed ${cssImportsRemoved} CSS imports for npm consumers.`)
+console.log(`Finalized ${replacements} component declarations and removed ${cssImportsRemoved} CSS imports for npm consumers; normalized ${globalComponentRefsNormalized} generated global-component references.`)

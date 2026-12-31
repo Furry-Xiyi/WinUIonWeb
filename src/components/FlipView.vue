@@ -35,12 +35,12 @@
     @touchcancel="onTouchCancel">
     <div class="flip-view-track" :style="trackStyle" aria-live="polite">
       <div
-        v-for="(item, index) in items"
+        v-for="{ item, index } in realizedItems"
         :id="itemId(index)"
         :key="getItemKey(item, index)"
         class="flip-view-item"
         :class="{ selected: index === selectedIndex }"
-        :style="itemStyle"
+        :style="pageStyle(index)"
         role="option"
         :aria-selected="index === selectedIndex"
         :aria-posinset="index + 1"
@@ -104,6 +104,7 @@ export default {
 
 <script setup lang="ts">
 // @ts-nocheck The public XAML property casing is intentionally preserved.
+import { useSelectorCurrency } from './selectorCurrency'
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import {
   cloneVNode,
@@ -122,6 +123,7 @@ import {
   watch
 } from 'vue'
 import { useI18n } from './i18n/index'
+import {useCollectionPaths} from './collectionValuePaths'
 import FontIcon from './FontIcon.vue'
 import { xamlResourceDictionaryKey } from './Page.vue'
 import { getCollectionProperty, getVNodeChildren } from './CollectionProperties'
@@ -133,7 +135,9 @@ import { isHoverPointer } from './pointerInput'
 const props = defineProps({
   ItemsSource: { type: [String, Array, Object], default: null },
   SelectedIndex: { type: [Number, String], default: undefined },
+  IsSynchronizedWithCurrentItem:{type:[Boolean,String],default:null},
   SelectedItem: { type: [Object, String, Number, Boolean], default: undefined },
+  SelectedValue:{type:null,default:undefined},SelectedValuePath:{type:String,default:''},DisplayMemberPath:{type:String,default:''},UseTouchAnimationsForAllNavigation:{type:[Boolean,String],default:true},
   Orientation: { type: String, default: undefined },
   FlowDirection: { type: String, default: undefined },
   HorizontalAlignment: { type: String, default: 'Stretch' },
@@ -157,7 +161,7 @@ const props = defineProps({
   CornerRadius: { type: [String, Number], default: '' }
 })
 
-const emit = defineEmits(['SelectionChanged', 'update:SelectedIndex', 'update:SelectedItem'])
+const emit = defineEmits(['SelectionChanged', 'update:SelectedIndex', 'update:SelectedItem','update:SelectedValue','update:UseTouchAnimationsForAllNavigation'])
 const sound = useInteractionSound()
 const attrs = useAttrs()
 // Keep framework layout markers and x:Name on the actual FlipView host.
@@ -180,7 +184,10 @@ const keepButtonsVisible = ref(false)
 let buttonsFadeTimer = null
 
 const slotNodes = computed(() => slots.default?.() ?? [])
-const declaredNodes = computed(() => slotNodes.value.filter((node) => !getCollectionProperty(node)))
+const declaredNodes = computed(() => {
+  const explicit = slotNodes.value.find(node => getCollectionProperty(node) === 'items')
+  return explicit ? getVNodeChildren(explicit) : slotNodes.value.filter(node => !getCollectionProperty(node))
+})
 const itemTemplateNode = computed(() => slotNodes.value.find((node) => getCollectionProperty(node) === 'itemTemplate'))
 const itemsPanelNode = computed(() => slotNodes.value.find((node) => getCollectionProperty(node) === 'itemsPanel'))
 
@@ -240,11 +247,17 @@ const resolvedSelectedIndex = computed(() => {
   return Number.isFinite(numeric) ? numeric : undefined
 })
 const resolvedSelectedItem = computed(() => resolveXamlValue(props.SelectedItem, instance))
-const clampIndex = (value) => {
+const collectionPaths=useCollectionPaths(props,instance)
+const lastNavigationTouch=ref(false)
+const touchAnimationsSource=computed(()=>![false,'False','false',0,'0'].includes(resolveXamlValue(props.UseTouchAnimationsForAllNavigation,instance)))
+const touchAnimations=ref(touchAnimationsSource.value);watch(touchAnimationsSource,v=>touchAnimations.value=v)
+const UseTouchAnimationsForAllNavigation=computed({get:()=>touchAnimations.value,set:v=>{touchAnimations.value=v;updateXamlBinding(props.UseTouchAnimationsForAllNavigation,v,instance);emit('update:UseTouchAnimationsForAllNavigation',v)}})
+const clampIndex = (value,allowNone=false) => {
   const count = items.value.length
-  if (!count) return 0
+  if (!count) return -1
   const numeric = Number(value)
   if (!Number.isFinite(numeric)) return 0
+  if(allowNone&&numeric===-1)return -1
   return Math.max(0, Math.min(count - 1, Math.trunc(numeric)))
 }
 const itemMatches = (left, right) => {
@@ -255,18 +268,20 @@ const itemMatches = (left, right) => {
   return leftKey !== undefined && rightKey !== undefined && leftKey === rightKey
 }
 
-const selectedIndex = computed(() => clampIndex(currentIndex.value))
+const selectedIndex = computed(() => clampIndex(currentIndex.value,true))
 const selectedItem = computed(() => items.value[selectedIndex.value])
 
-watch([resolvedSelectedIndex, resolvedSelectedItem, items], ([externalIndex, externalItem, list]) => {
+watch([resolvedSelectedIndex, resolvedSelectedItem, collectionPaths.requestedValue,collectionPaths.valuePath, items], ([externalIndex, externalItem, externalValue,_path,list]) => {
   let nextIndex = currentIndex.value
   if (externalIndex !== undefined) nextIndex = externalIndex
   else if (externalItem !== undefined) {
     const match = list.findIndex((item) => itemMatches(item, externalItem))
     if (match >= 0) nextIndex = match
-  }
-  const bounded = list.length ? Math.max(0, Math.min(list.length - 1, Math.trunc(Number(nextIndex) || 0))) : 0
+  }else if(externalValue!==undefined){nextIndex=collectionPaths.findValue(list,externalValue)}
+  else if(nextIndex<0&&list.length)nextIndex=0
+  const bounded = clampIndex(nextIndex,true)
   if (bounded !== currentIndex.value) {
+    lastNavigationTouch.value=false
     currentIndex.value = bounded
     if (hasFocus.value && keyboardInput.value) focusSelectedItem()
   }
@@ -275,7 +290,7 @@ watch([resolvedSelectedIndex, resolvedSelectedItem, items], ([externalIndex, ext
 // An ObservableVector can mutate in place, so its array identity does not
 // change. Keep the selected container inside the new collection bounds.
 watch(() => items.value.length, () => {
-  const bounded = clampIndex(currentIndex.value)
+  const bounded = clampIndex(currentIndex.value,true)
   if (bounded !== currentIndex.value) {
     currentIndex.value = bounded
     if (hasFocus.value && keyboardInput.value) focusSelectedItem()
@@ -338,11 +353,48 @@ const itemStyle = computed(() => ({
   '--flip-view-content-height': verticalContentAlignment.value === 'stretch' ? '100%' : 'auto'
 }))
 
+/* Data-backed pages are disposable templates; explicit UI elements retain
+   their original lifetime and state. Adjacent windows cover transitions. */
+/* Without a known viewport height, offscreen pages can contribute intrinsic
+   size. Keep that existing measurement behavior rather than collapsing an
+   auto-sized FlipView into a zero-height absolute track. */
+const virtualized = computed(() => sourceItems.value !== null && items.value.length > 9 && !!cssLength(props.Height))
+const realizedItems = computed(() => {
+  const list = items.value
+  if (!virtualized.value) return list.map((item, index) => ({item,index}))
+  const selected = Math.max(0, selectedIndex.value)
+  const start = Math.max(0, selected-4)
+  const end = Math.min(list.length, selected+5)
+  const realized = []
+  for (let index = start; index < end; index++) realized.push({item:list[index],index})
+  return realized
+})
+const pageStyle = index => {
+  if (!virtualized.value) return itemStyle.value
+  const vertical = orientationClass.value === 'vertical'
+  const visualIndex = !vertical && isRtl.value ? items.value.length-1-index : index
+  return {...itemStyle.value,position:'absolute',left:vertical?'0':visualIndex*100+'%',top:vertical?visualIndex*100+'%':'0'}
+}
+const skipVirtualMotion = ref(false)
+let recentPages = []
+watch(selectedIndex, (index, previous) => {
+  // Keep adjacent animation even during quick repeats while all possible
+  // in-flight positions remain realized. Settle only when the transition
+  // would cross a page outside the buffered window.
+  const now = performance.now()
+  recentPages = recentPages.filter(page => now-page.time < 333)
+  skipVirtualMotion.value = virtualized.value && (Math.abs(index-previous) > 1 ||
+    recentPages.some(page => Math.abs(index-page.index) > 4))
+  if (skipVirtualMotion.value) recentPages = []
+  else recentPages.push({index:previous,time:now})
+}, {flush:'sync'})
+
 const getItemKey = (item, index) => {
   if (item && typeof item === 'object') return item.id ?? item.Id ?? item.key ?? item.Key ?? item.title ?? item.Title ?? index
   return `${typeof item}:${String(item)}:${index}`
 }
 const displayItem = (item) => {
+  if(collectionPaths.displayPath.value)return collectionPaths.displayOf(item)
   if (item === null || item === undefined) return ''
   if (typeof item === 'object') {
     return item.Title ?? item.title ?? item.Text ?? item.text ?? item.Name ?? item.name ?? ''
@@ -350,7 +402,7 @@ const displayItem = (item) => {
   return String(item)
 }
 const itemId = (index) => `flip-view-item-${index}`
-const activeDescendantId = computed(() => items.value.length ? itemId(selectedIndex.value) : undefined)
+const activeDescendantId = computed(() => selectedIndex.value>=0 ? itemId(selectedIndex.value) : undefined)
 const rootTabIndex = computed(() => isTabStop.value || !items.value.length ? 0 : -1)
 
 const ItemRenderer = defineComponent({
@@ -389,14 +441,15 @@ const ItemRenderer = defineComponent({
 })
 
 const trackStyle = computed(() => {
-  const offset = selectedIndex.value * 100
-  if (orientationClass.value === 'vertical') return { transform: `translateY(-${offset}%)` }
+  const offset = Math.max(0,selectedIndex.value) * 100
+  const motion={transition:!skipVirtualMotion.value&&(UseTouchAnimationsForAllNavigation.value||lastNavigationTouch.value)?undefined:'none',visibility:selectedIndex.value<0?'hidden':undefined}
+  if (orientationClass.value === 'vertical') return { ...motion,transform: `translateY(-${offset}%)` }
   // The RTL template reverses the flex order. Translate from the reversed
   // index so the selected item remains in the viewport at every position.
   const horizontalOffset = isRtl.value
     ? (items.value.length - 1 - selectedIndex.value) * 100
     : offset
-  return { transform: `translateX(-${horizontalOffset}%)` }
+  return { ...motion,transform: `translateX(-${horizontalOffset}%)` }
 })
 
 const invokeUnnormalizedHandler = (name, sender, args) => {
@@ -408,17 +461,20 @@ const invokeUnnormalizedHandler = (name, sender, args) => {
   if (handler) handler(sender, args)
 }
 
-const setSelectedIndex = (index, { focus = false, playSound = true } = {}) => {
+const setSelectedIndex = (index, { focus = false, playSound = true,touch=false, allowNone=false } = {}) => {
   if (!isEnabled.value || !items.value.length) return false
-  const bounded = clampIndex(index)
+  const bounded = clampIndex(index,allowNone)
   const oldIndex = selectedIndex.value
   if (bounded === oldIndex) return false
   if (playSound) sound.play(bounded > oldIndex ? ElementSoundKind.MoveNext : ElementSoundKind.MovePrevious, rootRef.value)
   const oldItem = items.value[oldIndex]
   const nextItem = items.value[bounded]
-  currentIndex.value = bounded
+  lastNavigationTouch.value=touch;currentIndex.value = bounded
   emit('update:SelectedIndex', bounded)
   emit('update:SelectedItem', nextItem)
+  const selectedValue=bounded>=0?collectionPaths.valueOf(nextItem):null
+  if(props.SelectedValue!==undefined)collectionPaths.requestedValue.value=selectedValue
+  emit('update:SelectedValue',selectedValue)
   updateXamlBinding(props.SelectedIndex, bounded, instance)
   updateXamlBinding(props.SelectedItem, nextItem, instance)
   const args = {
@@ -435,11 +491,11 @@ const setSelectedIndex = (index, { focus = false, playSound = true } = {}) => {
   return true
 }
 
-function prev() {
-  if (setSelectedIndex(selectedIndex.value - 1, { focus: keyboardInput.value })) showNavigationButtons()
+function prev(touch=false) {
+  if (setSelectedIndex(selectedIndex.value - 1, { focus: keyboardInput.value, touch:touch===true })) showNavigationButtons()
 }
-function next() {
-  if (setSelectedIndex(selectedIndex.value + 1, { focus: keyboardInput.value })) showNavigationButtons()
+function next(touch=false) {
+  if (setSelectedIndex(selectedIndex.value + 1, { focus: keyboardInput.value, touch:touch===true })) showNavigationButtons()
 }
 
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now())
@@ -497,8 +553,8 @@ function completeGesture(cancelled = false) {
   const direction = gesture && !cancelled && !gesture.cancelled ? gesture.start - gesture.last : 0
   if (!gesture || !direction || Math.abs(direction) < gestureDistance || !isEnabled.value) return
   const forward = orientationClass.value === 'horizontal' && isRtl.value ? direction < 0 : direction > 0
-  if (forward) next()
-  else prev()
+  if (forward) next(true)
+  else prev(true)
 }
 
 function onPointerDown(event) {
@@ -708,11 +764,14 @@ onBeforeUnmount(() => {
 
 const exposedSelectedIndex = computed({
   get: () => selectedIndex.value,
-  set: (value) => setSelectedIndex(value, { playSound: false })
+  set: (value) => setSelectedIndex(value, { playSound: false,allowNone:true })
 })
-defineExpose({
+const currencySync=useSelectorCurrency(props,instance,()=>sourceItems.value,()=>items.value,()=>selectedIndex.value,index=>setSelectedIndex(index,{playSound:false,allowNone:true}));
+defineExpose({IsSynchronizedWithCurrentItem:currencySync,
   SelectedIndex: exposedSelectedIndex,
   SelectedItem: selectedItem,
+  SelectedValue:computed({get:()=>selectedIndex.value>=0?collectionPaths.valueOf(selectedItem.value):null,set:value=>setSelectedIndex(collectionPaths.findValue(items.value,value),{playSound:false,allowNone:true})}),
+  SelectedValuePath:collectionPaths.valuePath,DisplayMemberPath:collectionPaths.displayPath,UseTouchAnimationsForAllNavigation,
   MovePrevious: prev,
   MoveNext: next
 })
@@ -745,7 +804,7 @@ defineExpose({
     pointer-events: none;
   }
 
-  .flip-view-track {
+  .flip-view-track { position: relative;
     display: flex;
     flex: 0 0 100%;
     width: 100%;

@@ -22,9 +22,15 @@
       <svg class="teaching-tip-clip-resource" aria-hidden="true">
         <defs><clipPath :id="materialClipId" clipPathUnits="userSpaceOnUse">
           <rect :x="materialGeometry.x" :y="materialGeometry.y" :width="materialGeometry.width" :height="materialGeometry.height" :rx="materialGeometry.radius" />
-          <polygon v-if="hasVisibleTail" :points="materialTailPoints" />
+          <polygon v-if="hasVisibleTail" class="teaching-tip-tail-polygon" :points="materialTailPoints" />
+        </clipPath>
+        <clipPath :id="shadowClipId" clipPathUnits="userSpaceOnUse">
+          <path :d="shadowOutsidePath" clip-rule="evenodd" />
         </clipPath></defs>
       </svg>
+      <div class="teaching-tip-shadow-layer" :style="{ clipPath: 'url(#' + shadowClipId + ')' }" aria-hidden="true">
+        <div class="teaching-tip-shadow-caster" :style="shadowCasterStyle" v-theme-shadow="{ Shadow: ContentShadow, Translation: '0,0,32', CornerRadius: materialGeometry.radius }" />
+      </div>
       <div class="teaching-tip-material" :style="[materialStyle, { clipPath: 'url(#' + materialClipId + ')' }]" v-acrylic-brush.host-backdrop="materialStyle" aria-hidden="true" />
       <Grid class="teaching-tip-layout-root">
         <Grid.ColumnDefinitions>
@@ -56,7 +62,7 @@
             <RowDefinition Height="{StaticResource TeachingTipTailMargin}" />
             <RowDefinition Height="{StaticResource TeachingTipTailShortSideLength}" />
           </Grid.RowDefinitions>
-        <Grid class="teaching-tip-content-root-grid" Grid.Row="1" Grid.Column="1" Grid.RowSpan="3" Grid.ColumnSpan="3" Background="Transparent" BorderBrush="{x:Bind TipBorderBrush}" BorderThickness="{x:Bind TipBorderThickness}" CornerRadius="{x:Bind TipCornerRadius}" Shadow="{x:Bind ContentShadow, Mode=OneWay}" Translation="0,0,32">
+        <Grid class="teaching-tip-content-root-grid" Grid.Row="1" Grid.Column="1" Grid.RowSpan="3" Grid.ColumnSpan="3" Background="Transparent" BorderBrush="Transparent" BorderThickness="{x:Bind TipBorderThickness}" CornerRadius="{x:Bind TipCornerRadius}">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -119,11 +125,14 @@
               Click="OnCloseButtonClick" />
           </Grid>
         </Grid>
-        <svg v-if="hasVisibleTail" class="teaching-tip-tail-polygon" Grid.RowSpan="5" Grid.ColumnSpan="5" :viewBox="tailViewBox" aria-hidden="true">
-          <polyline :points="tailPoints" />
-        </svg>
         </Grid>
       </Grid>
+      <svg class="teaching-tip-outline" aria-hidden="true">
+        <g :clip-path="'url(#' + materialClipId + ')'">
+          <path v-for="(segment, index) in outlineStrokes" :key="index" class="teaching-tip-outline-stroke" :d="segment.d" :stroke-width="segment.width * 2" />
+          <path class="teaching-tip-top-highlight" :d="topHighlightPath" />
+        </g>
+      </svg>
     </section>
   </Teleport>
 </template>
@@ -141,6 +150,7 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { focusElementWithInput, getFocusOpeningInput } from './focusInput'
 import { useScopedPopupTheme } from './actualTheme'
 import { xamlThemeKey } from './brushCore'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, proxyRefs, ref, shallowReactive, unref, useAttrs, useId, useSlots, watch, type VNode } from 'vue'
@@ -159,6 +169,7 @@ import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBin
 import { popupBoundsFor, resolvePopupElement, fitPopupPosition } from './popupRuntime'
 import { teachingTipPlacement, teachingTipTailSide, teachingTipThickness, type TeachingTipPlacement } from './teachingTipPlacement'
 import { createThemeShadow } from './themeShadowRuntime'
+import { vThemeShadow } from './themeShadowVisual'
 import { useAcrylicBrushStyle } from './AcrylicBrush'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 
@@ -199,7 +210,8 @@ const positioned = ref(false)
 const position = ref({ left: 0, top: 0, tailX: 160, tailY: 40 })
 const sizeLimit = ref({ width: 336, minWidth: 320, height: 520, explicitWidth: 0 })
 const materialClipId = 'win-teaching-tip-material-' + useId()
-const materialGeometry = ref({ x: 8, y: 8, width: 304, height: 24, radius: 8, tail: 8, tailMargin: 10 })
+const shadowClipId = 'win-teaching-tip-shadow-' + useId()
+const materialGeometry = ref({ x: 8, y: 8, width: 304, height: 24, radius: 8, tail: 8, tailMargin: 10, borders: [1, 1, 1, 1] })
 const rootBounds = ref({ left: 0, top: 0, width: 0, height: 0 })
 const actualPlacement = ref<TeachingTipPlacement>('Bottom')
 const resolve = (value: unknown) => resolveXamlValue(value, instance)
@@ -278,19 +290,18 @@ const TipBorderThickness = computed(() => propertyValue('BorderThickness'))
 const TipCornerRadius = computed(() => propertyValue('CornerRadius'))
 const hasVisibleTail = computed(() => propertyValue('TailVisibility') !== 'Collapsed' && (Boolean(targetElement()) || propertyValue('TailVisibility') === 'Visible'))
 const tailSide = computed(() => hasVisibleTail.value ? teachingTipTailSide(actualPlacement.value) : 'none')
-const tailViewBox = computed(() => {
-  const { tail, tailMargin } = materialGeometry.value
-  return tailSide.value === 'left' || tailSide.value === 'right' ? '0 0 ' + tail + ' ' + (2 * tailMargin) : '0 0 ' + (2 * tailMargin) + ' ' + tail
-})
 function points(values: number[][]) { return values.map(pair => pair.join(',')).join(' ') }
-const tailPoints = computed(() => {
-  const { tail: d, tailMargin: m } = materialGeometry.value
-  return points(({ top: [[0,d],[m,0],[2*m,d]], bottom: [[0,0],[m,d],[2*m,0]],
-    left: [[d,0],[0,m],[d,2*m]], right: [[0,0],[d,m],[0,2*m]], none: [] })[tailSide.value])
+const tailCenter = computed(() => {
+  const { x, y, width, height, radius, tailMargin } = materialGeometry.value
+  const clamp = (value: number, start: number, length: number) => {
+    const margin = Math.min(length / 2, radius + tailMargin)
+    return Math.max(start + margin, Math.min(start + length - margin, value))
+  }
+  return { x: clamp(position.value.tailX, x, width), y: clamp(position.value.tailY, y, height) }
 })
 const materialTailPoints = computed(() => {
   const { x, y, width, height, tail: d, tailMargin: m } = materialGeometry.value
-  const { tailX: px, tailY: py } = position.value
+  const { x: px, y: py } = tailCenter.value
   const right = x + width, bottom = y + height
   // Body and tail share a single clipped sampling surface. The 1px overlap
   // removes an antialiasing seam without sampling the card's own tint.
@@ -301,6 +312,44 @@ const materialTailPoints = computed(() => {
     case 'right': return points([[right-1,py-m],[right+d,py],[right-1,py+m]])
     default: return ''
   }
+})
+// One perimeter for the rounded body and tail. A full CSS rectangle border
+// would cross the tail base, and a separate half-outside SVG stroke produces
+// a different apparent thickness. Render the whole stroke inside the shared
+// material silhouette; keep transparent layout borders for content sizing.
+const outlineGeometry = computed(() => {
+  const { x, y, width, height, radius, tail: d, tailMargin: m } = materialGeometry.value
+  const R = x + width, B = y + height, r = Math.min(radius, width / 2, height / 2)
+  const { x: px, y: py } = tailCenter.value
+  const side = tailSide.value
+  const top = side === 'top' ? `L ${px-m} ${y} L ${px} ${y-d} L ${px+m} ${y} ` : ''
+  const right = side === 'right' ? `L ${R} ${py-m} L ${R+d} ${py} L ${R} ${py+m} ` : ''
+  const bottom = side === 'bottom' ? `L ${px+m} ${B} L ${px} ${B+d} L ${px-m} ${B} ` : ''
+  const left = side === 'left' ? `L ${x} ${py+m} L ${x-d} ${py} L ${x} ${py-m} ` : ''
+  const arc = (toX: number, toY: number) => r > 0 ? `A ${r} ${r} 0 0 1 ${toX} ${toY}` : `L ${toX} ${toY}`
+  const begins = [`M ${x+r} ${y}`, `M ${R} ${y+r}`, `M ${R-r} ${B}`, `M ${x} ${B-r}`]
+  const edges = [`${top}H ${R-r} ${arc(R,y+r)}`, `${right}V ${B-r} ${arc(R-r,B)}`, `${bottom}H ${x+r} ${arc(x,B-r)}`, `${left}V ${y+r} ${arc(x+r,y)}`]
+  return { path: `${begins[0]} ${edges.join(' ')} Z`, sides: edges.map((edge, i) => `${begins[i]} ${edge}`) }
+})
+const outlineStrokes = computed(() => {
+  const widths = materialGeometry.value.borders
+  if (widths.every(width => width === widths[0])) return [{ d: outlineGeometry.value.path, width: widths[0] }]
+  return outlineGeometry.value.sides.map((d, i) => ({ d, width: widths[i] }))
+})
+const topHighlightPath = computed(() => {
+  const { x, y, width, radius, tailMargin: m, borders } = materialGeometry.value
+  const left = x + radius, right = x + width - radius, lineY = y + borders[0] + .5
+  if (tailSide.value !== 'top') return `M ${left} ${lineY} H ${right}`
+  const px = tailCenter.value.x
+  return `M ${left} ${lineY} H ${Math.max(left, px-m)} M ${Math.min(right, px+m)} ${lineY} H ${right}`
+})
+const shadowOutsidePath = computed(() => {
+  const { x, y, width, height } = materialGeometry.value
+  return `M -256 -256 H ${x+width+256} V ${y+height+256} H -256 Z ${outlineGeometry.value.path}`
+})
+const shadowCasterStyle = computed(() => {
+  const { x, y, width, height, radius } = materialGeometry.value
+  return { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, borderRadius: `${radius}px` }
 })
 type TipPaint = import('vue').CSSProperties[`--${string}`]
 const containerStyle = computed<import('vue').CSSProperties>(() => ({
@@ -397,10 +446,12 @@ async function updatePosition() {
   const bodyBounds = body?.getBoundingClientRect(), tipBounds = tip.getBoundingClientRect()
   if (bodyBounds && tipBounds.width && tipBounds.height) {
     const scaleX = size.width / tipBounds.width, scaleY = size.height / tipBounds.height
+    const bodyStyle = getComputedStyle(body!)
     materialGeometry.value = {
       x: (bodyBounds.left - tipBounds.left) * scaleX, y: (bodyBounds.top - tipBounds.top) * scaleY,
       width: bodyBounds.width * scaleX, height: bodyBounds.height * scaleY,
-      radius: Number.parseFloat(getComputedStyle(body!).borderTopLeftRadius) || 0,
+      radius: Number.parseFloat(bodyStyle.borderTopLeftRadius) || 0,
+      borders: [bodyStyle.borderTopWidth, bodyStyle.borderRightWidth, bodyStyle.borderBottomWidth, bodyStyle.borderLeftWidth].map(value => Number.parseFloat(value) || 0),
       tail: resource('TeachingTipTailShortSideLength', 8), tailMargin: resource('TeachingTipTailMargin', 10)
     }
   }
@@ -432,6 +483,7 @@ async function animate(open: boolean) {
   if (animation === current) { current.cancel(); animation = null }
 }
 async function openTip() {
+  const openingInput = getFocusOpeningInput()
   const generation = ++openGeneration
   const scrollX = window.scrollX
   const scrollY = window.scrollY
@@ -445,7 +497,7 @@ async function openTip() {
     if (tipRef.value) resizeObserver?.observe(tipRef.value)
     if (IsLightDismissEnabled.value) {
       previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      firstFocusable()?.focus({ preventScroll: true })
+      focusElementWithInput(firstFocusable(),openingInput)
       window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' })
     }
     await animate(true)
@@ -503,7 +555,7 @@ const publicApi = proxyRefs(api)
 provide(xamlScopeKey, { TeachingTipTitleValue, TeachingTipSubtitleValue, HeroVisibility, IconVisibility, TitleVisibility, SubtitleVisibility, ContentVisibility, ActionVisibility, CloseVisibility, AlternateCloseVisibility, TipBackground, TipBorderBrush, TipBorderThickness, TipCornerRadius, ContentShadow, HeroCornerRadius, HeroRow, TitlesMargin, ActionMargin, CloseMargin, ActionSpan, CloseSpan, CloseColumn, ActionStyle, CloseStyle, AlternateCloseButtonLabel, OnActionButtonClick, OnCloseButtonClick })
 defineExpose(api)
 watch(requestedOpen, open => { if (open) void openTip(); else void requestClose() }, { flush: 'post' })
-watch(() => [Target.value, propertyValue('Width'), propertyValue('MinWidth'), propertyValue('MaxWidth'), propertyValue('CornerRadius'), propertyValue('PreferredPlacement'), propertyValue('PlacementMargin'), propertyValue('HeroContentPlacement'), propertyValue('TailVisibility'), Title.value, Subtitle.value, propertyNodes.value, hasActionButton.value, hasCloseButton.value], () => { if (isVisible.value) void updatePosition() })
+watch(() => [Target.value, propertyValue('Width'), propertyValue('MinWidth'), propertyValue('MaxWidth'), propertyValue('BorderThickness'), propertyValue('CornerRadius'), propertyValue('PreferredPlacement'), propertyValue('PlacementMargin'), propertyValue('HeroContentPlacement'), propertyValue('TailVisibility'), Title.value, Subtitle.value, propertyNodes.value, hasActionButton.value, hasCloseButton.value], () => { if (isVisible.value) void updatePosition() })
 function viewportChanged() { if (isVisible.value) void updatePosition() }
 function pointerDown(event: PointerEvent) {
   if (!isVisible.value || !IsLightDismissEnabled.value || !(event.target instanceof Node) || tipRef.value?.contains(event.target)) return
@@ -574,12 +626,11 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-height: calc(var(--teaching-tip-height) - 16px);
   grid-template-rows: auto minmax(0, 1fr) auto !important;
-  border: var(--teaching-tip-border-width, 1px) solid var(--teaching-tip-border, var(--TeachingTipBorderBrush));
+  border: var(--teaching-tip-border-width, 1px) solid transparent;
   border-radius: var(--teaching-tip-radius, var(--OverlayCornerRadius, 8px));
   overflow: visible;
   position: relative;
 }
-.teaching-tip-content-root-grid::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: var(--TeachingTipTopHighlightHeight, 1px); background: var(--TeachingTipTopHighlightBrush); border-radius: inherit; pointer-events: none; }
 .teaching-tip-hero-content-border { min-width: 0; min-height: 0; overflow: hidden; max-height: calc(var(--teaching-tip-height) - 88px); }
 .teaching-tip-container.hero-top .teaching-tip-hero-content-border { border-radius: var(--teaching-tip-radius, 8px) var(--teaching-tip-radius, 8px) 0 0; }
 .teaching-tip-container.hero-bottom .teaching-tip-hero-content-border { border-radius: 0 0 var(--teaching-tip-radius, 8px) var(--teaching-tip-radius, 8px); }
@@ -594,23 +645,37 @@ onBeforeUnmount(() => {
 .teaching-tip-presenter-text { overflow-wrap: anywhere; white-space: normal; }
 .teaching-tip-action-button, .teaching-tip-close-button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .teaching-tip-alternate-close-button { position: absolute; right: 0; top: 0; }
-.teaching-tip-alternate-close-button.win-btn { background: transparent; border-color: transparent; box-shadow: none; }
-.teaching-tip-alternate-close-button.win-btn:hover { background: transparent; border-color: transparent; }
-.teaching-tip-alternate-close-button.win-btn::after {
-  content: ''; position: absolute; inset: 4px; pointer-events: none; border: 1px solid transparent; border-radius: var(--ControlCornerRadius, 4px);
+/* Native AlternateCloseButtonStyle: the 40 DIP hit target contains a
+   transparently padded 32 DIP ContentPresenter. Only the presenter
+   paints CommonStates; the outer Button must never paint a second layer. */
+.teaching-tip-alternate-close-button.win-btn {
+  background: transparent; border: 0; box-shadow: none;
+  --ButtonBackground: var(--TeachingTipAlternateCloseButtonBackground);
+  --ButtonBackgroundPointerOver: var(--TeachingTipAlternateCloseButtonBackgroundPointerOver);
+  --ButtonBackgroundPressed: var(--TeachingTipAlternateCloseButtonBackgroundPressed);
+  --ButtonBackgroundDisabled: var(--TeachingTipAlternateCloseButtonBackgroundDisabled);
+  --ButtonForeground: var(--TeachingTipAlternateCloseButtonForeground);
+  --ButtonForegroundPointerOver: var(--TeachingTipAlternateCloseButtonForegroundPointerOver);
+  --ButtonForegroundPressed: var(--TeachingTipAlternateCloseButtonForegroundPressed);
+  --ButtonForegroundDisabled: var(--TeachingTipAlternateCloseButtonForegroundDisabled);
+  --ButtonBorderBrush: var(--TeachingTipAlternateCloseButtonBorderBrush);
+  --ButtonBorderBrushPointerOver: var(--TeachingTipAlternateCloseButtonBorderBrushPointerOver);
+  --ButtonBorderBrushPressed: var(--TeachingTipAlternateCloseButtonBorderBrushPressed);
+  --ButtonBorderBrushDisabled: var(--TeachingTipAlternateCloseButtonBorderBrushDisabled);
 }
-.teaching-tip-alternate-close-button.win-btn:hover::after { background: var(--TeachingTipAlternateCloseButtonBackgroundPointerOver, var(--SubtleFillColorSecondaryBrush)); border-color: var(--TeachingTipAlternateCloseButtonBorderBrushPointerOver, transparent); }
-.teaching-tip-alternate-close-button.win-btn:active::after { background: var(--TeachingTipAlternateCloseButtonBackgroundPressed, var(--SubtleFillColorTertiaryBrush)); border-color: var(--TeachingTipAlternateCloseButtonBorderBrushPressed, transparent); }
-.teaching-tip-alternate-close-button.win-btn:active { color: var(--TeachingTipAlternateCloseButtonForegroundPressed, var(--TextFillColorSecondaryBrush)); }
-.teaching-tip-alternate-close-button.win-btn > * { position: relative; z-index: 1; }
+.teaching-tip-alternate-close-button.win-btn::after { content: none; }
+.teaching-tip-alternate-close-button.win-btn > .win-button-content-presenter {
+  position: absolute; inset: 4px;
+  width: calc(100% - 8px); height: calc(100% - 8px);
+  margin: 0 !important; box-sizing: border-box;
+  background-clip: padding-box;
+  border-color: var(--ButtonBorderBrushCurrent) !important;
+}
 .teaching-tip-clip-resource { position: absolute; width: 0; height: 0; pointer-events: none; }
+.teaching-tip-shadow-layer { position: absolute; inset: 0; pointer-events: none; }
+.teaching-tip-shadow-caster { position: absolute; pointer-events: none; }
 .teaching-tip-material { position: absolute; inset: 0; pointer-events: none; }
-.teaching-tip-tail-polygon { position: absolute; z-index: 1; pointer-events: none; overflow: visible; stroke: var(--teaching-tip-border); stroke-width: 1; }
-.teaching-tip-tail-polygon polyline { fill: none; }
-.tail-top .teaching-tip-tail-polygon, .tail-bottom .teaching-tip-tail-polygon { left: var(--teaching-tip-tail-x); width: var(--teaching-tip-tail-diameter); height: var(--teaching-tip-tail-depth); transform: translateX(-50%); }
-.tail-top .teaching-tip-tail-polygon { top: calc(var(--teaching-tip-body-top) - var(--teaching-tip-tail-depth)); }
-.tail-bottom .teaching-tip-tail-polygon { top: var(--teaching-tip-body-bottom); }
-.tail-left .teaching-tip-tail-polygon, .tail-right .teaching-tip-tail-polygon { top: var(--teaching-tip-tail-y); width: var(--teaching-tip-tail-depth); height: var(--teaching-tip-tail-diameter); transform: translateY(-50%); }
-.tail-left .teaching-tip-tail-polygon { left: calc(var(--teaching-tip-body-left) - var(--teaching-tip-tail-depth)); }
-.tail-right .teaching-tip-tail-polygon { left: var(--teaching-tip-body-right); }
+.teaching-tip-outline { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+.teaching-tip-outline-stroke { fill: none; stroke: var(--teaching-tip-border, var(--TeachingTipBorderBrush)); stroke-linejoin: round; }
+.teaching-tip-top-highlight { fill: none; stroke: var(--TeachingTipTopHighlightBrush); stroke-width: var(--TeachingTipTopHighlightHeight, 1px); }
 </style>

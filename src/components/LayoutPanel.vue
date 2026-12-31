@@ -8,6 +8,7 @@ export default { Layout: LayoutPanelLayoutProperty }
 <script setup lang="ts">
 import { Comment, Fragment, cloneVNode, computed, defineComponent, getCurrentInstance, h, ref, shallowRef, useSlots, watch } from 'vue'
 import type { CSSProperties, PropType, VNode } from 'vue'
+import { mapPanelLeaves } from './panelFragments'
 import { getCollectionProperty, getLayoutDescriptor, getVNodeChildren } from './CollectionProperties'
 import { cssLength, xamlThickness } from './layout'
 import { frameworkLayoutStyle } from './frameworkLayout'
@@ -81,6 +82,12 @@ const flatten = (nodes: VNode[]): VNode[] => nodes.flatMap(node => {
   if (node.type === Comment) return []
   return node.type === Fragment && Array.isArray(node.children) ? flatten(node.children as VNode[]) : [node]
 })
+import { useWrapLayout } from './wrapLayoutRuntime'
+const namedLayout = useWrapLayout(() => {
+  if (boundLayout() !== undefined) return
+  const property = flatten(slots.default?.() ?? []).find(node => getCollectionProperty(node) === 'layout')
+  return property ? flatten(getVNodeChildren(property))[0] : undefined
+},instance)
 const descriptor = (node: VNode): LayoutPanelLayout | null => {
   const [child] = flatten(getVNodeChildren(node))
   const raw = child ? getLayoutDescriptor([child]) : undefined
@@ -93,27 +100,31 @@ const descriptor = (node: VNode): LayoutPanelLayout | null => {
 const LayoutOutlet = defineComponent({
   setup() {
     return () => {
-      const nodes = flatten(slots.default?.() ?? [])
+      const slotNodes = slots.default?.() ?? []
+      const nodes = flatten(slotNodes)
       const layoutNodes = nodes.filter(node => getCollectionProperty(node) === 'layout')
       const current = boundLayout()
-      const layout = current === undefined && layoutNodes[0] ? descriptor(layoutNodes[0]) : current ?? null
+      const layout: LayoutPanelLayout | null = current === undefined && layoutNodes[0] ? namedLayout.value ?? descriptor(layoutNodes[0]) : current ?? null
       // The exposed Layout value is useful to XAML name scopes; the renderer
       // uses its own freshly resolved value to avoid stale slot snapshots.
       if (current === undefined) activeProperty.value = layout
-      const content = normalizeXamlNodes(nodes.filter(node => !layoutNodes.includes(node)), instance)
-      const count = content.length
-      const type = layout?.Type ?? ''
-      return h('div', {
-        class: 'win-layout-panel-content', 'data-layout-type': type,
-        style: panelLayoutStyle(layout, count),
-      }, content.map((node, index) => {
+      const count = nodes.filter(node => !layoutNodes.includes(node)).length
+      let index = 0
+      const content = mapPanelLeaves(slotNodes, node => {
+        if (node.type === Comment || layoutNodes.includes(node)) return null
+        const position = index++
         if (typeof node.type === 'symbol') return node
-        const style = layout?.ItemStyle?.(index, count)
+        const style = layout?.ItemStyle?.(position, count)
           ?? (!layout ? { gridArea: '1 / 1' } : {})
         const result = cloneVNode(node, { style, 'data-layout-panel-child': '' })
         result.ref = node.ref
         return result
-      }))
+      })
+      const type = layout?.Type ?? ''
+      return h('div', {
+        class: 'win-layout-panel-content', 'data-layout-type': type,
+        style: panelLayoutStyle(layout, count),
+      }, normalizeXamlNodes(content, instance))
     }
   }
 })

@@ -4,10 +4,11 @@
 
 <script lang="ts">
 import { appBarProperty } from './appBarRuntime'
+import { buttonContentProperty } from './buttonContentRuntime'
 export const AppBarToggleButtonIcon = appBarProperty('AppBarToggleButton', 'Icon')
 export const AppBarToggleButtonContent = appBarProperty('AppBarToggleButton', 'Content')
 export const AppBarToggleButtonKeyboardAccelerators = appBarProperty('AppBarToggleButton', 'KeyboardAccelerators')
-export default { Icon: AppBarToggleButtonIcon, Content: AppBarToggleButtonContent, KeyboardAccelerators: AppBarToggleButtonKeyboardAccelerators }
+export default { Icon: AppBarToggleButtonIcon, Content: AppBarToggleButtonContent, KeyboardAccelerators: AppBarToggleButtonKeyboardAccelerators, ContentTemplate:buttonContentProperty('AppBarToggleButton','ContentTemplate'), ContentTemplateSelector:buttonContentProperty('AppBarToggleButton','ContentTemplateSelector'),ContentTransitions:buttonContentProperty('AppBarToggleButton','ContentTransitions') }
 </script>
 
 <script setup lang="ts">
@@ -30,7 +31,7 @@ const checkedValue = ref<CheckedValue>(normalizeChecked(resolve(props.IsChecked)
 const threeStateOverride = ref<unknown>(undefined)
 const isThreeState = computed({ get: () => threeStateOverride.value === undefined ? appBarBoolean(resolve(props.IsThreeState)) : appBarBoolean(threeStateOverride.value), set: next => { threeStateOverride.value = next; updateXamlBinding(props.IsThreeState, next, instance); emit('update:IsThreeState', next) } })
 const buttonAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([key]) => !/^(Click|Checked|Unchecked|Indeterminate)$/.test(key))))
-const forwardedProperties = ['Label', 'Icon', 'Content', 'Command', 'CommandParameter', 'IsCompact', 'LabelPosition', 'DynamicOverflowOrder', 'IsEnabled', 'IsTabStop', 'Visibility', 'AllowFocusOnInteraction', 'AllowFocusWhenDisabled', 'KeyboardAccelerators', 'KeyboardAcceleratorTextOverride', 'KeyboardAcceleratorPlacementMode', 'Background', 'Foreground', 'BorderBrush', 'BorderThickness', 'CornerRadius', 'Padding', 'Margin', 'Width', 'Height', 'MinWidth', 'MinHeight', 'MaxWidth', 'MaxHeight', 'FontFamily', 'FontWeight', 'FontSize', 'HorizontalAlignment', 'VerticalAlignment', 'HorizontalContentAlignment', 'VerticalContentAlignment', 'FlowDirection', 'Style', 'AutomationProperties.Name', 'ToolTipService.ToolTip']
+const forwardedProperties = ['Label', 'Icon', 'Content', 'ContentTemplate','ContentTemplateSelector','ContentTransitions','ClickMode', 'Command', 'CommandParameter', 'IsCompact', 'LabelPosition', 'DynamicOverflowOrder', 'IsEnabled', 'IsTabStop', 'Visibility', 'AllowFocusOnInteraction', 'AllowFocusWhenDisabled', 'KeyboardAccelerators', 'KeyboardAcceleratorTextOverride', 'KeyboardAcceleratorPlacementMode', 'Background', 'Foreground', 'BorderBrush', 'BorderThickness', 'CornerRadius', 'Padding', 'Margin', 'Width', 'Height', 'MinWidth', 'MinHeight', 'MaxWidth', 'MaxHeight', 'FontFamily', 'FontWeight', 'FontSize', 'HorizontalAlignment', 'VerticalAlignment', 'HorizontalContentAlignment', 'VerticalContentAlignment', 'FlowDirection', 'Style', 'AutomationProperties.Name', 'ToolTipService.ToolTip']
 const forwarded = Object.fromEntries(forwardedProperties.map(name => [name, computed({ get: () => buttonRef.value?.[name] ?? resolve(attrs[name]), set: next => { if (buttonRef.value) buttonRef.value[name] = next } })]))
 const publicProperties: Record<PropertyKey, any> = { ...forwarded, [xamlControlIdentityKey]: true }
 const eventSender = new Proxy(publicProperties, {
@@ -51,7 +52,7 @@ const setChecked = (next: CheckedValue, originalEvent?: Event, writeBinding = tr
 const isChecked = computed({ get: () => checkedValue.value, set: next => setChecked(normalizeChecked(next)) })
 watch(() => resolve(props.IsChecked), next => setChecked(normalizeChecked(next), undefined, false))
 watch(() => resolve(props.IsThreeState), () => { threeStateOverride.value = undefined })
-const toggle = (event: MouseEvent) => {
+const toggle = (event: Event) => {
   const next = checkedValue.value === true ? (isThreeState.value ? null : false) : checkedValue.value === null ? false : true
   setChecked(next, event)
 }

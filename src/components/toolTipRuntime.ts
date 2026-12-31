@@ -52,3 +52,12 @@ export const isInToolTipSafeZone = (point: ToolTipPoint, owner: DOMRect, tip: DO
   const hull = [...half(points).slice(0, -1), ...half([...points].reverse()).slice(0, -1)]
   return hull.length >= 3 && hull.every((vertex, index) => cross(vertex, hull[(index + 1) % hull.length], point) >= -0.5)
 }
+
+const acceleratorTargets=new WeakMap<HTMLElement,()=>unknown>()
+export function syncAcceleratorPlacementTarget(root:Element,target?:()=>unknown){if(root instanceof HTMLElement){if(target)acceleratorTargets.set(root,target);else acceleratorTargets.delete(root)}}
+export function acceleratorPlacementTarget(owner:HTMLElement|null){if(!owner)return;const value=acceleratorTargets.get(owner)?.();const obj=value as {Element?:unknown;$el?:unknown}|null;const el=value instanceof HTMLElement?value:obj?.Element??obj?.$el;return el instanceof HTMLElement&&el.isConnected?el:undefined}
+export function acceleratorLabel(definition:Record<string,unknown>|undefined){
+ if(!definition||String(definition.IsEnabled).toLowerCase()==='false')return ''
+ const keys=String(definition.Modifiers??'None').split(/[ ,|]+/).filter(m=>m!=='None').map(m=>m==='Control'?'Ctrl':m==='Menu'?'Alt':m==='Windows'?'Win':m)
+ const key=String(definition.Key??'').replace(/^VirtualKey\./,'');return key?[...keys,key].join('+'):''
+}

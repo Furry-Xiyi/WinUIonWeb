@@ -22,6 +22,15 @@ export const xamlThickness = (value: unknown): string => {
   return String(value)
 }
 
+// Radius order is clockwise (top-left, top-right, bottom-right, bottom-left),
+ // unlike XAML Thickness.
+export const xamlCornerRadius = (value: unknown): string => {
+  if(value==null||value==='')return ''
+  if(typeof value==='object'&&'TopLeft' in value&&'TopRight' in value&&'BottomRight' in value&&'BottomLeft' in value){
+    return [value.TopLeft,value.TopRight,value.BottomRight,value.BottomLeft].map(cssLength).join(' ')
+  }
+  return String(value).split(',').map(v=>cssLength(v.trim())).join(' ')
+}
 export const alignment = (value: unknown, axis: 'horizontal' | 'vertical'): string => {
   const name = String(value ?? '')
   if (axis === 'horizontal') {

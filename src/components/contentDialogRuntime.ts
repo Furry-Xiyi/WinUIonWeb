@@ -71,3 +71,39 @@ export const contentDialogFocusableElements = (root: HTMLElement | null): HTMLEl
     element.tabIndex >= 0 && !element.closest('[inert], [hidden], [aria-hidden="true"]') && element.getClientRects().length > 0
   )
 }
+
+// WinUI treats Escape and the system Back command as window-level Cancel actions.
+// Keep one listener per window; child controls may consume the event first, and
+// only the most recently shown dialog may respond when focus is outside it.
+const dialogCancelStacks = new WeakMap<Window, { handlers: Array<() => void>; listener: (event: KeyboardEvent) => void }>()
+
+export const registerContentDialogCancel = (view: Window | null, cancel: () => void): (() => void) => {
+  if (!view) return () => {}
+  let stack = dialogCancelStacks.get(view)
+  if (!stack) {
+    const handlers: Array<() => void> = []
+    const listener = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return
+      const isCancel = ['Escape', 'Esc', 'BrowserBack', 'GoBack', 'Cancel'].includes(event.key)
+        || (event.key === 'ArrowLeft' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey)
+      if (!isCancel || !handlers.length) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      // Holding a key must not dismiss an underlying dialog after the top one closes.
+      if (!event.repeat) handlers.at(-1)?.()
+    }
+    stack = { handlers, listener }
+    dialogCancelStacks.set(view, stack)
+    view.addEventListener('keydown', listener)
+  }
+  const entry = () => cancel()
+  stack.handlers.push(entry)
+  return () => {
+    const index = stack.handlers.indexOf(entry)
+    if (index >= 0) stack.handlers.splice(index, 1)
+    if (stack.handlers.length === 0 && dialogCancelStacks.get(view) === stack) {
+      view.removeEventListener('keydown', stack.listener)
+      dialogCancelStacks.delete(view)
+    }
+  }
+}

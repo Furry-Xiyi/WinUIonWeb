@@ -1,7 +1,7 @@
 import type { InjectionKey } from 'vue'
 
 export type ScrollBarOrientation = 'Horizontal' | 'Vertical'
-export type ScrollBarScrollEventArgs = { ScrollEventType: 'SmallDecrement' | 'SmallIncrement' | 'LargeDecrement' | 'LargeIncrement' | 'ThumbTrack' | 'ThumbPosition' | 'EndScroll'; NewValue: number }
+export type ScrollBarScrollEventArgs = { ScrollEventType: 'SmallDecrement' | 'SmallIncrement' | 'LargeDecrement' | 'LargeIncrement' | 'ThumbTrack' | 'ThumbPosition' | 'First' | 'Last' | 'EndScroll'; NewValue: number }
 export interface ScrollBarOwner {
   onHover?: (orientation: ScrollBarOrientation, over: boolean) => void
   onInteraction?: (orientation: ScrollBarOrientation, active: boolean) => void

@@ -34,4 +34,5 @@ const property = (name: string) => defineComponent({
   setup(_, { slots }) { return () => h(Fragment, slots.default?.()) }
 })
 export const ToolTipContentTemplate = property('ContentTemplate')
+export const ToolTipContentTemplateSelector = property('ContentTemplateSelector')
 export const ToolTipContentTransitions = property('ContentTransitions')

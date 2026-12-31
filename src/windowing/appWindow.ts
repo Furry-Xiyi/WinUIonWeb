@@ -17,6 +17,7 @@ export type AppWindowSampleOptions = AppWindowSampleBase & (
   | { Mode: 'center' | 'modal' | 'fullscreen' }
 )
 export interface AppWindowSampleHost {
+  GetAppWindowModes?(): Promise<AppWindowSampleMode[]>
   ShowAppWindow?(options: AppWindowSampleOptions): Promise<boolean>
   SubscribeAppWindowClosed?(listener: (mode: AppWindowSampleMode | AppWindowTitleBarSampleMode) => void): () => void
   UpdateAppWindows?(options: AppWindowSampleOptions): Promise<boolean>
@@ -25,6 +26,7 @@ export interface AppWindowSampleHost {
 export function createAppWindowApi(host?: AppWindowSampleHost) {
   return {
     IsSupported: () => typeof host?.ShowAppWindow === 'function',
+    GetSupportedModesAsync: async (): Promise<AppWindowSampleMode[]> => typeof host?.ShowAppWindow !== 'function' ? [] : host.GetAppWindowModes ? await host.GetAppWindowModes() : ['custom','center','overlapped','limits','modal','fullscreen','compact'],
     UpdateAsync: async (options: AppWindowSampleOptions): Promise<boolean> => await host?.UpdateAppWindows?.(options) ?? false,
     ShowAsync: async (options: AppWindowSampleOptions): Promise<boolean> => await host?.ShowAppWindow?.(options) ?? false,
   }

@@ -13,7 +13,8 @@ export const scrollViewerTemplateBindings = (
     HorizontalScrollMode: 'Disabled', HorizontalScrollBarVisibility: 'Disabled',
     VerticalScrollMode: 'Enabled', VerticalScrollBarVisibility: 'Auto',
     IsHorizontalRailEnabled: true, IsVerticalRailEnabled: true,
-    IsHorizontalScrollChainingEnabled: true, IsVerticalScrollChainingEnabled: true,
+    IsHorizontalScrollChainingEnabled: true, IsVerticalScrollChainingEnabled: true, BringIntoViewOnFocusChange:true,
+    IsScrollInertiaEnabled:true,IsZoomInertiaEnabled:true,IsZoomChainingEnabled:true,
     ZoomMode: 'Disabled', ...defaults
   }
   const settings: Record<string, unknown> = {}

@@ -18,6 +18,7 @@
       :dir="flowDirection === 'RightToLeft' ? 'rtl' : undefined"
       tabindex="-1">
       <div ref="shadowHostRef" class="win-popup-shadow-host" aria-hidden="true" />
+      <SystemBackdropElement v-if="hasBackdrop" class="win-popup-backdrop" :SystemBackdrop="SystemBackdropProperty as Record<string, unknown>" :RequestedTheme="requestedTheme" />
       <ChildOutlet />
     </div>
   </Teleport>
@@ -32,15 +33,21 @@ const PopupChild = defineComponent({
   setup() { return () => null }
 })
 
-export default { Child: PopupChild, Shadow: brushProperty('Popup', 'Shadow') }
+const popupProperty=(name:string)=>defineComponent({name:`Popup.${name}`,__popupProperty:name,setup(){return()=>null}})
+export default { Child: PopupChild, Shadow: brushProperty('Popup', 'Shadow'),SystemBackdrop:popupProperty('SystemBackdrop'),ChildTransitions:popupProperty('ChildTransitions') }
 </script>
 
 <script setup lang="ts">
+import { focusInitialPopupControl, getFocusOpeningInput } from './pointerInput'
 import { useScopedPopupTheme } from './actualTheme'
+import SystemBackdropElement from './SystemBackdropElement.vue'
+import { contentThemeRecipe,useContentThemeTransitions } from './contentThemeTransitions'
+import { getVNodeChildren } from './CollectionProperties'
+import { toSystemBackdropConfig } from './systemBackdrop'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowRef, unref, useAttrs, useSlots, watch, watchEffect, type ComponentInternalInstance, type VNode } from 'vue'
 import { xamlThemeKey } from './brushCore'
 import { fitPopupPosition, popupBoundsFor, popupPlacementPosition, resolvePopupElement } from './popupRuntime'
-import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding } from './xamlRuntime'
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, resolveXamlResourceObject, originalXamlProps, updateXamlBinding } from './xamlRuntime'
 import { isBrushProperty, useBrushProperty } from './brushProperties'
 import { isThemeShadow } from './themeShadowRuntime'
 import { clearThemeShadowVisual, setThemeShadowVisual } from './themeShadowVisual'
@@ -53,6 +60,7 @@ const props = defineProps({
   IsOpen: { type: [Boolean, String], default: undefined },
   Child: { type: [Object, String], default: undefined },
   Shadow: { type: [Object, String], default: null },
+  SystemBackdrop:{type:null,default:undefined},ChildTransitions:{type:null,default:undefined},
   Translation: { type: [Object, String], default: () => ({ X: 0, Y: 0, Z: 0 }) },
   HorizontalOffset: { type: [Number, String], default: 0 },
   VerticalOffset: { type: [Number, String], default: 0 },
@@ -104,6 +112,23 @@ const requestedTheme = dependencyProperty('RequestedTheme', String)
 const constrainToRoot = dependencyProperty('ShouldConstrainToRootBounds', boolean)
 const overlayMode = dependencyProperty('LightDismissOverlayMode', String)
 const declarationNodes = shallowRef<VNode[]>([])
+const popupPropertyNode=(name:string)=>declarationNodes.value.find(n=>(n.type as {__popupProperty?:string}).__popupProperty===name)
+const resolveResource=(source:unknown)=>{const key=typeof source==='string'?source.match(/^\{(?:StaticResource|ThemeResource)\s+([^}]+)\}$/)?.[1]:undefined;return key?resolveXamlResourceObject(key.trim(),instance):resolve(source)}
+const declarationBackdrop=shallowRef<unknown>()
+const backdropOverride=shallowRef<unknown>(undefined)
+const SystemBackdropProperty=computed({
+ get:()=>backdropOverride.value!==undefined?backdropOverride.value:props.SystemBackdrop!==undefined?resolveResource(props.SystemBackdrop):declarationBackdrop.value,
+ set:next=>{if(next!==null&&!toSystemBackdropConfig(next))throw new TypeError('Popup.SystemBackdrop must be a SystemBackdrop or null');backdropOverride.value=next;updateXamlBinding(props.SystemBackdrop,next,instance)}
+})
+watch(()=>resolveResource(props.SystemBackdrop),()=>{backdropOverride.value=undefined})
+const hasBackdrop=computed(()=>!!toSystemBackdropConfig(SystemBackdropProperty.value))
+const childTransitionsOverride=shallowRef<unknown>()
+const ChildTransitions=computed({
+ get:()=>childTransitionsOverride.value!==undefined?childTransitionsOverride.value:props.ChildTransitions!==undefined?resolveResource(props.ChildTransitions):popupPropertyNode('ChildTransitions')?getVNodeChildren(popupPropertyNode('ChildTransitions')!):null,
+ set:next=>{childTransitionsOverride.value=next;updateXamlBinding(props.ChildTransitions,next,instance)}
+})
+watch(()=>resolveResource(props.ChildTransitions),()=>{childTransitionsOverride.value=undefined})
+useContentThemeTransitions(popupRef,()=>contentThemeRecipe(ChildTransitions.value,instance),false,node=>!!(node instanceof Element?node:node.parentElement)?.closest('.win-popup-backdrop,.win-popup-shadow-host'))
 const shadowProperty = useBrushProperty('Shadow', () => props.Shadow, () => declarationNodes.value, instance)
 const shadowOverride = shallowRef<unknown>()
 const Shadow = computed({
@@ -121,6 +146,35 @@ const translationCoordinates = computed(() => {
   const coordinates = typeof value === 'string' ? value.split(',').map(Number) : [value?.X ?? 0, value?.Y ?? 0, value?.Z ?? 0]
   return coordinates.map(value => Number(value) || 0)
 })
+let openingAnimations:Animation[]=[]
+const cancelOpening=()=>{openingAnimations.forEach(a=>a.cancel());openingAnimations=[]}
+const popupTransition=(source:unknown):{x:number;y:number}|null=>{
+ const v=resolveResource(source)
+ if(Array.isArray(v))return v.map(popupTransition).find(Boolean)??null
+ if(isVNode(v)){
+  const name=typeof v.type==='string'?v.type:(v.type as {name?:string;__name?:string}).name??(v.type as {__name?:string}).__name
+  if(name==='TransitionCollection')return popupTransition(getVNodeChildren(v))
+  if(name!=='PopupThemeTransition')return null
+  const values=originalXamlProps(v);return{x:number(values.FromHorizontalOffset),y:number(values.FromVerticalOffset)}
+ }
+ if(v&&typeof v==='object'){
+  const d=v as Record<string,unknown>
+  if((d.Kind??d.Type)==='TransitionCollection')return popupTransition(d.Children)
+  if((d.Kind??d.Type)==='PopupThemeTransition')return{x:number(d.FromHorizontalOffset),y:number(d.FromVerticalOffset)}
+ }
+ return null
+}
+const animateOpening=()=>{
+ cancelOpening()
+ const host=popupRef.value,recipe=popupTransition(ChildTransitions.value)
+ if(!host||!recipe||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ for(const target of Array.from(host.children).filter(e=>e instanceof HTMLElement)){
+  if(!target.animate||!target.getClientRects().length)continue
+  const opacity=Number(getComputedStyle(target).opacity)
+  openingAnimations.push(target.animate([{opacity:0},{opacity:Number.isFinite(opacity)?opacity:1}],{duration:83,easing:'linear'}))
+  openingAnimations.push(target.animate([{transform:'translate('+recipe.x+'px,'+recipe.y+'px)',composite:'add'},{transform:'translate(0px,0px)',composite:'add'}],{duration:333,easing:'cubic-bezier(.1,.9,.2,1)'}))
+ }
+}
 const childOverride = shallowRef<unknown>(undefined)
 const retainedChild = shallowRef<unknown>(null)
 const suppliedChild = computed(() => childOverride.value === undefined ? resolve(props.Child) : childOverride.value)
@@ -149,7 +203,7 @@ const childNodes = (nodes: VNode[]): VNode[] => {
     else if ((node.type as { __popupProperty?: string }).__popupProperty === 'child') {
       const childSlot = (node.children as { default?: () => VNode[] } | null)?.default
       result.push(...(childSlot?.() ?? []))
-    } else if (!isBrushProperty(node)) result.push(node)
+    } else if (!isBrushProperty(node)&&!(node.type as {__popupProperty?:string}).__popupProperty) result.push(node)
   }
   return result
 }
@@ -164,7 +218,10 @@ const ChildOutlet = defineComponent({
       // An assigned DOM UIElement is adopted by the host below. A XAML/VNode
       // child remains owned by Vue so its bindings and event handlers stay live.
       const nodes = child === undefined ? childNodes(declarationNodes.value) : isVNode(child) ? [child] : []
-      return h(Fragment, normalizeXamlNodes(nodes, instance))
+      const property=popupPropertyNode('SystemBackdrop'),definition=property?getVNodeChildren(property)[0]:undefined
+      const descriptor=definition?normalizeXamlNodes([definition],instance)[0]:undefined
+      const declaration=descriptor?h(descriptor.type as any,{...descriptor.props,ref:(value:unknown)=>{declarationBackdrop.value=value}}):null
+      return h(Fragment, [declaration,...normalizeXamlNodes(nodes, instance)])
     }
   }
 })
@@ -178,7 +235,7 @@ const synchronizeChild = () => {
   if (adoptedChild && adoptedChild !== element && adoptedChild.parentElement === host) adoptedChild.remove()
   adoptedChild = element
   if (element && element.parentElement !== host) host.appendChild(element)
-  const childElement = Array.from(host.children).find(element => element !== shadowHostRef.value) as HTMLElement | undefined
+  const childElement = Array.from(host.children).find(element => element !== shadowHostRef.value&&!element.classList.contains('win-popup-backdrop')) as HTMLElement | undefined
   retainedChild.value = child === undefined ? childElement ?? null : child
   shadowChildElement.value = childElement ?? null
 }
@@ -258,6 +315,7 @@ const popupApi = {
   IsConstrainedToRootBounds: computed(() => constrainToRoot.value),
   Child: publicChild,
   Shadow,
+  SystemBackdrop:SystemBackdropProperty, ChildTransitions,
   Translation,
   Element: popupRef
 }
@@ -353,6 +411,7 @@ watch(isOpen, async (value) => {
   if (!value) {
     const active = document.activeElement
     const shouldRestore = restoreFocus && (!active || active === document.body || popupRef.value?.contains(active))
+    cancelOpening()
     removeListeners()
     if (shouldRestore && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
     restoreFocus = false
@@ -361,6 +420,7 @@ watch(isOpen, async (value) => {
     dispatch('Closed')
     return
   }
+  const openingInput = getFocusOpeningInput()
   previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   restoreFocus = lightDismiss.value
   await nextTick()
@@ -372,6 +432,7 @@ watch(isOpen, async (value) => {
   // focus the child. Browsers reject focus while the wrapper is hidden.
   await nextTick()
   if (currentVersion !== version || !isOpen.value) return
+  animateOpening()
   resizeObserver = new ResizeObserver(schedulePosition)
   if (popupRef.value) resizeObserver.observe(popupRef.value)
   if (originRef.value?.parentElement) resizeObserver.observe(originRef.value.parentElement)
@@ -392,7 +453,7 @@ watch(isOpen, async (value) => {
       updatePosition()
       popupRef.value.style.visibility = position.value.ready ? 'visible' : 'hidden'
       const focusable = popupRef.value.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])')
-      ;(focusable ?? popupRef.value).focus({ preventScroll: true })
+      focusInitialPopupControl(focusable, popupRef.value, openingInput)
     }, 0)
   }
   dispatch('Opened')
@@ -401,6 +462,7 @@ watch([horizontalOffset, verticalOffset, placementTarget, desiredPlacement, flow
 onBeforeUnmount(() => {
   version += 1
   clearDelegatedShadow()
+  cancelOpening()
   removeListeners()
   if (restoreFocus && popupRef.value?.contains(document.activeElement) && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
 })
@@ -431,6 +493,7 @@ onBeforeUnmount(() => {
   color: var(--TextFillColorPrimaryBrush);
   outline: none;
 }
+.win-popup-backdrop { position:absolute !important; inset:0; width:100%; height:100%; pointer-events:none; z-index:-1; }
 .win-popup-root > * { max-width: 100%; box-sizing: border-box; }
 .win-popup-shadow-host { position: absolute; pointer-events: none; overflow: visible; }
 </style>

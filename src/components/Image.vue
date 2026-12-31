@@ -14,7 +14,7 @@
     <img
       v-else-if="uri && loaded"
       class="win-image-surface"
-      :src="uri"
+      :src="renderUri || uri"
       :style="surfaceStyle"
       aria-hidden="true"
       alt=""
@@ -35,7 +35,7 @@ import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h,
 import { alignment, cssLength, xamlThickness } from './layout'
 import { normalizeXamlNodes, resolveXamlHandler, resolveXamlResourceObject, resolveXamlValue } from './xamlRuntime'
 import { xamlResourceDictionaryKey } from './Page.vue'
-import { createImageSourceModel, imageBoolean, imageDecodeSize, imageNumber, imageSourceContextKey, imageStretchSize, imageUri, type ImageEventArgs, type ImageSourceModel, type ImageSourceRegistration } from './imageSource'
+import { createImageSourceModel, imageBoolean, imageCreateOptions, imageDecodeSize, imageNumber, imageSourceContextKey, imageStretchSize, imageUri, type ImageEventArgs, type ImageSourceModel, type ImageSourceRegistration } from './imageSource'
 import { decodeGif, type GifImage } from './gifDecoder'
 import { parallaxChildLayoutKey } from './parallaxRuntime'
 
@@ -94,6 +94,7 @@ watch(sourceInput, input => {
   if (input && typeof input === 'object' && '__kind' in input) return
   const config = input && typeof input === 'object' ? input as Record<string, unknown> : {}
   directSource.UriSource = typeof input === 'string' ? input : imageUri(config.UriSource, instance, resources)
+  directSource.CreateOptions=imageCreateOptions(value(config.CreateOptions))
   directSource.AutoPlay = config.AutoPlay === undefined ? true : imageBoolean(value(config.AutoPlay))
   directSource.DecodePixelWidth = Math.floor(imageNumber(value(config.DecodePixelWidth)))
   directSource.DecodePixelHeight = Math.floor(imageNumber(value(config.DecodePixelHeight)))
@@ -104,6 +105,9 @@ watch(sourceInput, input => {
 const source = computed<ImageSourceModel>(() => registeredSource.value?.model
   ?? (sourceInput.value && typeof sourceInput.value === 'object' && '__kind' in sourceInput.value ? sourceInput.value as ImageSourceModel : directSource))
 const uri = computed(() => source.value.UriSource)
+const renderUri=ref('')
+let objectUri:string|undefined
+const releaseObjectUri=()=>{if(objectUri)URL.revokeObjectURL(objectUri);objectUri=undefined;renderUri.value=''}
 const isSameOriginImage = computed(() => {
   try {
     const target = new URL(uri.value || 'about:blank', document.baseURI)
@@ -302,6 +306,7 @@ async function load() {
   request?.abort()
   request = new AbortController()
   if (imageLoader) { imageLoader.onload = null; imageLoader.onerror = null; imageLoader.src = '' }
+  releaseObjectUri()
   gif.value?.dispose()
   gif.value = null
   rasterSource.value = null
@@ -318,6 +323,42 @@ async function load() {
   model.__stop = stop
   if (!model.UriSource) { naturalSize.value = { width: 0, height: 0 }; return }
   try {
+    // Only opt into a streamed fetch when real progress is requested or the
+    // caller explicitly asks to bypass the browser image cache. Normal image
+    // loads retain browser caching and opaque cross-origin image compatibility.
+    const registration=registeredSource.value?.model===model?registeredSource.value:null
+    const notify=registration?.progress
+    let downloaded:Blob|undefined
+    const url=new URL(model.UriSource,document.baseURI)
+    if(model.__kind==='BitmapImage' && (notify||model.CreateOptions==='IgnoreImageCache') && ['http:','https:'].includes(url.protocol)){
+      let response:Response|undefined
+      try{response=await fetch(url.href,{mode:'cors',cache:model.CreateOptions==='IgnoreImageCache'?'reload':'default',signal:request.signal})}
+      catch(error){if(request.signal.aborted||generation!==loadGeneration||disposed)return;/* Opaque/non-CORS images retain the normal img path; no fabricated progress. */}
+      if(response){
+        if(!response.ok)throw new Error(String(response.status))
+        const type=response.headers.get('content-type')||'application/octet-stream'
+        const encoding=response.headers.get('content-encoding')
+        const total=(encoding==='identity'||(response.type==='basic'&&!encoding))?Number(response.headers.get('content-length')):0
+        const reader=response.body?.getReader()
+        if(reader){
+          const chunks:BlobPart[]=[];let bytes=0,last=-1
+          while(true){
+            const part=await reader.read();if(part.done)break
+            if(generation!==loadGeneration||disposed){await reader.cancel();return}
+            chunks.push(part.value.slice());bytes+=part.value.byteLength
+            if(notify&&total>0&&bytes<total){
+              const progress=Math.floor(bytes*100/total)
+              if(progress>0&&progress>last){last=progress;notify({OriginalSource:model,Progress:progress})}
+            }
+          }
+          downloaded=new Blob(chunks,{type})
+        }else downloaded=await response.blob()
+        if(generation!==loadGeneration||disposed)return
+        objectUri=URL.createObjectURL(downloaded);renderUri.value=objectUri
+        notify?.({OriginalSource:model,Progress:100})
+        if(generation!==loadGeneration||disposed)return
+      }
+    }
     const image = new window.Image()
     imageLoader = image
     // Only canvas-backed sources require an origin-clean decode. Ordinary
@@ -326,7 +367,7 @@ async function load() {
     const imageReady = new Promise<HTMLImageElement>((resolve, reject) => {
       image.onload = () => resolve(image)
       image.onerror = reject
-      image.src = model.UriSource
+      image.src = renderUri.value || model.UriSource
     })
     const loadedImage = await imageReady
     if (generation !== loadGeneration || disposed) return
@@ -339,9 +380,8 @@ async function load() {
     model.__state.pixelHeight = decoded.height
     naturalSize.value = natural
     if (/\.gif(?:$|[?#])/i.test(model.UriSource)) {
-      const response = await fetch(model.UriSource, { signal: request.signal, mode: 'cors' })
-      if (!response.ok) throw new Error(String(response.status))
-      const decodedGif = await decodeGif(await response.arrayBuffer())
+      const payload=downloaded??await (async()=>{const response=await fetch(model.UriSource,{signal:request.signal,mode:'cors'});if(!response.ok)throw new Error(String(response.status));return response.blob()})()
+      const decodedGif = await decodeGif(await payload.arrayBuffer())
       if (generation !== loadGeneration || disposed) { decodedGif.dispose(); return }
       if (decodeWidth || decodeHeight) {
         for (const frame of decodedGif.frames) {
@@ -378,7 +418,7 @@ async function load() {
     raiseFailed(model, error)
   }
 }
-watch(() => [source.value, source.value.UriSource, source.value.DecodePixelWidth, source.value.DecodePixelHeight, source.value.DecodePixelType, source.value.RasterizePixelWidth, source.value.RasterizePixelHeight], () => { void load() }, { immediate: true })
+watch(() => [source.value, source.value.UriSource, source.value.CreateOptions, source.value.DecodePixelWidth, source.value.DecodePixelHeight, source.value.DecodePixelType, source.value.RasterizePixelWidth, source.value.RasterizePixelHeight], () => { void load() }, { immediate: true })
 watch(() => source.value.AutoPlay, autoPlay => { if (autoPlay) play(); else stop() })
 watch([stretch, nineGrid, desiredSize, usesCanvas], () => { void nextTick(draw) }, { deep: true })
 onMounted(() => {
@@ -426,6 +466,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true
   loadGeneration += 1
+  releaseObjectUri()
   stop()
   request?.abort()
   observer?.disconnect()

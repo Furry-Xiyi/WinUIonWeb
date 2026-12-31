@@ -1,18 +1,23 @@
 <script lang="ts">
-import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, onBeforeUnmount, provide, shallowReactive, shallowRef, unref, type ShallowRef, type VNode } from 'vue'
+import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, onBeforeUnmount, provide, shallowReactive, shallowRef, unref, watch, type ShallowRef, type VNode } from 'vue'
 import type { XamlResourceFactoryContext } from './UICommandProperties'
-import { normalizeXamlNodes, resolveXamlValue, xamlNameScopeKey } from './xamlRuntime'
+import { normalizeXamlNodes, resolveXamlValue, updateXamlBinding, xamlNameScopeKey } from './xamlRuntime'
 import { primitiveResourceScope, primitiveResourceStyles, xamlPrimitiveResourceKey } from './xamlPrimitives'
 import { collectXamlResources, useXamlBrushResources, xamlResourceKey, xamlResourceNodesEqual } from './xamlBrushResources'
 import { xamlThemeKey } from './brushCore'
 import { frameworkLayoutStyle } from './frameworkLayout'
+import { isFrameworkElementProperty } from './frameworkElementBase'
+import {framePageCacheRegistrationKey,pageCacheMode,type NavigationCacheMode} from './framePageCache'
 
 /**
  * Page publishes resources and RequestedTheme to its content. Explicit
  * framework-element attributes create the content host that arranges children.
  */
-export const xamlResourceDictionaryKey = Symbol('WinUIonWeb.xamlResourceDictionary')
+import { xamlResourceDictionaryKey } from './xamlResourceScope'
+export { xamlResourceDictionaryKey } from './xamlResourceScope'
 
+const PageContent=defineComponent({name:'Page.Content',__pageContent:true,setup:()=>()=>null})
+const pageBarProperty=(name:'TopAppBar'|'BottomAppBar')=>defineComponent({name:'Page.'+name,__pageBar:name,setup:()=>()=>null})
 const PageResources = defineComponent({
   name: 'Page.Resources',
   __xamlResourceProperty: 'resources',
@@ -32,14 +37,37 @@ const vnodeChildren = (node: VNode): VNode[] => {
 
 const isResourceProperty = (node: VNode) =>
   Boolean((node.type as { __xamlResourceProperty?: string } | undefined)?.__xamlResourceProperty)
-const pageHostAttributes = new Set(['class', 'style', 'RequestedTheme', 'Width', 'Height', 'MinWidth', 'MinHeight', 'MaxWidth', 'MaxHeight', 'Margin', 'Padding', 'HorizontalAlignment', 'VerticalAlignment', 'Background', 'BorderBrush', 'BorderThickness', 'CornerRadius', 'Visibility', 'IsHitTestVisible', 'Opacity'])
+const pageHostAttributes = new Set(['class', 'style', 'RequestedTheme', 'Width', 'Height', 'MinWidth', 'MinHeight', 'MaxWidth', 'MaxHeight', 'Margin', 'Padding', 'HorizontalAlignment', 'VerticalAlignment', 'Background', 'BorderBrush', 'BorderThickness', 'CornerRadius', 'Visibility', 'IsHitTestVisible', 'Opacity', 'FlowDirection', 'IsEnabled', 'TabIndex', 'IsTabStop', 'Translation', 'Scale', 'Rotation', 'RotationAxis', 'CenterPoint', 'RenderTransformOrigin', 'AutomationProperties.Name', 'AutomationProperties.HelpText', 'AutomationProperties.AutomationId', 'AutomationProperties.LiveSetting', 'AutomationProperties.IsRequiredForForm'])
 
 export default defineComponent({
   name: 'Page',
   inheritAttrs: false,
-  Resources: PageResources,
-  setup(_, { slots, attrs }) {
+  Resources: PageResources,Content:PageContent,TopAppBar:pageBarProperty('TopAppBar'),BottomAppBar:pageBarProperty('BottomAppBar'),
+  setup(_, { slots, attrs, expose }) {
+    const registration=inject(framePageCacheRegistrationKey,undefined)
+    // Only the navigated root Page declares its cache policy; nested Page
+    // elements or templates do not override the owning page.
+    provide(framePageCacheRegistrationKey,undefined)
+
     const instance = getCurrentInstance()
+    const cacheOverride=shallowRef<NavigationCacheMode|undefined>(undefined)
+    const cacheMode=computed(()=>cacheOverride.value??pageCacheMode(resolveXamlValue(attrs.NavigationCacheMode,instance)))
+    watch(()=>resolveXamlValue(attrs.NavigationCacheMode,instance),()=>{cacheOverride.value=undefined})
+    watch(cacheMode,mode=>registration?.(mode),{immediate:true})
+    const contentUnset=Symbol('PageContentUnset'),contentOverride=shallowRef<unknown>(contentUnset)
+    const contentValue=computed(()=>contentOverride.value!==contentUnset?contentOverride.value:resolveXamlValue(attrs.Content,instance))
+    watch(()=>resolveXamlValue(attrs.Content,instance),()=>{contentOverride.value=contentUnset})
+    const barOverrides=shallowReactive<Partial<Record<'TopAppBar'|'BottomAppBar',unknown>>>({})
+    for(const name of ['TopAppBar','BottomAppBar'] as const)watch(()=>resolveXamlValue(attrs[name],instance),()=>{delete barOverrides[name]})
+    const getBar=(name:'TopAppBar'|'BottomAppBar',children=slots.default?.()??[])=>{
+      if(name in barOverrides)return barOverrides[name]
+      const declared=children.find(n=>(n.type as {__pageBar?:string})?.__pageBar===name)
+      return declared?vnodeChildren(declared):resolveXamlValue(attrs[name],instance)
+    }
+    const setBar=(name:'TopAppBar'|'BottomAppBar',value:unknown)=>{barOverrides[name]=value;updateXamlBinding(attrs[name],value,instance)}
+    expose({get TopAppBar(){return getBar('TopAppBar')},set TopAppBar(value:unknown){setBar('TopAppBar',value)},get BottomAppBar(){return getBar('BottomAppBar')},set BottomAppBar(value:unknown){setBar('BottomAppBar',value)},get NavigationCacheMode(){return cacheMode.value},set NavigationCacheMode(value:NavigationCacheMode){cacheOverride.value=pageCacheMode(value);updateXamlBinding(attrs.NavigationCacheMode,cacheOverride.value,instance)},
+      get Content(){return contentValue.value},set Content(value:unknown){contentOverride.value=value;updateXamlBinding(attrs.Content,value,instance)}})
+
     const inheritedTheme = inject(xamlThemeKey, null) ?? inject('winuiTheme', null)
     const requestedTheme = computed(() => resolveXamlValue(attrs.RequestedTheme, instance))
     const actualTheme = computed(() => {
@@ -161,19 +189,36 @@ export default defineComponent({
         ['CommandBarFlyout', 'MenuFlyout'].includes((node.type as { name?: string }).name ?? ''))
       const content = [
         ...normalizeXamlNodes(mountedResources, instance),
-        ...normalizeXamlNodes(children.filter((node) => !(node && typeof node === 'object' && isResourceProperty(node as VNode))) as VNode[], instance)
+        ...normalizeXamlNodes((()=>{
+          const declared=children.find(node=>(node.type as {__pageContent?:boolean})?.__pageContent)
+          const explicit=contentOverride.value!==contentUnset||attrs.Content!==undefined
+          if(explicit){
+            const value=contentValue.value
+            if(isVNode(value))return [value]
+            if(value===null||value===undefined)return []
+            return [h('span',String(value))]
+          }
+          return declared?vnodeChildren(declared):children.filter((node)=>!(node&&typeof node==='object'&&(isResourceProperty(node as VNode)||(node.type as {__pageContent?:boolean})?.__pageContent||(node.type as {__pageBar?:string})?.__pageBar)))
+        })() as VNode[], instance)
       ]
       const resourceStyles = primitiveResourceStyles(localPrimitives.value)
-      const hostAttrs = Object.fromEntries(Object.entries(attrs).filter(([name]) => name !== 'RequestedTheme'))
+      const hostAttrs = Object.fromEntries(Object.entries(attrs).filter(([name]) => !['RequestedTheme','NavigationCacheMode','Content','TopAppBar','BottomAppBar'].includes(name)))
       // A themed or sized Page is a real content host, so its child alignment
       // is measured against the Page rather than the surrounding document.
-      const hasPageAttributes = Object.keys(attrs).some(name => pageHostAttributes.has(name))
-      const needsHost = hasPageAttributes || Object.keys(resourceStyles).length > 0
+      const hasPageAttributes = Object.keys(attrs).some(name => pageHostAttributes.has(name) || (isFrameworkElementProperty(name) && !['Name','Tag','DataContext'].includes(name)))
+      const renderBar=(value:unknown)=>{
+        const nodes=(Array.isArray(value)?value:[value]).filter(isVNode).map(node=>cloneVNode(node,{HorizontalAlignment:node.props?.HorizontalAlignment??'Stretch'}))
+        return normalizeXamlNodes(nodes,instance)
+      }
+      const top=renderBar(getBar('TopAppBar',children)),bottom=renderBar(getBar('BottomAppBar',children))
+      const hasBars=top.length>0||bottom.length>0
+      const arranged=hasBars?[h('div',{class:'win-page-top-app-bar',style:{display:'grid',minWidth:0}},top),h('div',{class:'win-page-content',style:{display:'grid',minWidth:0,minHeight:0}},content),h('div',{class:'win-page-bottom-app-bar',style:{display:'grid',minWidth:0}},bottom)]:content
+      const needsHost = hasBars || hasPageAttributes || Object.keys(resourceStyles).length > 0
       return needsHost ? h('div', {
         ...hostAttrs,
         class: ['win-page', attrs.class, requestedTheme.value === 'Light' ? 'win-theme-scope theme-light' : requestedTheme.value === 'Dark' ? 'win-theme-scope theme-dark' : undefined],
-        style: [{ ...(hasPageAttributes ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' } : {}), minWidth: '0', minHeight: '0', maxWidth: '100%', ...resourceStyles, ...frameworkLayoutStyle(attrs, instance) }, attrs.style]
-      }, content) : h(Fragment, content)
+        style: [{ ...(hasPageAttributes || hasBars ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' } : {}), ...(hasBars?{gridTemplateRows:'auto minmax(0,1fr) auto'}:{}), minWidth: '0', minHeight: '0', maxWidth: '100%', ...resourceStyles, ...frameworkLayoutStyle(attrs, instance) }, attrs.style]
+      }, arranged) : h(Fragment, arranged)
     }
   }
 })

@@ -6,6 +6,8 @@
     :style="rootStyle"
     v-acrylic-brush="backgroundStyle"
     role="grid"
+    :aria-rowcount="virtualGrid ? Math.ceil(flatList.length / virtualGrid.columns) : undefined"
+    :aria-colcount="virtualGrid ? virtualGrid.columns : undefined"
     :aria-disabled="!isEnabled"
     :aria-multiselectable="selectionMode === 'Multiple' || selectionMode === 'Extended'"
     @dragover="onContainerDragOver"
@@ -20,7 +22,10 @@
         HorizontalScrollMode="{x:Bind ScrollSettings.HorizontalScrollMode, Mode=OneWay}"
         HorizontalScrollBarVisibility="{x:Bind ScrollSettings.HorizontalScrollBarVisibility, Mode=OneWay}"
         IsHorizontalScrollChainingEnabled="{x:Bind ScrollSettings.IsHorizontalScrollChainingEnabled, Mode=OneWay}"
-        BringIntoViewOnFocusChange="True"
+        BringIntoViewOnFocusChange="{x:Bind ScrollSettings.BringIntoViewOnFocusChange, Mode=OneWay}"
+        IsScrollInertiaEnabled="{x:Bind ScrollSettings.IsScrollInertiaEnabled, Mode=OneWay}"
+        IsZoomInertiaEnabled="{x:Bind ScrollSettings.IsZoomInertiaEnabled, Mode=OneWay}"
+        IsZoomChainingEnabled="{x:Bind ScrollSettings.IsZoomChainingEnabled, Mode=OneWay}"
         IsTabStop="False"
       IsHorizontalRailEnabled="{x:Bind ScrollSettings.IsHorizontalRailEnabled, Mode=OneWay}"
       IsVerticalRailEnabled="{x:Bind ScrollSettings.IsVerticalRailEnabled, Mode=OneWay}"
@@ -28,57 +33,64 @@
       IsEnabled="{x:Bind ScrollTemplateIsEnabled, Mode=OneWay}"
       ZoomMode="{x:Bind ScrollSettings.ZoomMode, Mode=OneWay}">
         <div ref="innerRef" class="win-grid-view-content" :style="contentPaddingStyle">
+          <div v-if="hasHeader" class="win-grid-header-presenter"><HeaderOutlet /></div>
           <div v-if="isGrouped" class="win-grid-groups">
       <section
-        v-for="(group, groupIndex) in items"
+        v-for="(group, groupIndex) in visibleGroups"
         :key="getGroupKey(group, groupIndex)"
         :ref="element => setGroupElement(group, element)"
         class="win-grid-group">
         <div
           class="win-grid-group-header"
+          :ref="headerContainers.refFor(group,group,items.indexOf(group))"
           :role="semanticView.SemanticZoomOwner.value ? 'button' : undefined"
           :tabindex="semanticView.SemanticZoomOwner.value && isEnabled ? 0 : undefined"
           @keydown.enter.prevent="onGroupHeaderClick($event, group)"
           @keydown.space.prevent="onGroupHeaderClick($event, group)"
           @click="onGroupHeaderClick($event, group)">
           <div class="win-grid-group-header-content">
-            <component :is="groupHeaderComponent(group)" />
+            <component :is="headerContainers.componentFor(group,groupHeaderComponent(group))" />
           </div>
           <span class="win-grid-group-divider" aria-hidden="true"></span>
         </div>
         <div class="win-grid-view-inner win-grid-group-items" :style="itemsPanelStyle">
           <div
             v-for="(item, itemIndex) in getGroupItems(group)"
-            :key="'group-' + groupIndex + '-' + getItemKey(item, itemIndex)"
+             :key="'group-' + groupIndex + '-' + getItemKey(item, itemIndex)"
+            :ref="gridItemContainerRef('group-'+groupIndex+'-'+getItemKey(item,itemIndex),item,getFlatIndex(item,group,itemIndex))"
             class="win-grid-item"
             :style="itemStyle"
-            :class="{ selected: isSelected(item), clickEnabled: isItemClickEnabled }"
+            :class="{ selected: isSelected(item), clickEnabled: isItemClickEnabled, ...swipeClasses(item) }"
              role="gridcell"
              :aria-selected="selectionMode === 'None' ? undefined : isSelected(item)"
              :aria-disabled="!isEnabled"
             :tabindex="itemTabIndex(getFlatIndex(item, group, itemIndex))"
             @click="onItemClick($event, item, getFlatIndex(item, group, itemIndex))"
              @keydown="onItemKeyDown($event, item, getFlatIndex(item, group, itemIndex))"
-             @focus="onItemFocus(getFlatIndex(item, group, itemIndex))">
+             @focus="onItemFocus(getFlatIndex(item, group, itemIndex))"
+            @pointerdown="onItemPointerDown($event, getFlatIndex(item,group,itemIndex))" @pointermove="onItemPointerMove($event,getFlatIndex(item,group,itemIndex))" @pointerup="onItemPointerUp($event)" @pointercancel="onItemPointerCancel($event)">
             <div class="grid-item-presenter">
               <SelectionCheck
-                v-if="selectionMode === 'Multiple' || selectionMode === 'Extended'"
+                v-if="showSelectionCheckBox"
                 class="grid-checkbox"
                 :Item="item" />
-              <div class="grid-item-inner"><component :is="itemComponent(item, itemIndex, group)" /></div>
+              <div class="grid-item-inner"><component :is="chosenGridComponent('group-'+groupIndex+'-'+getItemKey(item,itemIndex),item,itemIndex,group)" /></div>
+              <span class="grid-item-selection-inner" aria-hidden="true" />
             </div>
           </div>
         </div>
       </section>
           </div>
 
-          <div v-else class="win-grid-view-inner" :style="itemsPanelStyle">
-      <div v-for="entry in flatList" :key="entry.key"
+          <div v-else ref="gridPanelRef" class="win-grid-view-inner" :style="windowedPanelStyle">
+      <div v-for="entry in visibleGridEntries" :data-grid-index="entry.index" :key="entry.key" :ref="entry.type==='item'?gridItemContainerRef(entry.key,entry.item,entry.index):undefined"
              :class="entry.type === 'placeholder' ? 'win-grid-drop-placeholder' : {
              'win-grid-item': true,
              selected: isSelected(entry.item),
              clickEnabled: isItemClickEnabled && !dragVisualActive,
              'can-drag': canStartPointerDrag && !dragVisualActive,
+             'touch-drag-disabled': !isSwipeEnabled,
+             ...swipeClasses(entry.item),
              // ListView keeps affected neighbours at their measured size and
              // only lowers their presenter opacity.  ReorderingTarget owns
              // the separate .95 scale/.5 opacity animation.
@@ -86,11 +98,13 @@
              'dragging-source': isDragging && dragIndices.includes(entry.index),
              'reorder-target': isReorderTarget(entry.index)
            }"
-           :style="entry.type === 'placeholder' ? { ...itemStyle, width: dragItemWidth + 'px', height: dragItemHeight + 'px' } : { ...itemStyle, transform: reorderTransform(entry.index), zIndex: isReorderTarget(entry.index) ? 2 : undefined, ...reorderHintStyle(entry.index) }"
+           :style="entry.type === 'placeholder' ? { ...itemStyle, width: dragItemWidth + 'px', height: dragItemHeight + 'px' } : { ...itemStyle, transform: reorderTransform(entry.index), zIndex: isReorderTarget(entry.index) ? 2 : undefined, ...reorderHintStyle(entry.index), ...virtualGridItemStyle(entry.index) }"
            :draggable="false"
            :role="entry.type === 'item' ? 'gridcell' : undefined"
            :aria-selected="entry.type === 'item' && selectionMode !== 'None' ? isSelected(entry.item) : undefined"
            :aria-disabled="entry.type === 'item' ? !isEnabled : undefined"
+           :aria-rowindex="virtualGrid ? Math.floor(entry.index / virtualGrid.columns) + 1 : undefined"
+           :aria-colindex="virtualGrid ? entry.index % virtualGrid.columns + 1 : undefined"
            :tabindex="entry.type === 'item' ? itemTabIndex(entry.index) : -1"
            @click="entry.type === 'item' ? onItemClick($event, entry.item, entry.index) : null"
            @keydown="entry.type === 'item' ? onItemKeyDown($event, entry.item, entry.index) : null"
@@ -108,10 +122,11 @@
         <template v-if="entry.type === 'item'">
           <div class="grid-item-presenter">
             <SelectionCheck
-              v-if="selectionMode === 'Multiple' || selectionMode === 'Extended'"
+              v-if="showSelectionCheckBox"
               class="grid-checkbox"
               :Item="entry.item" />
-            <div class="grid-item-inner"><component :is="itemComponent(entry.item, entry.index)" /></div>
+            <div class="grid-item-inner"><span v-if="plainGridContent(entry.key,entry.item)">{{ collectionPaths.displayOf(entry.item) }}</span><component v-else :is="chosenGridComponent(entry.key,entry.item,entry.index)" /></div>
+              <span class="grid-item-selection-inner" aria-hidden="true" />
 
           <div v-if="isDragging && entry.index === dragOriginIndex && dragIndices.length > 1"
                class="drag-count-badge">
@@ -121,6 +136,7 @@
         </template>
       </div>
           </div>
+          <div v-if="hasFooter" class="win-grid-footer-presenter"><FooterOutlet /></div>
         </div>
       </ScrollViewer>
     </div>
@@ -128,10 +144,12 @@
 </template>
 
 <script lang="ts">
-import { CollectionGroupStyle, CollectionItemContainerStyle, CollectionItemTemplate, CollectionItemTemplateSelector, CollectionItemsPanel, CollectionItems, CollectionResources } from './CollectionProperties'
+import { CollectionGroupStyle, CollectionGroupStyleSelector, CollectionItemContainerStyle, CollectionItemTemplate, CollectionItemTemplateSelector, CollectionItemsPanel, CollectionItems, CollectionResources } from './CollectionProperties'
+import { CollectionHeader, CollectionFooter, CollectionHeaderTemplate, CollectionFooterTemplate, CollectionHeaderTransitions, CollectionFooterTransitions } from './CollectionProperties'
 
 export default {
-  GroupStyle: CollectionGroupStyle,
+  Header: CollectionHeader, Footer: CollectionFooter, HeaderTemplate: CollectionHeaderTemplate, FooterTemplate: CollectionFooterTemplate, HeaderTransitions: CollectionHeaderTransitions, FooterTransitions: CollectionFooterTransitions,
+  GroupStyle: CollectionGroupStyle,GroupStyleSelector:CollectionGroupStyleSelector,
   ItemTemplate: CollectionItemTemplate,
   ItemTemplateSelector: CollectionItemTemplateSelector,
   ItemsPanel: CollectionItemsPanel,
@@ -143,11 +161,18 @@ export default {
 
 <script setup lang="ts">
 // @ts-nocheck Legacy JavaScript implementation; public casing is preserved for WinUI compatibility.
+import { useSelectorCurrency } from './selectorCurrency'
+import ContentPresenter from './ContentPresenter.vue'
+import {useIncrementalLoading,incrementalCollectionItems} from './incrementalLoading'
+import {useGroupStyles} from './groupStyles'
 import { useInteractionSound } from './useInteractionSound'
+import { useCollectionAdornments } from './collectionAdornments'
+import { useCollectionPaths, collectionValueMatches } from './collectionValuePaths'
 const soundFocus = useInteractionSound().focus
-import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, toRaw, useAttrs, useSlots, watch } from 'vue';
+import { shallowReactive, cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, toRaw, useAttrs, useSlots, watch } from 'vue';
 import { scrollViewerTemplateBindings } from './scrollViewerTemplateBindings'
 import ScrollViewer from './ScrollViewer.vue';
+import { useCollectionViewport, pixels, windowedIndices } from './collectionViewportWindow';
 import CheckBox from './CheckBox.vue';
 import { getCollectionProperty, getVNodeChildren } from './CollectionProperties';
 import { xamlResourceDictionaryKey } from './Page.vue';
@@ -157,20 +182,31 @@ import { createSemanticZoomView } from './semanticZoomView';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
 import { vAcrylicBrush } from './acrylicBrushVisual';
 import { attachSecondaryTouchScrollDuringDrag } from './pointerDragTouchScroll';
+import { chooseWebItemContainer, dispatchContainerContentChanging, supportsNativeContainerPanel, useGroupHeaderContainerLifecycle } from './webCollectionContainers';
+import { useListInteractionSettings, createTouchSelectionSwipe } from './listInteractionSettings';
 
 const props = defineProps({
   ItemsSource: { type: [String, Array, Object], default: null },
+  IsSynchronizedWithCurrentItem:{type:[Boolean,String],default:null},
+  DataFetchSize:{type:[Number,String],default:1},IncrementalLoadingThreshold:{type:[Number,String],default:0},IncrementalLoadingTrigger:{type:[Number,String],default:'Edge'},
+  Header:{type:null,default:undefined},Footer:{type:null,default:undefined},HeaderTemplate:{type:null,default:undefined},FooterTemplate:{type:null,default:undefined},HeaderTransitions:{type:null,default:undefined},FooterTransitions:{type:null,default:undefined},
+  GroupStyleSelector:{type:null,default:undefined},
   IsGrouped: { type: [Boolean, String], default: undefined },
   IsEnabled: { type: [Boolean, String], default: true },
   IsItemClickEnabled: { type: [Boolean, String], default: undefined },
   CanDragItems: { type: [Boolean, String], default: undefined },
   CanReorderItems: { type: [Boolean, String], default: undefined },
+  ReorderMode: { type: [String, Number], default: 'Disabled' },
+  IsSwipeEnabled: { type: [Boolean, String], default: true },
   AllowDrop: { type: [Boolean, String], default: undefined },
   FlowDirection: { type: String, default: 'LeftToRight' },
   SelectionMode: { type: String, default: undefined },
+  SingleSelectionFollowsFocus: { type: [Boolean, String], default: true },
+  IsMultiSelectCheckBoxEnabled: { type: [Boolean, String], default: true },
   SelectedItems: { type: [String, Array], default: undefined },
   SelectedItem: { type: null, default: undefined },
   SelectedIndex: { type: [Number, String], default: undefined },
+  SelectedValue: { type: null, default: undefined }, SelectedValuePath: {type:String,default:''}, DisplayMemberPath:{type:String,default:''},
   ItemTemplate: { type: [String, Object], default: '' },
   Width: { type: [String, Number], default: '' },
   Height: { type: [String, Number], default: '' },
@@ -188,8 +224,9 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
+  'update:IsSwipeEnabled','update:ReorderMode','ChoosingItemContainer','ChoosingGroupHeaderContainer','ContainerContentChanging',
   'ItemClick', 'SelectionChanged', 'DragItemsStarting', 'DragItemsCompleted', 'DragOver', 'Drop',
-  'update:SelectedItems', 'update:SelectedItem', 'update:SelectedIndex', 'update:ItemsSource'
+  'update:SelectedItems', 'update:SelectedItem', 'update:SelectedIndex', 'update:SelectedValue', 'update:ItemsSource', 'update:SingleSelectionFollowsFocus'
 ]);
 
 const containerRef = ref(null);
@@ -472,10 +509,14 @@ const rootStyle = computed(() => ({
 const contentPaddingStyle = computed(() => ({
   padding: xamlThickness(resolveXamlValue(props.Padding, instance)) || '0 0 10px'
 }));
+const incremental=useIncrementalLoading(props,()=>resolveXamlValue(props.ItemsSource,instance),containerRef,'.win-grid-item',instance,()=>resolveXamlValue(props.IsEnabled,instance)!==false)
+const collectionViewGroups=computed(()=>{const source=resolveXamlValue(props.ItemsSource,instance);return Array.isArray(source?.CollectionGroups)?source.CollectionGroups:[]});
 const items = computed(() => {
+  void incremental.revision.value;
   const source = resolveXamlValue(props.ItemsSource, instance);
+  if(collectionViewGroups.value.length)return collectionViewGroups.value.map(entry=>entry.Group);
   if (Array.isArray(source?.Groups) && source.Groups.length) return source.Groups;
-  if (Array.isArray(source)) return source;
+  const resolved=incrementalCollectionItems(source);if(resolved)return resolved;
   const nodes = flattenTemplateNodes(slotNodes.value);
   const property = nodes.find(node => getCollectionProperty(node) === 'items');
   return property ? flattenTemplateNodes(directChildren(property)) : nodes.filter(node => !getCollectionProperty(node));
@@ -484,14 +525,18 @@ const configuredIsGrouped = computed(() => resolveXamlValue(props.IsGrouped, ins
 const isGrouped = computed(() => {
   if (configuredIsGrouped.value === true) return true;
   if (configuredIsGrouped.value === false && typeof props.IsGrouped === 'string') return false;
-  return items.value.length > 0
+  return collectionViewGroups.value.length>0||items.value.length > 0
     && items.value.every(item => Array.isArray(item?.Items) || Array.isArray(item?.items));
 });
 const isEnabled = computed(() => resolveXamlValue(props.IsEnabled, instance) !== false);
 const isItemClickEnabled = computed(() => isEnabled.value && resolveXamlValue(props.IsItemClickEnabled, instance) === true);
 const canDragItems = computed(() => isEnabled.value && resolveXamlValue(props.CanDragItems, instance) === true);
-const canReorderItems = computed(() => isEnabled.value && resolveXamlValue(props.CanReorderItems, instance) === true);
+const interaction=useListInteractionSettings(props,instance,(name,value)=>emit(name==='ReorderMode'?'update:ReorderMode':'update:IsSwipeEnabled',value));
+const isSwipeEnabled=interaction.IsSwipeEnabled;
+const swipeSelection=createTouchSelectionSwipe();
+const canReorderItems = computed(() => isEnabled.value && (resolveXamlValue(props.CanReorderItems, instance) === true || interaction.reorderEnabled.value));
 const allowDrop = computed(() => isEnabled.value && resolveXamlValue(props.AllowDrop, instance) === true);
+const acceptsOwnReorder = computed(() => canReorderItems.value && (allowDrop.value || interaction.reorderEnabled.value));
 // ListViewBaseItem marks a container draggable when either CanDragItems or
 // CanReorderItems is enabled. Whether the owning view accepts a reorder is a
 // separate CanReorderItems + AllowDrop decision made during DragOver.
@@ -500,6 +545,17 @@ const canStartPointerDrag = computed(() => isEnabled.value
   && (canDragItems.value || canReorderItems.value));
 const dragVisualActive = computed(() => isDragging.value || isExternalDragOver.value);
 const selectionMode = computed(() => resolveXamlValue(props.SelectionMode, instance) ?? 'Single');
+const followsFocusOverride = ref<boolean|undefined>(undefined);
+const followsFocus = computed(() => followsFocusOverride.value ?? String(resolveXamlValue(props.SingleSelectionFollowsFocus, instance)).toLowerCase() !== 'false');
+watch(() => resolveXamlValue(props.SingleSelectionFollowsFocus, instance), () => { followsFocusOverride.value = undefined; });
+const setFollowsFocus = (next: boolean|string) => {
+  const value = String(next).toLowerCase() !== 'false';
+  followsFocusOverride.value = value;
+  updateXamlBinding(props.SingleSelectionFollowsFocus, value, instance);
+  emit('update:SingleSelectionFollowsFocus', value);
+};
+
+const showSelectionCheckBox = computed(() => ['Multiple', 'Extended'].includes(selectionMode.value) && String(resolveXamlValue(props.IsMultiSelectCheckBoxEnabled, instance)).toLowerCase() !== 'false');
 const internalItems = ref([]);
 let pendingItemsSource = null;
 let lastItemsSource = [];
@@ -518,15 +574,29 @@ const flatItems = computed(() => isGrouped.value
   ? items.value.flatMap(group => getGroupItems(group))
   : internalItems.value);
 const internalSelectedItems = ref([]);
+const collectionPaths = useCollectionPaths(props, instance);
+const {HeaderOutlet,FooterOutlet,hasHeader,hasFooter,api:adornmentApi}=useCollectionAdornments(props,()=>slotNodes.value,instance);
+// Literal XAML selection values are initial dependency-property values, not
+// permanent locks. A later external binding/prop update takes precedence.
+const selectionEditedLocally = ref(false);
+watch(() => { const items=resolveXamlValue(props.SelectedItems, instance);return [Array.isArray(items)?items.slice():items,resolveXamlValue(props.SelectedItem, instance),resolveXamlValue(props.SelectedIndex, instance)]; }, () => { selectionEditedLocally.value = false; });
 const configuredSelectedItems = computed(() => {
   const boundItems = resolveXamlValue(props.SelectedItems, instance);
   const boundItem = resolveXamlValue(props.SelectedItem, instance);
+  if(selectionEditedLocally.value && (Array.isArray(boundItems) || boundItem !== undefined || resolveXamlValue(props.SelectedIndex, instance) !== undefined)) return internalSelectedItems.value;
   if (Array.isArray(boundItems)) return boundItems;
   if (boundItem !== undefined) return boundItem === null ? [] : [boundItem];
   const selectedIndex = resolveXamlValue(props.SelectedIndex, instance);
   if (selectedIndex !== undefined && selectedIndex !== null && selectedIndex !== '') {
     return Number(selectedIndex) >= 0 && flatItems.value[Number(selectedIndex)] !== undefined
       ? [flatItems.value[Number(selectedIndex)]] : [];
+  }
+  if (collectionPaths.requestedValue.value !== undefined) {
+    // SelectedValue reflects the first selected item in multiple modes. Do not
+    // collapse an existing multi-selection just because it publishes that value.
+    if(internalSelectedItems.value.length&&collectionValueMatches(collectionPaths.valueOf(internalSelectedItems.value[0]),collectionPaths.requestedValue.value))return internalSelectedItems.value;
+    const match=collectionPaths.findValue(flatItems.value,collectionPaths.requestedValue.value);
+    return match>=0?[flatItems.value[match]]:[];
   }
   return internalSelectedItems.value;
 });
@@ -540,7 +610,8 @@ const getItemKey = (item, index) => {
   }
   return item ?? index;
 };
-const getGroupItems = (group) => group?.Items ?? group?.items ?? [];
+const getGroupItems = (group) => collectionViewGroups.value.find(entry=>entry.Group===group)?.GroupItems??group?.Items ?? group?.items ?? [];
+const groupStyles=useGroupStyles(()=>props.GroupStyleSelector,()=>slotNodes.value,()=>isGrouped.value?items.value:[],getGroupItems,instance);const visibleGroups=groupStyles.visibleGroups
 const getGroupKey = (group, index) => group?.id ?? group?.Id ?? group?.key ?? group?.Key ?? group?.title ?? group?.Title ?? index;
 const getGroupTitle = (group) => group?.title ?? group?.Title ?? group?.key ?? group?.Key ?? '';
 const isSameItem = (left, right) => toRaw(left) === toRaw(right);
@@ -562,6 +633,47 @@ const onItemFocus = (index) => {
   if (index >= 0) focusedIndex.value = index;
 };
 
+const gridContainerEvents=['ChoosingItemContainer','ChoosingGroupHeaderContainer','ContainerContentChanging'];
+const wantsContainerEvents=()=>gridContainerEvents.some(name=>instance?.vnode.props?.['on'+name]||attrs[name]);
+const gridContainers=shallowReactive(new Map());
+const gridContainerRefs=new Map();
+const gridSender=()=>instance?.exposeProxy??instance?.proxy;
+const raiseContainerEvent=(name,args)=>{
+  const listener=instance?.vnode.props?.['on'+name];
+  for(const cb of Array.isArray(listener)?listener:[listener])if(typeof cb==='function'&&!args.Handled)cb(gridSender(),args);
+  if(!args.Handled)resolveXamlHandler(attrs[name],instance)?.(gridSender(),args);
+};
+const headerContainers=useGroupHeaderContainerLifecycle(raiseContainerEvent);
+const choosePanel=()=>{const node=slotNodes.value.find(node=>getCollectionProperty(node)==='itemsPanel');return supportsNativeContainerPanel(node?getVNodeChildren(node):[])};
+const selectGridContainer=(item,selected)=>{
+  if(selectionMode.value==='None')return;
+  const remaining=selectedItems.value.filter(value=>!isSameItem(value,item));
+  if(selected){if(isSelected(item))return;emitSelection(selectionMode.value==='Single'?[item]:[...remaining,item]);}
+  else if(remaining.length!==selectedItems.value.length)emitSelection(remaining);
+};
+const prepareGridContainer=(key,element,item,index)=>{
+  const old=gridContainers.get(key);
+  if(!(element instanceof HTMLElement)){old?._detach();gridContainers.delete(key);gridContainerRefs.delete(key);return;}
+  const read=()=>isSelected(item),write=value=>selectGridContainer(item,value);
+  if(old?.Element===element&&isSameItem(old.DataContext,item)){old._attach(element,item,index,read,write);return;}
+  old?._detach();
+  const enabled=choosePanel(),container=chooseWebItemContainer(item,index,raiseContainerEvent,enabled);
+  container._attach(element,item,index,read,write);
+  gridContainers.set(key,container);
+  if(enabled)dispatchContainerContentChanging(container,gridSender,raiseContainerEvent,()=>gridContainers.get(key)===container);
+};
+const gridItemContainerRef=(key,item,index)=>{
+  if(!wantsContainerEvents())return undefined;
+  let state=gridContainerRefs.get(key);
+  if(!state){state={item,index,ref:element=>prepareGridContainer(key,element,state.item,state.index)};gridContainerRefs.set(key,state);}
+  state.item=item;state.index=index;return state.ref;
+};
+const plainGridContent = (key, item) => !gridContainers.get(key)?.IsContainerPrepared && !itemTemplateNodes.value.length && !(item && typeof item === 'object' && 'type' in item && '__v_isVNode' in item);
+const chosenGridComponent=(key,item,index,group)=>{
+  const container=gridContainers.get(key);
+  return container?.IsContainerPrepared?container._contentComponent():itemComponent(item,index,group);
+};
+onBeforeUnmount(()=>{for(const container of gridContainers.values())container._detach();gridContainers.clear();gridContainerRefs.clear();});
 const itemComponentCache = new Map();
 const groupHeaderTemplateNodes = computed(() => {
   const property = slotNodes.value.find(node => getCollectionProperty(node) === 'groupStyle');
@@ -575,9 +687,7 @@ const groupHeaderTemplateNodes = computed(() => {
 const groupHeaderComponentCache = new Map();
 const groupHeaderComponent = group => {
   if (!groupHeaderComponentCache.has(group)) groupHeaderComponentCache.set(group, defineComponent({
-    setup() { return () => groupHeaderTemplateNodes.value.length
-      ? h(Fragment, materializeXamlVNode(groupHeaderTemplateNodes.value, group, instance))
-      : h('span', getGroupTitle(group)); }
+    setup() { return () => {const selected=groupStyles.template(group);return selected?h(ContentPresenter,{Content:group,ContentTemplate:selected}):groupHeaderTemplateNodes.value.length?h(Fragment,materializeXamlVNode(groupHeaderTemplateNodes.value,group,instance)):h('span',getGroupTitle(group));} }
   }));
   return groupHeaderComponentCache.get(group);
 };
@@ -602,7 +712,7 @@ const itemComponent = (item, index, group) => {
             }
             return h(Fragment, [cloneVNode(item, { ...defaults, ...item.props })]);
           }
-          return h(Fragment, [h('span', String(item ?? ''))]);
+          return h(Fragment, [h('span', collectionPaths.displayOf(item))]);
         };
       }
     });
@@ -652,10 +762,15 @@ const emitSelection = (newSel, originalSource = null) => {
   const selectedIndex = selectedItem === null
     ? -1
     : flatItems.value.findIndex(item => isSameItem(item, selectedItem));
+  selectionEditedLocally.value = true;
   internalSelectedItems.value = [...newSel];
   emit('update:SelectedItems', newSel);
   emit('update:SelectedItem', selectedItem);
   emit('update:SelectedIndex', selectedIndex);
+  const selectedValue=newSel.length?collectionPaths.valueOf(newSel[0]):null;
+  if(props.SelectedValue!==undefined)collectionPaths.requestedValue.value=selectedValue;
+  else updateXamlBinding(props.SelectedValue,selectedValue,instance);
+  emit('update:SelectedValue',selectedValue);
   updateXamlBinding(props.SelectedItems, newSel, instance);
   updateXamlBinding(props.SelectedItem, selectedItem, instance);
   updateXamlBinding(props.SelectedIndex, selectedIndex, instance);
@@ -777,6 +892,12 @@ const navigationIndex = (index, key) => {
   if (key === 'Home') return 0;
   if (key === 'End') return count - 1;
   const { orientation, maximum } = itemsPanelDefinition();
+  if (!maximum && virtualGrid.value) {
+    const columns = virtualGrid.value.columns, column = index % columns;
+    const delta = key === 'ArrowUp' ? -columns : key === 'ArrowDown' ? columns : key === 'ArrowLeft' ? (flowDirectionStyle.value === 'rtl' ? 1 : -1) : (flowDirectionStyle.value === 'rtl' ? -1 : 1);
+    if (Math.abs(delta) === 1 && (column + delta < 0 || column + delta >= columns)) return index;
+    return Math.max(0, Math.min(count - 1, index + delta));
+  }
   if (!maximum) return geometryNavigationIndex(index, key);
   const horizontal = orientation === 'Horizontal';
   const step = horizontal ? 1 : maximum;
@@ -809,6 +930,7 @@ const selectFromKeyboard = (index, event) => {
 const pageNavigationIndex = (origin, direction) => {
   const viewport = origin.closest('.win-grid-scroll-viewer .win-scroll-viewer-viewport');
   if (!viewport) return -1;
+  if (virtualGrid.value) return Math.max(0, Math.min(flatItems.value.length - 1, Number(origin.dataset.gridIndex) + direction * virtualGrid.value.columns * Math.max(1, Math.floor(viewport.clientHeight / virtualGrid.value.rowStride))));
   const items = Array.from(viewport.querySelectorAll<HTMLElement>('.win-grid-item'))
     .filter(item => item.closest('.win-scroll-viewer-viewport') === viewport);
   const bounds = origin.getBoundingClientRect();
@@ -840,11 +962,15 @@ const onItemKeyDown = (event, item, index) => {
   const nextIndex = paging ? pageNavigationIndex(event.currentTarget, key === 'PageUp' ? -1 : 1) : navigationIndex(index, key);
   if (nextIndex < 0) return;
   focusedIndex.value = nextIndex;
-  if (selectionMode.value === 'Single' || selectionMode.value === 'Extended') selectFromKeyboard(nextIndex, event);
+  if (selectionMode.value === 'Extended' || (selectionMode.value === 'Single' && followsFocus.value)) selectFromKeyboard(nextIndex, event);
+  if (virtualGrid.value) {
+    const top = Math.floor(nextIndex / virtualGrid.value.columns) * virtualGrid.value.rowStride;
+    gridViewport.reveal(top, top + virtualGrid.value.rowStride);
+  }
   nextTick(() => {
     const root = innerRef.value?.$el || innerRef.value || containerRef.value;
-    const target = root?.querySelectorAll?.('[role="gridcell"]')?.[nextIndex];
-    target?.focus?.();
+    const target = virtualGrid.value ? root?.querySelector?.(`[data-grid-index="${nextIndex}"]`) : root?.querySelectorAll?.('[role="gridcell"]')?.[nextIndex];
+    target?.focus?.(virtualGrid.value ? { preventScroll: true } : undefined);
   });
 };
 
@@ -1611,6 +1737,7 @@ const startPointerDrag = (event, index) => {
   }
   pointerDragDetail = {
     owner: pointerDragOwner,
+    reorderOnly: interaction.reorderEnabled.value && !canDragItems.value,
     source: instance,
     indices: [...dragIndices.value],
     items: [...activeDragItems.value],
@@ -1632,16 +1759,20 @@ const startPointerDrag = (event, index) => {
   event.preventDefault();
 };
 
+const swipeClasses=item=>({'swipe-deselect':isSwipeEnabled.value&&selectionMode.value!=='None'&&isSelected(item)&&!canStartPointerDrag.value,'swipe-vertical':gridOrientation()==='Vertical'});
 const onItemPointerDown = (event, index) => {
+  const item=flatItems.value[index];
+  if(isEnabled.value&&isSwipeEnabled.value&&selectionMode.value!=='None'&&isSelected(item)&&!canStartPointerDrag.value) swipeSelection.begin(event,item,gridOrientation()==='Vertical');
   // Use the same pointer session for mouse, touch and pen. ListView uses this
   // path so a drag remains alive after the pointer leaves the original item.
   if (!isEnabled.value || !canStartPointerDrag.value || isGrouped.value
-    || !event.isPrimary || event.button !== 0) return;
+    || !event.isPrimary || event.button !== 0 || (event.pointerType==='touch'&&!isSwipeEnabled.value)) return;
   const source = event.currentTarget;
   if (!source) return;
   const rect = source.getBoundingClientRect();
   pointerDrag.value = {
     pointerId: event.pointerId,
+    pointerType: event.pointerType,
     index,
     startX: event.clientX,
     startY: event.clientY,
@@ -1657,6 +1788,7 @@ const onItemPointerDown = (event, index) => {
 };
 
 const onItemPointerMove = (event, index) => {
+  if(swipeSelection.move(event)){suppressClickUntil=Date.now()+250;return;}
   const pending = pointerDrag.value;
   if (!pending || pending.pointerId !== event.pointerId || !canStartPointerDrag.value) return;
   startPointerDrag(event, index);
@@ -1697,12 +1829,12 @@ const onPointerGridDragOver = (event) => {
   const detail = event.detail;
   if (!detail || !isEnabled.value || isGrouped.value) return;
   const sameView = detail.source === instance;
-  if (sameView && (!canReorderItems.value || !allowDrop.value)) {
+  if (sameView && (!acceptsOwnReorder.value)) {
     detail.accepted = false;
     clearPointerGridVisual();
     return;
   }
-  if (!sameView && !allowDrop.value) {
+  if (!sameView && (!allowDrop.value || detail.reorderOnly)) {
     detail.accepted = false;
     clearPointerGridVisual();
     return;
@@ -1762,8 +1894,8 @@ const onPointerGridDrop = (event) => {
     return;
   }
   const sameView = detail.source === instance;
-  if ((sameView && (!canReorderItems.value || !allowDrop.value))
-    || (!sameView && !allowDrop.value)) {
+  if ((sameView && (!acceptsOwnReorder.value))
+    || (!sameView && (!allowDrop.value || detail.reorderOnly))) {
     detail.accepted = false;
     if (isExternalDragOver.value) clearExternalDropVisual();
     else clearPointerGridVisual();
@@ -1801,6 +1933,7 @@ const onPointerGridDrop = (event) => {
 };
 
 const onItemPointerUp = (event) => {
+  const swipe=swipeSelection.finish(event);if(swipe){emitSelection(selectedItems.value.filter(item=>!isSameItem(item,swipe.item)),event.target);suppressClickUntil=Date.now()+300;return;}
   const pending = pointerDrag.value;
   if (!pending || pending.pointerId !== event.pointerId) return;
   if (pointerDragActive.value) {
@@ -1842,6 +1975,7 @@ const onItemPointerUp = (event) => {
 };
 
 const onItemPointerCancel = (event) => {
+  swipeSelection.cancel(event);
   const pending = pointerDrag.value;
   if (!pending || pending.pointerId !== event.pointerId) return;
   releasePointerCapture();
@@ -1861,13 +1995,14 @@ const onItemLostPointerCapture = (event) => {
 };
 
 const onGlobalPointerMove = (event) => {
+  if(swipeSelection.has(event.pointerId)){if(swipeSelection.move(event))suppressClickUntil=Date.now()+250;return;}
   if (pointerDrag.value?.pointerId === event.pointerId) onItemPointerMove(event, pointerDrag.value.index);
 };
 const onGlobalPointerUp = (event) => {
-  if (pointerDrag.value?.pointerId === event.pointerId) onItemPointerUp(event);
+  if (pointerDrag.value?.pointerId === event.pointerId || swipeSelection.has(event.pointerId)) onItemPointerUp(event);
 };
 const onGlobalPointerCancel = (event) => {
-  if (pointerDrag.value?.pointerId === event.pointerId) onItemPointerCancel(event);
+  if (pointerDrag.value?.pointerId === event.pointerId || swipeSelection.has(event.pointerId)) onItemPointerCancel(event);
 };
 
 const onContainerDragEnter = (e) => {
@@ -1875,7 +2010,7 @@ const onContainerDragEnter = (e) => {
   const external = Boolean(payload && payload.source !== instance);
   const local = isDragging.value || Boolean(payload && payload.source === instance);
   const canAccept = external ? allowDrop.value : local
-    ? canReorderItems.value && allowDrop.value
+    ? acceptsOwnReorder.value
     : allowDrop.value;
   if (!canAccept) return;
   e.preventDefault();
@@ -1895,7 +2030,7 @@ const onContainerDragOver = (e) => {
   const external = Boolean(payload && payload.source !== instance);
   const local = isDragging.value || Boolean(payload && payload.source === instance);
   const canAccept = external ? allowDrop.value : local
-    ? canReorderItems.value && allowDrop.value
+    ? acceptsOwnReorder.value
     : allowDrop.value;
   if (!canAccept) return;
   e.preventDefault();
@@ -1923,7 +2058,7 @@ const onContainerDragOver = (e) => {
     else clearPointerGridVisual();
     return;
   }
-  if ((isDragging.value && canReorderItems.value && allowDrop.value) || external) updateInsertSlot(e);
+  if ((isDragging.value && acceptsOwnReorder.value) || external) updateInsertSlot(e);
 };
 
 const onItemDragEnter = (event, index) => {
@@ -1950,7 +2085,7 @@ const onContainerDrop = (e) => {
   const payload = readGridDragPayload(e);
   const external = Boolean(payload && payload.source !== instance);
   const canAccept = external ? allowDrop.value : isDragging.value
-    ? canReorderItems.value && allowDrop.value
+    ? acceptsOwnReorder.value
     : allowDrop.value;
   if (!canAccept) return;
   e.preventDefault();
@@ -1965,7 +2100,7 @@ const onContainerDrop = (e) => {
     performExternalDrop(e, payload);
     return;
   }
-  if (isDragging.value && canReorderItems.value && allowDrop.value) {
+  if (isDragging.value && acceptsOwnReorder.value) {
     flushLiveReorder();
     performReorder(e);
     return;
@@ -2162,8 +2297,68 @@ onBeforeUnmount(() => {
   clearExternalDropVisual();
 });
 
-const semanticView = createSemanticZoomView(containerRef, () => flatItems.value, () => isGrouped.value ? items.value : [], true);
-defineExpose({ ScrollIntoGroup, ...semanticView });
+const semanticView = createSemanticZoomView(containerRef, () => flatItems.value, () => isGrouped.value ? visibleGroups.value : [], true);
+const gridPanelRef = ref<HTMLElement | null>(null);
+const gridViewport = useCollectionViewport(containerRef, gridPanelRef);
+const virtualGrid = computed(() => {
+  const style = itemsPanelStyle.value;
+  const definition = itemsPanelDefinition();
+  if (flatList.value.length < 100 || isGrouped.value || canStartPointerDrag.value || allowDrop.value ||
+      semanticView.SemanticZoomOwner.value || ScrollSettings.ZoomMode === 'Enabled' || typeof resolveXamlValue(props.ItemsSource, instance)?.LoadMoreItemsAsync === 'function' || definition.orientation !== 'Horizontal' ||
+      ![resolveXamlValue(props.Height, instance),resolveXamlValue(props.MaxHeight, instance)].some(value => pixels(value) > 0)) return null;
+  const container = itemContainerStyle.value || {};
+  if (container.margin && container.margin !== '0 4px 4px 0') return null;
+  const width = pixels(container.width ?? style['--GridViewItemWidth']);
+  const height = pixels(container.height ?? style['--GridViewItemHeight']);
+  if (!(width >= 44 && height >= 44) || container.minWidth || container.minHeight) return null;
+  // Absolute coordinates are equivalent to the explicit fixed layout, but
+  // not to max-content or a user-defined variable-sized panel.
+  const colStride = definition.maximum ? width : width + 4;
+  const rowStride = definition.maximum ? height : height + 4;
+  const columns = definition.maximum || Math.max(1, Math.floor(gridViewport.metrics.value.width / colStride));
+  return { columns, rowStride, colStride, width, height };
+});
+const gridRange = computed((previous) => {
+  const model = virtualGrid.value;
+  if (!model) return null;
+  const current = windowedIndices(flatList.value.length, model.columns, model.rowStride,
+    gridViewport.metrics.value.start, gridViewport.metrics.value.height || 400, focusedIndex.value);
+  return previous && previous.start === current.start && previous.end === current.end && previous.pinned === current.pinned ? previous : current;
+});
+const visibleGridEntries = computed(() => {
+  const range = gridRange.value;
+  if (!range) return flatList.value;
+  const { start, end, pinned } = range;
+  const values = flatList.value.slice(start, end);
+  if (pinned !== -1) values.splice(pinned < start ? 0 : values.length, 0, flatList.value[pinned]);
+  return values;
+});
+const windowedPanelStyle = computed(() => {
+  const model = virtualGrid.value;
+  if (!model) return itemsPanelStyle.value;
+  return { ...itemsPanelStyle.value, display: 'block', overflowAnchor: 'none', height: Math.ceil(flatList.value.length / model.columns) * model.rowStride + 'px' };
+});
+const virtualGridItemStyle = (index: number) => {
+  const model = virtualGrid.value;
+  return model ? { position: 'absolute', insetInlineStart: index % model.columns * model.colStride + 'px',
+    top: Math.floor(index / model.columns) * model.rowStride + 'px', width: model.width + 'px', height: model.height + 'px' } : {};
+};
+const currencySync=useSelectorCurrency(props,instance,()=>resolveXamlValue(props.ItemsSource,instance),()=>flatItems.value,()=>selectedItems.value.length?flatItems.value.findIndex(item=>isSameItem(item,selectedItems.value[0])):-1,index=>emitSelection(index>=0?[flatItems.value[index]]:[]),()=>selectionMode.value==='Single');
+watch(isSwipeEnabled,enabled=>{if(!enabled){swipeSelection.cancel();if(pointerDrag.value?.pointerType==='touch')onItemPointerCancel({pointerId:pointerDrag.value.pointerId,target:pointerDrag.value.source});}});
+defineExpose({ ReorderMode:interaction.ReorderMode,IsSwipeEnabled:interaction.IsSwipeEnabled,ScrollIntoGroup, ...semanticView, ...adornmentApi,IsSynchronizedWithCurrentItem:currencySync,
+  get SingleSelectionFollowsFocus(){return followsFocus.value;},set SingleSelectionFollowsFocus(value){setFollowsFocus(value);},
+  get SelectedIndex(){return selectedItems.value.length?flatItems.value.findIndex(item=>isSameItem(item,selectedItems.value[0])):-1;},set SelectedIndex(index){emitSelection(index>=0&&index<flatItems.value.length?[flatItems.value[index]]:[]);},
+  get SelectedValue() {return selectedItems.value.length?collectionPaths.valueOf(selectedItems.value[0]):null;},
+  set SelectedValue(value) {const index=collectionPaths.findValue(flatItems.value,value);emitSelection(index>=0?[flatItems.value[index]]:[]);},
+  get SelectedValuePath() {return collectionPaths.valuePath.value;},set SelectedValuePath(value){collectionPaths.valuePath.value=value;},
+  get DataFetchSize(){return incremental.DataFetchSize.value},set DataFetchSize(v){incremental.DataFetchSize.value=v},
+  get IncrementalLoadingThreshold(){return incremental.IncrementalLoadingThreshold.value},set IncrementalLoadingThreshold(v){incremental.IncrementalLoadingThreshold.value=v},
+  get IncrementalLoadingTrigger(){return incremental.IncrementalLoadingTrigger.value},set IncrementalLoadingTrigger(v){incremental.IncrementalLoadingTrigger.value=v},LoadMoreItemsAsync:incremental.LoadMoreItemsAsync,
+  get GroupStyleSelector(){return groupStyles.Selector.value},set GroupStyleSelector(v){groupStyles.Selector.value=v},
+  get DisplayMemberPath(){return collectionPaths.displayPath.value;},set DisplayMemberPath(value){collectionPaths.displayPath.value=value;},
+  get SelectedItem(){return selectedItems.value[0]??null;},set SelectedItem(value){const index=flatItems.value.findIndex(item=>isSameItem(item,value));emitSelection(index>=0?[flatItems.value[index]]:[]);},
+  get SelectedItems(){return selectedItems.value;}
+});
 </script>
 
 <style>
@@ -2313,6 +2508,9 @@ defineExpose({ ScrollIntoGroup, ...semanticView });
   .win-grid-item.clickEnabled { cursor: pointer; }
   .win-grid-item.can-drag { cursor: grab; touch-action: none; -webkit-user-drag: none; }
   .win-grid-item.can-drag:active { cursor: grabbing; }
+.win-grid-item.can-drag.touch-drag-disabled { touch-action:auto; }
+.win-grid-item.swipe-deselect { touch-action:pan-y pinch-zoom; }
+.win-grid-item.swipe-deselect.swipe-vertical { touch-action:pan-x pinch-zoom; }
 
   .grid-item-presenter {
     position: relative;
@@ -2355,14 +2553,11 @@ defineExpose({ ScrollIntoGroup, ...semanticView });
   .grid-item-presenter::after {
     content: '';
     position: absolute;
-    /* Keep the selection frame on the original item bounds. The content
-       surface, rather than this frame, owns the one-pixel inner crop. */
+    /* Paint-only overlay; content retains its arranged bounds. */
     inset: 0;
     z-index: 2;
     box-sizing: border-box;
-    /* The default GridView uses the Overlay check mode.  Keep a constant
-       paint-only 2px frame so state changes never alter the arranged cell. */
-    border: 2px solid transparent;
+    border: 1px solid transparent;
     border-radius: inherit;
     pointer-events: none;
     transition: none;
@@ -2373,11 +2568,21 @@ defineExpose({ ScrollIntoGroup, ...semanticView });
     z-index: 1;
   }
 
-  /* The selected item's content surface is inset inside the unchanged
-     arranged slot. Keep the presenter and its selection chrome at the native
-     bounds; only the item surface is cropped by 4px. */
-  .win-grid-item.selected .grid-item-inner {
-    clip-path: inset(3px round var(--GridViewItemCornerRadius, 2px));
+  /* Native rounded ListViewBaseItemChrome uses separate inner and outer
+     selection borders above the unmodified content. */
+  .grid-item-presenter > .grid-item-selection-inner {
+    position: absolute;
+    inset: 1px;
+    z-index: 2;
+    box-sizing: border-box;
+    border: 2px solid var(--GridViewItemSelectedInnerBorderBrush, var(--ControlSolidFillColorDefaultBrush));
+    border-radius: max(3px, calc(var(--GridViewItemCornerRadius, 4px) - 2px));
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .win-grid-item.selected .grid-item-selection-inner { visibility: visible; }
+  .win-grid-item:not(.selected):hover .grid-item-presenter::after {
+    border-color: var(--GridViewItemPointerOverBorderBrush, var(--ControlStrokeColorOnAccentTertiaryBrush));
   }
 
   .win-grid-item:hover .grid-item-presenter {
@@ -2399,7 +2604,8 @@ defineExpose({ ScrollIntoGroup, ...semanticView });
 
   .win-grid-item:focus-visible {
     outline: 2px solid var(--GridViewItemFocusBorderBrush, var(--FocusStrokeColorOuterBrush));
-    outline-offset: -2px;
+    outline-offset: 1px;
+    box-shadow: 0 0 0 1px var(--GridViewItemFocusSecondaryBorderBrush, var(--FocusStrokeColorInnerBrush));
   }
 
   .win-grid-item.selected .grid-item-presenter {
@@ -2411,7 +2617,8 @@ defineExpose({ ScrollIntoGroup, ...semanticView });
   }
 
   .win-grid-item.selected .grid-item-presenter::after {
-    border-color: var(--GridViewItemBackgroundSelected, var(--AccentFillColorDefaultBrush));
+    border-width: 2px;
+    border-color: var(--GridViewItemSelectedBorderBrush, var(--AccentFillColorDefaultBrush));
     opacity: 1;
   }
 
@@ -2431,12 +2638,15 @@ defineExpose({ ScrollIntoGroup, ...semanticView });
     background: var(--GridViewItemBackgroundSelectedPressed, var(--SubtleFillColorSecondaryBrush));
   }
 
-  /* Keep one stable selection frame across hover and pressed states. */
-
-  /* Keep the state background aligned with the unchanged presenter bounds;
-     the content surface above owns the 2px inner crop. */
-  .win-grid-item.selected .grid-item-presenter::before {
-    clip-path: none;
+  .win-grid-item.selected:hover .grid-item-presenter::after {
+    border-color: var(--GridViewItemSelectedPointerOverBorderBrush, var(--AccentFillColorSecondaryBrush));
+  }
+  .win-grid-item.selected:active .grid-item-presenter::after {
+    border-color: var(--GridViewItemSelectedPressedBorderBrush, var(--AccentFillColorTertiaryBrush));
+  }
+  .win-grid-view.disabled .win-grid-item.selected .grid-item-presenter::after,
+  .win-grid-item.selected[aria-disabled='true'] .grid-item-presenter::after {
+    border-color: var(--GridViewItemSelectedDisabledBorderBrush, var(--AccentFillColorDisabledBrush));
   }
 
   .win-grid-view.disabled .grid-item-presenter,
@@ -2473,6 +2683,7 @@ defineExpose({ ScrollIntoGroup, ...semanticView });
     border-color: transparent;
   }
 
+  .win-grid-item.dragging-source .grid-item-selection-inner,
   .win-grid-item.dragging-source .grid-item-inner,
   .win-grid-item.dragging-source .grid-checkbox,
   .win-grid-item.dragging-source .drag-count-badge {
@@ -2534,8 +2745,8 @@ defineExpose({ ScrollIntoGroup, ...semanticView });
 
   .win-checkbox.grid-checkbox {
     position: absolute;
-    top: 2px;
-    right: 2px;
+    top: 4px;
+    right: 4px;
     z-index: 3;
     display: flex;
     align-items: center;
@@ -2604,6 +2815,8 @@ defineExpose({ ScrollIntoGroup, ...semanticView });
   .win-checkbox.grid-checkbox .checkbox-content {
     display: none;
   }
+
+  .win-checkbox.grid-checkbox .checkbox-glyph { width: 16px !important; height: 16px !important; }
 
   .win-checkbox.grid-checkbox .checkbox-box {
     width: 20px;
@@ -2691,3 +2904,8 @@ defineExpose({ ScrollIntoGroup, ...semanticView });
     .win-grid-view-inner { overflow: hidden; }
   }
 </style>
+
+
+
+
+

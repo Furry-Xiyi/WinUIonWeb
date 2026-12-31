@@ -1,5 +1,5 @@
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
-import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, proxyRefs, ref, shallowReactive, watch, type PropType, type VNode } from 'vue'
+import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, proxyRefs, ref, shallowReactive, watch, watchEffect, type PropType, type VNode } from 'vue'
 import FontIcon from './FontIcon.vue'
 import SymbolIcon from './SymbolIcon.vue'
 import TextBlock from './TextBlock.vue'
@@ -8,6 +8,8 @@ import { getVNodeChildren } from './CollectionProperties'
 import { frameworkLayoutStyle } from './frameworkLayout'
 import { cssLength, xamlThickness } from './layout'
 import { materializeXamlVNode, normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey, xamlItemContextKey } from './xamlRuntime'
+import {syncFrameworkAccessKeys} from './frameworkAccessKeys'
+import {menuBarAccessKeyScopeKey} from './menuBarContext'
 import { menuFlyoutPresenterContextKey, type MenuFlyoutItemController } from './menuFlyoutContext'
 import { useUICommand } from './uiCommandRuntime'
 import './menuFlyoutSeparator.css'
@@ -29,6 +31,7 @@ export const KeyboardAccelerator = defineComponent({
 })
 
 const commonProperties = {
+  AccessKey: {type:String,default:''},
   Text: { type: [String, Number], default: undefined }, Icon: { type: null as unknown as PropType<unknown>, default: undefined as unknown }, Tag: { type: null as unknown as PropType<unknown>, default: undefined as unknown }, DataContext: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
   Command: { type: null as unknown as PropType<unknown>, default: undefined as unknown }, CommandParameter: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
   IsEnabled: { type: [Boolean, String], default: true }, IsChecked: { type: [Boolean, String], default: false }, GroupName: { type: String, default: '' },
@@ -275,8 +278,16 @@ const createItem = (kind: string) => Object.assign(defineComponent({
       return normalizeXamlNodes(source, instance)
     })
     const submenuOwner = { Options: () => context?.Options() ?? {}, Raise: (name: string) => { if (name === 'Opened') submenuOpen.value = true; if (name === 'Closing' || name === 'Closed') submenuOpen.value = false } }
+    const accessOwner=inject(menuBarAccessKeyScopeKey,null)
+    let registeredAccess:HTMLElement|null=null
+    watchEffect(()=>{
+      const el=element.value,key=String(value('AccessKey')??'').toUpperCase()
+      if(registeredAccess&&registeredAccess!==el)syncFrameworkAccessKeys(registeredAccess)
+      registeredAccess=el
+      if(el){if(key){el.setAttribute('aria-keyshortcuts','Alt+'+key);syncFrameworkAccessKeys(el,{key,scopeOwner:accessOwner??undefined,exit:true})}else syncFrameworkAccessKeys(el)}
+    },{flush:'post'})
     onMounted(() => { context?.Register(controller); if (isRadio) radioItems.add(controller); selectRadioGroup() })
-    onBeforeUnmount(() => { clearOpenTimer(); context?.Unregister(controller); radioItems.delete(controller) })
+    onBeforeUnmount(() => { if(registeredAccess)syncFrameworkAccessKeys(registeredAccess);clearOpenTimer(); context?.Unregister(controller); radioItems.delete(controller) })
     watch([checked, group], selectRadioGroup)
     watch(enabled, next => { if (!next) { if (element.value?.contains(document.activeElement)) context?.FocusRelative(controller, 1); clearPointer(); closeSubmenu() } })
     watch(visible, next => { if (!next) { if (element.value?.contains(document.activeElement)) context?.FocusRelative(controller, 1); clearPointer(); closeSubmenu() } })

@@ -1,8 +1,10 @@
 import type { App } from 'vue'
 import { registerWinUIComponents } from './components/register'
 import { installPointerInput } from './components/pointerInput'
+import { installFocusVisuals } from './components/focusVisualRuntime'
 import { installDefaultContextMenu } from './components/defaultContextMenu'
 import { createI18n, i18nKey, type I18n } from './components/i18n'
+import { beginPwaStartupSplash, getPwaStartupSplash, type StartupSplashOptions } from './startupSplash'
 import './styles/theme.css'
 import './styles/accentText.css'
 import './styles/buttonResources.css'
@@ -11,31 +13,50 @@ import './styles/pivot.css'
 import './styles/swipe.css'
 import './styles/animations.css'
 import './styles/icons.css'
+import './styles/startupSplash.css'
 
 // Named component imports need the same input policy as the global plugin.
 installPointerInput()
+installFocusVisuals()
 installDefaultContextMenu()
 
 export interface WinUIOnWebOptions {
   locale?: string
   i18n?: I18n
+  /** Installed PWA only; false opts out. Lazy routers can set manualReady. */
+  startupSplash?: StartupSplashOptions | false
 }
 
 export const WinUIOnWeb = {
   install(app: App, options: WinUIOnWebOptions = {}): void {
     registerWinUIComponents(app)
-    const locale = options.locale ?? (typeof navigator === 'undefined' ? 'en-US' : navigator.language)
+    const locale = options.locale
     const i18n = options.i18n ?? createI18n(locale)
     app.provide(i18nKey, i18n)
     app.config.globalProperties.$t = i18n.t
+    if (options.startupSplash === false) getPwaStartupSplash()?.dismiss()
+    else {
+      const splash = beginPwaStartupSplash(options.startupSplash)
+      if (splash?.active && !options.startupSplash?.manualReady) {
+        // Only wrap mount for installed PWAs, never add per-component lifecycle
+        // cost to the browser or Gallery route transitions.
+        const mount = app.mount
+        app.mount = ((...args: Parameters<App['mount']>) => {
+          const instance = mount.apply(app, args)
+          void splash.ready()
+          return instance
+        }) as App['mount']
+      }
+    }
   }
 }
 
 export default WinUIOnWeb
 export { registerWinUIComponents }
+export { beginPwaStartupSplash, getPwaStartupSplash, completePwaStartupSplash, type StartupSplashOptions, type StartupSplashController } from './startupSplash'
 export { typographyStyles, typographyRole, spacingScale, type TypographyStyleName } from './components/typography'
 export { default as DesignResourceTable } from './components/DesignResourceTable.vue'
-export { createI18n, i18nKey, normalizeLocale, useI18n } from './components/i18n'
+export { createI18n, i18nKey, normalizeLocale, useI18n, getSystemLanguage, getDefaultLanguage } from './components/i18n'
 export type { I18n, Locale, ResourceBundle, ResourceMap } from './components/i18n'
 export { xamlNameScopeKey, xamlScopeKey } from './components/xamlRuntime'
 export { loadWinUIIconFont } from './components/iconFont'
@@ -115,10 +136,12 @@ export { default as PivotItem } from './components/PivotItem.vue'
 export { default as Popup } from './components/Popup.vue'
 export { default as ProgressBar } from './components/ProgressBar.vue'
 export { default as ProgressRing } from './components/ProgressRing.vue'
+export { default as ImageBrush, createImageBrush, type ImageBrushValue } from './components/ImageBrush'
+export { default as LinearGradientBrush, createLinearGradientBrush, type LinearGradientBrushValue } from './components/LinearGradientBrush'
 export { default as RadialGradientBrush } from './components/RadialGradientBrush.vue'
 export { default as RadioButton } from './components/RadioButton.vue'
 export { default as RadioButtons } from './components/RadioButtons.vue'
-export { default as Rating } from './components/Rating.vue'
+export { default as Rating, default as RatingControl } from './components/Rating.vue'
 export { default as Rectangle } from './components/Rectangle.vue'
 export { default as RefreshContainer } from './components/RefreshContainer.vue'
 export { default as RefreshVisualizer } from './components/RefreshVisualizer.vue'
@@ -134,7 +157,9 @@ export { default as ScrollViewer } from './components/ScrollViewer.vue'
 export { default as SelectorBar } from './components/SelectorBar.vue'
 export { default as SelectorBarItem } from './components/SelectorBarItem.vue'
 export { default as SemanticZoom } from './components/SemanticZoom.vue'
-export { default as SettingsCard } from './components/SettingsCard.vue'
+export { default as Card, default as SettingsCard } from './components/SettingsCard.vue'
+export { default as SettingsExpander } from './components/SettingsExpander.vue'
+export { SettingsExpanderItemStyleSelector as ExpanderItemStyleSelector, SettingsExpanderItemStyleSelector } from './components/SettingsExpanderProperties'
 export { default as Slider } from './components/Slider.vue'
 export { default as SplitButton } from './components/SplitButton.vue'
 export { default as SplitView } from './components/SplitView.vue'
@@ -148,7 +173,9 @@ export { default as TabView } from './components/TabView.vue'
 export { default as TabViewItem } from './components/TabViewItem.vue'
 export { default as TeachingTip } from './components/TeachingTip.vue'
 export { default as TextBlock } from './components/TextBlock.vue'
-export { default as TextBox } from './components/TextBox.vue'
+export { Binding } from './components/xamlTextProperty'
+import TextBoxComponent from './components/TextBox.vue'
+export const TextBox = Object.assign(TextBoxComponent, { TextProperty: 'Text' as const })
 export { default as ThemeShadow } from './components/ThemeShadow.vue'
 export { default as TimePicker } from './components/TimePicker.vue'
 export { default as TitleBar } from './components/TitleBar.vue'
@@ -165,6 +192,8 @@ export { default as VirtualizingUniformGrid } from './components/VirtualizingUni
 export * from './api'
 
 export { default as TableView } from './components/TableView.vue'
+export { TableViewColumns, TableViewTextColumnElement, TableViewTemplateColumnElement, TableViewTemplateCellTemplate } from './components/TableViewProperties'
+export { ListBoxItem, ListViewItem, GridViewItem, FlipViewItem } from './components/CollectionInlineItems'
 export type * from './components/tableViewColumns'
 export { TableViewSource } from './components/TableViewSource'
 export { default as WrapPanel, WrapPanelItemsStretch } from './components/WrapPanel.vue'
@@ -189,3 +218,13 @@ export { createWallpaperMicaHostAdapter, composeMicaWallpaper, resolveMicaWallpa
 
 export { default as Window } from './components/Window.vue'
 export { WindowSystemBackdrop } from './components/systemBackdropXaml'
+
+export type { FrameworkElementProperties } from './components/frameworkElementBase'
+
+export { PlaneProjection, Matrix3DProjection, CompositeTransform3D, PerspectiveTransform3D, ScalarTransition, Vector3Transition, TranslateTransform, RotateTransform, ScaleTransform, SkewTransform, MatrixTransform, CompositeTransform, TransformGroup } from './components/frameworkVisual'
+
+export {default as BrushTransition,createBrushTransition} from './components/BrushTransition'
+
+export {RatingItemFontInfo,RatingItemImageInfo,createRatingItemFontInfo,createRatingItemImageInfo} from './components/ratingItemInfo'
+
+export { Application, FocusVisualKind } from './components/focusVisualRuntime'

@@ -4,16 +4,16 @@
     class="win-checkbox"
     :class="stateClasses"
     :style="checkboxStyle"
-    :tabindex="isTabStop ? (isDisabled ? -1 : 0) : -1"
+    :tabindex="isTabStop ? (isDisabled && !allowFocusWhenDisabled ? -1 : 0) : -1"
     role="checkbox"
     :aria-checked="ariaChecked"
     :aria-disabled="isDisabled"
     v-bind="forwardedAttrs"
     @focus="sound.focus"
-    @click="toggle"
-    @pointerenter="iconInput.PointerEntered"
+    @click="onNativeClick"
+    @pointerenter="onPointerEnter"
     @pointerleave="iconInput.PointerExited"
-    @pointerdown="iconInput.PointerPressed"
+    @pointerdown="onPointerDown"
     @pointerup="iconInput.PointerReleased"
     @pointercancel="iconInput.PointerExited"
     @lostpointercapture="iconInput.PointerExited"
@@ -26,23 +26,35 @@
         <AnimatedIcon.FallbackIconSource><FontIconSource Glyph="&#xE73E;" FontSize="12" /></AnimatedIcon.FallbackIconSource>
       </AnimatedIcon>
     </span>
-    <span class="checkbox-content">
-      <slot>{{ resolvedContent }}</slot>
+    <span ref="transitionHost" class="checkbox-content">
+      <ContentOutlet />
     </span>
   </div>
 </template>
 
+<script lang="ts">
+import {buttonContentProperty} from './buttonContentRuntime'
+export default {ContentTemplate:buttonContentProperty('CheckBox','ContentTemplate'), ContentTemplateSelector:buttonContentProperty('CheckBox','ContentTemplateSelector'),ContentTransitions:buttonContentProperty('CheckBox','ContentTransitions'),Resources:buttonContentProperty('CheckBox','Resources')}
+</script>
 <script setup lang="ts">
+import {getButtonContentProperty,useButtonContent} from './buttonContentRuntime'
+import {contentThemeRecipe,useContentThemeTransitions} from './contentThemeTransitions'
+import {useUICommand} from './uiCommandRuntime'
+import {normalizeClickMode} from './buttonClickMode'
+import {isHoverPointer} from './pointerInput' 
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
-import { computed, getCurrentInstance, inject, provide, ref, useAttrs, watch } from 'vue';
-import { resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
+import { computed, defineComponent, Fragment, h, isVNode, getCurrentInstance, inject, provide, ref, useAttrs, useSlots, watch } from 'vue';
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, useXamlTargetValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
 import AnimatedIcon from './AnimatedIcon.vue';
 import { useAnimatedIconInput } from './animatedIconInput';
 
 const props = defineProps({
-  Content: { type: [String, Number], default: '' },
+  Content: { type: null, default: '' },
+  ContentTemplate: {type:null,default:undefined},ContentTemplateSelector:{type:null,default:undefined},ContentTransitions:{type:null,default:undefined},
+  Command:{type:[Object,String,Function],default:undefined},CommandParameter:{type:null,default:undefined},ClickMode:{type:[String,Number],default:'Release'},
   IsChecked: { type: [Boolean, String, null], default: undefined },
   IsThreeState: { type: [Boolean, String], default: undefined },
+  AllowFocusWhenDisabled: { type: [Boolean, String], default: false },
   IsEnabled: { type: [Boolean, String], default: true },
   IsTabStop: { type: [Boolean, String], default: true },
   Margin: { type: String, default: '' }
@@ -50,14 +62,29 @@ const props = defineProps({
 const instance = getCurrentInstance();
 const sound = useInteractionSound()
 const attrs = useAttrs();
+const slots=useSlots();
+const {ContentTemplate,ContentTemplateSelector,ContentTransitions,renderTemplate}=useButtonContent(props,()=>slots.default?.()??[],instance)
+const transitionHost=ref(null)
+const transitionRecipe=()=>contentThemeRecipe(ContentTransitions.value,instance)
+useContentThemeTransitions(transitionHost,transitionRecipe,true)
+const command=useUICommand(()=>resolveXamlValue(props.Command,instance));
+const commandParameter=computed(()=>resolveXamlValue(props.CommandParameter,instance));
+const clickMode=computed(()=>normalizeClickMode(resolveXamlValue(props.ClickMode,instance)));
 const forwardedAttrs = computed(() => {
   const { class: _class, style: _style, Click: _click, onClick: _onClick, onPointerdown: _onPointerdown, ...rest } = attrs;
   return rest;
 });
-const resolvedContent = computed(() => resolveXamlValue(props.Content, instance));
-const resolvedIsChecked = computed(() => resolveXamlValue(props.IsChecked, instance));
-const resolvedIsThreeState = computed(() => resolveXamlValue(props.IsThreeState, instance));
-const resolvedIsEnabled = computed(() => resolveXamlValue(props.IsEnabled, instance) !== false);
+const localContent=ref<unknown>(undefined);
+const sourceContent = useXamlTargetValue(() => props.Content, instance);
+const resolvedContent = computed(() => localContent.value!==undefined?localContent.value:sourceContent.value);
+watch(sourceContent.bindingState,()=>{localContent.value=undefined})
+const ContentOutlet=defineComponent({setup:()=>()=>{const nodes=(slots.default?.()??[]).filter(n=>!getButtonContentProperty(n));if(nodes.length)return h(Fragment,normalizeXamlNodes(nodes,instance));const content=resolvedContent.value;return renderTemplate(content)??(isVNode(content)?h(Fragment,normalizeXamlNodes([content],instance)):content==null?'':String(content))}})
+const resolvedIsChecked = useXamlTargetValue(() => props.IsChecked, instance);
+const resolvedIsThreeState = useXamlTargetValue(() => props.IsThreeState, instance);
+const sourceIsEnabled = useXamlTargetValue(() => props.IsEnabled, instance);
+const enabledOverride = ref<boolean>();
+watch(sourceIsEnabled.bindingState, () => { enabledOverride.value = undefined });
+const resolvedIsEnabled = computed(() => enabledOverride.value ?? (sourceIsEnabled.value !== false));
 
 const emit = defineEmits([
   'Click',
@@ -73,14 +100,15 @@ const isThreeState = computed(() => resolvedIsThreeState.value === true);
 // XAML's IsTabStop="False" removes the control from the tab order without
 // disabling it, which is what ItemContainer's selection checkbox uses.
 const isTabStop = computed(() => resolveXamlValue(props.IsTabStop, instance) !== false);
-const isDisabled = computed(() => !resolvedIsEnabled.value);
+const isDisabled = computed(() => !resolvedIsEnabled.value||!(command.value?.CanExecute?.(commandParameter.value)??true));
+const allowFocusWhenDisabled = computed(() => [true,"True","true"].includes(resolveXamlValue(props.AllowFocusWhenDisabled, instance) as boolean|string));
 
 const currentValue = computed(() => {
   if (boundChecked.value !== undefined) return boundChecked.value;
   return localChecked.value;
 });
 
-watch(resolvedIsChecked, isChecked => {
+watch(resolvedIsChecked.bindingState, ({value: isChecked}) => {
   if (isChecked !== undefined) {
     // A three-state XAML binding uses null for Indeterminate. Do not coerce it
     // to false when the page's TwoWay source sends the value back down.
@@ -150,7 +178,12 @@ const publicApi = {
   get IsChecked() { return currentValue.value; },
   set IsChecked(value: boolean | null) { emitState(value); },
   get IsEnabled() { return !isDisabled.value; },
-  get Content() { return resolvedContent.value; },
+  set IsEnabled(value: boolean) {
+    enabledOverride.value = value;
+    updateXamlBinding(props.IsEnabled, value, instance);
+  },
+  get Content() { return resolvedContent.value; }, set Content(value:unknown){localContent.value=value;updateXamlBinding(props.Content,value,instance)},
+  ContentTemplate,ContentTemplateSelector,ContentTransitions,Command:command,CommandParameter:commandParameter,ClickMode:clickMode,
   get Element() { return checkboxElement.value; }
 };
 defineExpose(publicApi);
@@ -166,21 +199,25 @@ const toggle = (originalEvent?: MouseEvent | KeyboardEvent) => {
   const args = { OriginalEvent: originalEvent, Handled: false };
   emit('Click', publicApi, args);
   if (!instance?.vnode.props?.onClick) resolveXamlHandler(attrs.Click, instance)?.(publicApi, args);
+  if(command.value?.CanExecute?.(commandParameter.value)??true)command.value?.Execute(commandParameter.value);
 };
+const onNativeClick=(event:MouseEvent)=>{if(clickMode.value==='Release')toggle(event)}
+const onPointerEnter=(event:PointerEvent)=>{iconInput.PointerEntered(event);if(clickMode.value==='Hover'&&isHoverPointer(event))toggle(event)}
+const onPointerDown=(event:PointerEvent)=>{iconInput.PointerPressed(event);if(event.button===0&&clickMode.value==='Press')toggle(event)}
 let spacePressed = false;
 const onKeyDown = (event: KeyboardEvent) => {
   iconInput.KeyDown(event);
-  if (event.key !== ' ' && event.key !== 'Spacebar') return;
+  if (event.key !== ' ' && event.key !== 'Spacebar' && event.key !== 'Enter') return;
   event.preventDefault();
-  if (!event.repeat && !isDisabled.value) spacePressed = true;
+  if (!event.repeat && !isDisabled.value&&clickMode.value!=='Hover') {spacePressed=true;if(clickMode.value==='Press')toggle(event)};
 };
 const onKeyUp = (event: KeyboardEvent) => {
   iconInput.KeyUp(event);
-  if (event.key !== ' ' && event.key !== 'Spacebar') return;
+  if (event.key !== ' ' && event.key !== 'Spacebar' && event.key !== 'Enter') return;
   event.preventDefault();
   const invoke = spacePressed && !isDisabled.value;
   spacePressed = false;
-  if (invoke) toggle(event);
+  if (invoke&&clickMode.value==='Release') toggle(event);
 };
 const onLostFocus = (event: FocusEvent) => { spacePressed = false; iconInput.LostFocus(event); };
 watch(isDisabled, disabled => { if (disabled) spacePressed = false; });

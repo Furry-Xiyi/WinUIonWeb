@@ -1,9 +1,12 @@
 <template>
-  <div ref="root" v-bind="attrs" class="win-border" :class="{ 'has-theme-shadow': hasThemeShadow }" v-acrylic-brush="resolveBorderStyle()" v-radial-gradient-brush="backgroundBrush.value.value" :style="[attrs.style, resolveBorderStyle()]">
+  <div ref="root" v-bind="attrs" class="win-border" :class="{ 'has-theme-shadow': hasThemeShadow }" v-acrylic-brush="resolveBorderStyle()" v-radial-gradient-brush="backgroundBrush.value.value"
+    v-pixel-snap="isRevealBrush(borderProperty.value.value) && pixelRoundingEnabled(resolveXamlValue($attrs.UseLayoutRounding, instance)) ? 'outline' : false"
+    v-reveal="{ background: backgroundBrush.value.value, border: borderProperty.value.value, state: resolveXamlValue($attrs['RevealBrush.State'] ?? $attrs['media:RevealBrush.State'] ?? $attrs['muxm:RevealBrush.State'], instance) }" :style="[attrs.style, resolveBorderStyle()]">
     <ShadowOutlet />
     <div v-if="hasThemeShadow" class="win-theme-shadow-visual" aria-hidden="true" :style="shadowVisualStyle" />
     <div v-if="hasThemeShadow" class="win-border-content"><ChildOutlet /></div>
     <ChildOutlet v-else />
+    <RevealOutline v-if="isRevealBrush(borderProperty.value.value)" />
   </div>
 </template>
 
@@ -13,15 +16,20 @@ import { brushProperty } from './brushProperties'
 export const BorderChild = defineComponent({ name: 'Border.Child', __borderChildProperty: true, setup() { return () => null } })
 export const BorderResources = defineComponent({ name: 'Border.Resources', __xamlResourceProperty: 'resources', setup() { return () => null } })
 export const BorderShadow = defineComponent({ name: 'Border.Shadow', __borderShadowProperty: true, setup() { return () => null } })
-export default { Child: BorderChild, Resources: BorderResources, Background: brushProperty('Border', 'Background'), Shadow: BorderShadow }
+export default { Child: BorderChild, Resources: BorderResources, Background: brushProperty('Border', 'Background'), BackgroundTransition: brushProperty('Border', 'BackgroundTransition'), BorderBrush: brushProperty('Border', 'BorderBrush'), Shadow: BorderShadow }
 </script>
 
 <script setup lang="ts">
+import { vReveal } from './revealVisual'
+import { isRevealBrush } from './RevealBrush'
+import { pixelRoundingEnabled, vPixelSnap } from './pixelRounding'
+import RevealOutline from './RevealOutline.vue'
 import { cloneVNode, Comment, computed, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, Text, unref, useAttrs, useSlots, watch, type VNode } from 'vue'
 import { frameworkLayoutStyle } from './frameworkLayout'
 import { normalizeXamlNodes, resolveXamlValue, updateXamlBinding } from './xamlRuntime'
 import { xamlThemeKey } from './brushCore'
 import { xamlResourceDictionaryKey } from './Page.vue'
+import { useBrushTransition } from './BrushTransition'
 import { isBrushProperty, useBrushProperty } from './brushProperties'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { collectXamlResources, useXamlBrushResources } from './xamlBrushResources'
@@ -30,7 +38,7 @@ import { getThemeShadowRecipe, isThemeShadow, shadowCornerRadius, themeShadowVis
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
-  Background: { type: [String, Object], default: '' }, BackgroundSizing: { type: String, default: 'InnerBorderEdge' },
+  Background: { type: [String, Object], default: '' }, BackgroundTransition: { type: [Object,String], default: null }, BackgroundSizing: { type: String, default: 'InnerBorderEdge' },
   BorderBrush: { type: [String, Object], default: '' }, BorderThickness: { type: [String, Number], default: 0 },
   CornerRadius: { type: [String, Number], default: 0 }, Padding: { type: [String, Number], default: 0 },
   Width: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' },
@@ -92,7 +100,10 @@ provide(xamlResourceDictionaryKey, new Proxy(inheritedResources, {
   get: (dictionary, key: string) => resourceNodes.value[key] ?? dictionary[key]
 }))
 const brushResources = useXamlBrushResources(instance)
-const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance)
+const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance, true)
+const backgroundTransition=useBrushProperty('BackgroundTransition',()=>props.BackgroundTransition,()=>slots.default?.()??[],instance)
+useBrushTransition(root,()=>backgroundBrush.value.value,()=>backgroundTransition.value.value)
+const borderProperty = useBrushProperty('BorderBrush', () => props.BorderBrush, () => slots.default?.() ?? [], instance)
 const shadowStyle = computed(() => {
   const vector = Translation.value
   const object = vector && typeof vector === 'object' ? vector as { X?: unknown; Y?: unknown; Z?: unknown } : undefined
@@ -103,6 +114,10 @@ const shadowStyle = computed(() => {
 })
 const inheritedCornerRadius = ref(0)
 const measureCornerRadius = () => {
+  // Only ThemeShadow consumes inherited corner radius. A plain Border (often
+  // mounted hundreds of times by virtualized item templates) must not walk
+  // ancestor computed styles and force synchronous layout on every entry.
+  if (!hasThemeShadow.value || shadowCornerRadius(resolveXamlValue(props.CornerRadius, instance)) > 0) return
   let element = root.value
   while (element) {
     const style = getComputedStyle(element)
@@ -113,7 +128,7 @@ const measureCornerRadius = () => {
   inheritedCornerRadius.value = 0
 }
 onMounted(measureCornerRadius)
-watch([() => resolveXamlValue(props.CornerRadius, instance), () => unref(theme)], () => { void nextTick(measureCornerRadius) })
+watch([hasThemeShadow, () => resolveXamlValue(props.CornerRadius, instance), () => unref(theme)], () => { void nextTick(measureCornerRadius) })
 const shadowVisualStyle = computed(() => {
   const vector = Translation.value
   const z = typeof vector === 'string' ? vector.split(',')[2] : vector && typeof vector === 'object' && 'Z' in vector ? vector.Z : 0

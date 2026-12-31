@@ -1,6 +1,6 @@
 import { defineComponent, Fragment, h, type VNode } from 'vue'
 
-export type CollectionPropertyName = 'items' | 'resources' | 'itemTemplate' | 'itemTemplateSelector' | 'itemsPanel' | 'groupHeaderTemplate' | 'groupStyle' | 'groupStyleHeaderTemplate' | 'layout' | 'itemContainerStyle' | 'itemContainerStyleSelector' | 'itemContainerTransitions'
+export type CollectionPropertyName = 'items' | 'resources' | 'itemTemplate' | 'itemTemplateSelector' | 'itemsPanel' | 'groupHeaderTemplate' | 'groupStyle' | 'groupStyleSelector' | 'groupStyleHeaderTemplate' | 'groupStyleHeaderTemplateSelector' | 'groupStylePanel' | 'layout' | 'itemContainerStyle' | 'itemContainerStyleSelector' | 'itemContainerTransitions' | 'itemTransitionProvider' | 'header' | 'footer' | 'headerTemplate' | 'footerTemplate' | 'headerTransitions' | 'footerTransitions'
 
 const property = (name: CollectionPropertyName) => defineComponent({
   name: `Collection.${name[0].toUpperCase()}${name.slice(1)}`,
@@ -10,6 +10,12 @@ const property = (name: CollectionPropertyName) => defineComponent({
   }
 })
 
+export const CollectionHeader = property('header')
+export const CollectionFooter = property('footer')
+export const CollectionHeaderTemplate = property('headerTemplate')
+export const CollectionFooterTemplate = property('footerTemplate')
+export const CollectionHeaderTransitions = property('headerTransitions')
+export const CollectionFooterTransitions = property('footerTransitions')
 export const CollectionItemTemplate = property('itemTemplate')
 export const CollectionItemTemplateSelector = property('itemTemplateSelector')
 export const CollectionItemsPanel = property('itemsPanel')
@@ -17,10 +23,15 @@ export const CollectionItems = property('items')
 export const CollectionResources = property('resources')
 export const CollectionGroupHeaderTemplate = property('groupHeaderTemplate')
 export const CollectionGroupStyle = property('groupStyle')
+export const CollectionGroupStyleSelector=property('groupStyleSelector')
+export const CollectionGroupStyleHeaderTemplateSelector=property('groupStyleHeaderTemplateSelector')
+export const CollectionGroupStylePanel=property('groupStylePanel')
+export const GroupStyleSelector=defineComponent({name:'GroupStyleSelector',setup(){return()=>null}})
 export const CollectionGroupStyleHeaderTemplate = property('groupStyleHeaderTemplate')
 export const CollectionItemContainerStyle = property('itemContainerStyle')
 export const CollectionItemContainerStyleSelector = property('itemContainerStyleSelector')
 export const CollectionItemContainerTransitions = property('itemContainerTransitions')
+export const CollectionItemTransitionProvider = property('itemTransitionProvider')
 // Style and Setter are structural XAML nodes. They intentionally render no
 // visual wrapper; collection controls read their dependency-property values
 // from the VNode tree and apply them to each generated item container.
@@ -111,11 +122,21 @@ export const getCollectionProperty = (node: VNode): CollectionPropertyName | und
     if (node.type.endsWith('.ItemsPanel')) return 'itemsPanel'
     if (node.type.endsWith('.GroupHeaderTemplate')) return 'groupHeaderTemplate'
     if (node.type.endsWith('.GroupStyle')) return 'groupStyle'
+    if (node.type.endsWith('.GroupStyleSelector')) return 'groupStyleSelector'
+    if (node.type==='GroupStyle.HeaderTemplateSelector') return 'groupStyleHeaderTemplateSelector'
+    if (node.type==='GroupStyle.Panel') return 'groupStylePanel'
     if (node.type.endsWith('.HeaderTemplate') && node.type.startsWith('GroupStyle.')) return 'groupStyleHeaderTemplate'
+    if (/^(ListView|GridView)\.Header$/.test(node.type)) return 'header'
+    if (/^(ListView|GridView)\.Footer$/.test(node.type)) return 'footer'
+    if (/^(ListView|GridView)\.HeaderTemplate$/.test(node.type)) return 'headerTemplate'
+    if (/^(ListView|GridView)\.FooterTemplate$/.test(node.type)) return 'footerTemplate'
+    if (/^(ListView|GridView)\.HeaderTransitions$/.test(node.type)) return 'headerTransitions'
+    if (/^(ListView|GridView)\.FooterTransitions$/.test(node.type)) return 'footerTransitions'
     if (node.type.endsWith('.Layout')) return 'layout'
     if (node.type.endsWith('.ItemContainerStyle')) return 'itemContainerStyle'
     if (node.type.endsWith('.ItemContainerStyleSelector')) return 'itemContainerStyleSelector'
     if (node.type.endsWith('.ItemContainerTransitions')) return 'itemContainerTransitions'
+    if (node.type.endsWith('.ItemTransitionProvider')) return 'itemTransitionProvider'
   }
   return undefined
 }

@@ -12,6 +12,7 @@
     @keydown="onTransportKeyDown"
     @keyup="onTransportKeyUp"
     @lostpointercapture="onRootCaptureLost">
+    <img v-if="thumbnailUrl" class="win-media-seek-thumbnail" :src="thumbnailUrl" :style="thumbnailStyle" alt="" aria-hidden="true" />
     <Grid class="win-media-player-surface" data-template-part="LayoutRoot">
       <Border class="win-media-player-transparent-border" Background="Transparent" data-template-part="BackgroundBorder" />
       <img v-if="posterUri" class="win-media-player-poster-fallback" :src="posterUri" :style="videoStyle" data-template-part="PosterImage" alt="" />
@@ -401,7 +402,7 @@ import ProgressBar from './ProgressBar.vue';
 import Slider from './Slider.vue';
 import { mediaTransportControlDefaults } from './MediaTransportControls.vue';
 import { useI18n } from './i18n/index';
-import { normalizeXamlNodes, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
 import { xamlThickness } from './layout';
 import { getBrowserMediaSource, needsSoftwareMediaDecoder } from './mediaSource';
 
@@ -530,6 +531,53 @@ const scheduleCommandArrangement = () => {
   commandArrangeFrame = requestAnimationFrame(arrangeTransportCommands);
 };
 let scrubbing = false;
+const thumbnailUrl = ref('');
+const thumbnailStyle = ref<Record<string,string>>({});
+let thumbnailRequest = 0;
+let thumbnailObjectUrl = '';
+const clearThumbnail = () => {
+  ++thumbnailRequest;
+  thumbnailUrl.value = '';
+  if (thumbnailObjectUrl) URL.revokeObjectURL(thumbnailObjectUrl);
+  thumbnailObjectUrl = '';
+};
+const requestThumbnail = (seconds: number) => {
+  const handler = resolveXamlHandler(transport.value.onThumbnailRequested ?? transport.value.ThumbnailRequested, instance);
+  if (!handler || !scrubbing) return;
+  clearThumbnail();
+  const request = thumbnailRequest;
+  const root = rootRef.value;
+  const slider = root?.querySelector('.win-media-progress-slider');
+  if (!root || !slider) return;
+  const r = root.getBoundingClientRect(), b = slider.getBoundingClientRect();
+  const width = Math.min(160, Math.max(0, r.width - 8));
+  const center = b.left - r.left + b.width * Math.max(0, Math.min(1, seconds / duration.value));
+  thumbnailStyle.value = { width: width+'px', left: Math.max(4, Math.min(r.width-width-4, center-width/2))+'px', bottom: Math.max(0, r.bottom-b.top+6)+'px' };
+  let source: unknown;
+  let dispatching = true, deferrals = 0, completed = false;
+  const present = () => {
+    if (dispatching || deferrals || completed) return;
+    completed = true;
+    if (request !== thumbnailRequest || !scrubbing || !source) return;
+    if (source instanceof Blob) {
+      thumbnailObjectUrl = URL.createObjectURL(source);
+      thumbnailUrl.value = thumbnailObjectUrl;
+    } else if (typeof source === 'string') thumbnailUrl.value = source;
+  };
+  const args = {
+    // PositionSeconds is a Web projection extension; the native event args expose only these two methods.
+    PositionSeconds: seconds,
+    SetThumbnailImage(value: Blob | string) { if (!completed) source = value; },
+    GetDeferral() {
+      if (!dispatching) throw new Error('GetDeferral must be called during ThumbnailRequested.');
+      ++deferrals;
+      let done = false;
+      return { Complete() { if (done) return; done = true; --deferrals; present(); } };
+    }
+  };
+  try { handler(transport.value, args); }
+  finally { dispatching = false; present(); }
+};
 let resumeAfterScrubbing = false;
 const isProgressSliderTarget = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('.win-media-progress-slider'));
 const beginScrubbing = () => {
@@ -541,6 +589,7 @@ const beginScrubbing = () => {
 const endScrubbing = () => {
   if (!scrubbing) return;
   scrubbing = false;
+  clearThumbnail();
   if (resumeAfterScrubbing && canPlay.value) videoRef.value?.play().catch(() => {});
   resumeAfterScrubbing = false;
 };
@@ -988,6 +1037,7 @@ const seekTo = (_sender: unknown, args: { NewValue: number }) => {
   const video = videoRef.value;
   if (!video || !canSeek.value || !Number.isFinite(args?.NewValue)) return;
   video.currentTime = Math.max(0, Math.min(duration.value, args.NewValue));
+  if (scrubbing) requestThumbnail(video.currentTime);
   syncFromVideo();
 };
 
@@ -1279,6 +1329,7 @@ const notifyLoaded = () => {
 };
 watch([sourceUri, sourceStream], applySource);
 watch([sourceUri, sourceStream], () => {
+  clearThumbnail();
   ++castRequestVersion;
   castRequestPending.value = false;
   castFeedbackKey.value = '';
@@ -1340,6 +1391,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  clearThumbnail();
   transportSizeObserver?.disconnect();
   if (commandArrangeFrame) cancelAnimationFrame(commandArrangeFrame);
   ++sourceVersion;
@@ -1542,6 +1594,12 @@ defineExpose({ MediaPlayer: videoRef });
   display: grid;
   grid-template-rows: 35px 16px;
   width: 100%;
+}
+
+.win-media-seek-thumbnail {
+  position: absolute; z-index: 12; max-height: 45%; object-fit: contain;
+  background: var(--SolidBackgroundFillColorBaseBrush); border: 1px solid var(--SurfaceStrokeColorFlyoutBrush);
+  border-radius: 4px; pointer-events: none;
 }
 
 .win-media-progress-host {

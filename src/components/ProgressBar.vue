@@ -32,6 +32,7 @@ const props = defineProps({
   Value: { type: [Number, String], default: 0 },
   Minimum: { type: [Number, String], default: 0 },
   Maximum: { type: [Number, String], default: 100 },
+  SmallChange:{type:[Number,String],default:0.1},LargeChange:{type:[Number,String],default:1},
   IsIndeterminate: { type: [Boolean, String], default: false },
   ShowError: { type: [Boolean, String], default: false },
   ShowPaused: { type: [Boolean, String], default: false },
@@ -55,12 +56,20 @@ const props = defineProps({
   IsTabStop: { type: [Boolean, String], default: false },
   IsHitTestVisible: { type: [Boolean, String], default: true }
 });
-const emit = defineEmits(['update:Value', 'update:Minimum', 'update:Maximum', 'update:Background', 'update:Foreground', 'update:IsIndeterminate', 'update:ShowError', 'update:ShowPaused', 'ValueChanged']);
+const emit = defineEmits(['update:Value', 'update:Minimum', 'update:Maximum', 'update:SmallChange', 'update:LargeChange', 'update:Background', 'update:Foreground', 'update:IsIndeterminate', 'update:ShowError', 'update:ShowPaused', 'ValueChanged']);
 const instance = getCurrentInstance()
 useAcrylicBrushTheme(instance);
 const attrs = useAttrs();
 const publish = (name, value) => emit('update:' + name, value);
 const { Value, Minimum, Maximum, minimum, maximum, fraction, coercedValue: progressValue } = useProgressRange(props, instance, publish);
+// RangeBase metadata is exposed for source compatibility. ProgressBar is
+// read-only to the user, so these increments deliberately do not change Value
+// in response to pointer/keyboard input.
+const rangeStep=(name,fallback)=>{
+ const prop=useProgressProperty(props,name,instance,publish)
+ return computed({get:()=>Math.max(0,progressNumber(prop.value,fallback)),set:value=>{prop.value=Math.max(0,progressNumber(value,fallback))}})
+}
+const SmallChange=rangeStep('SmallChange',0.1),LargeChange=rangeStep('LargeChange',1)
 const IsIndeterminate = useProgressProperty(props, 'IsIndeterminate', instance, publish);
 const ShowError = useProgressProperty(props, 'ShowError', instance, publish);
 const ShowPaused = useProgressProperty(props, 'ShowPaused', instance, publish);
@@ -142,7 +151,7 @@ const TemplateSettings = computed(() => {
     EllipseDiameter: width <= 180 ? 4 : width <= 280 ? 5 : 6, EllipseOffset: width <= 180 ? 4 : width <= 280 ? 7 : 9
   };
 });
-defineExpose({ Value, Minimum, Maximum, IsIndeterminate, ShowError, ShowPaused, Background, Foreground, TemplateSettings });
+defineExpose({ Value, Minimum, Maximum, SmallChange, LargeChange, IsIndeterminate, ShowError, ShowPaused, Background, Foreground, TemplateSettings });
 
 let resizeObserver;
 let mounted = false;

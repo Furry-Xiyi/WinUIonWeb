@@ -1,0 +1,38 @@
+@property --win-focus-travel-x {syntax:"<length>";inherits:true;initial-value:0px;}
+@property --win-focus-travel-y {syntax:"<length>";inherits:true;initial-value:0px;}
+/* One noninteractive visual in the document's adorner layer. Existing default
+   HighVisibility indicators remain intact unless the application opts in or
+   the focused control explicitly specifies its focus properties. */
+.win-system-reveal-focus {
+  position:fixed;box-sizing:border-box;z-index:2147483646;pointer-events:none;
+  border-style:solid;background:transparent;contain:layout style;
+}
+.win-system-reveal-focus[hidden],.win-system-reveal-focus > [hidden]{display:none!important}
+.win-system-reveal-focus-secondary{
+  position:absolute;inset:0;box-sizing:border-box;border-style:solid;pointer-events:none;
+}
+.win-system-reveal-focus[data-kind="DottedLine"]{border-style:dotted}
+.win-system-reveal-focus-glow{
+  position:absolute;inset:calc(-1 * var(--win-focus-glow-width));border-radius:inherit;
+  box-shadow:0 0 var(--win-focus-glow-width) var(--win-focus-glow-color);
+  pointer-events:none;opacity:.3;
+}
+.win-system-reveal-focus-travel{
+  position:absolute;inset:calc(-1 * var(--win-focus-glow-width));border-radius:inherit;
+  pointer-events:none;
+}
+.win-system-reveal-focus-travel::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;
+  padding:var(--win-focus-glow-width);
+  background:radial-gradient(circle var(--win-focus-travel-radius) at var(--win-focus-travel-x) var(--win-focus-travel-y),color-mix(in srgb,var(--win-focus-glow-color) 70%,white),transparent 100%);
+  mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  mask-composite:exclude;filter:blur(3px);pointer-events:none;
+}
+[data-winui-focus-overlay-target]:focus-visible,[data-winui-focus-overlay-owner]:focus-within{outline:none!important}
+[data-winui-focus-overlay-owner]:focus-within > .win-focus-visual,
+[data-winui-focus-overlay-target]:focus-visible > .win-focus-visual{opacity:0!important}
+@media(prefers-reduced-motion:reduce){.win-system-reveal-focus-travel{display:none!important}}
+@media(forced-colors:active){.win-system-reveal-focus{display:none!important}}
+
+/* Suppress only the browser's own automatic outline, not caret/edit focus. */
+[data-winui-focus-suppressed]:focus { outline:none!important }

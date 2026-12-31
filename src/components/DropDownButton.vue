@@ -41,7 +41,7 @@ import { buttonContentProperty } from './buttonContentRuntime'
 import { DropDownButtonContent, DropDownButtonFlyout, DropDownButtonKeyboardAccelerators } from './DropDownButtonProperties'
 export default {
   Content: DropDownButtonContent, Flyout: DropDownButtonFlyout, KeyboardAccelerators: DropDownButtonKeyboardAccelerators,
-  ContentTemplate: buttonContentProperty('DropDownButton', 'ContentTemplate'), ContentTransitions: buttonContentProperty('DropDownButton', 'ContentTransitions'),
+  ContentTemplate: buttonContentProperty('DropDownButton', 'ContentTemplate'), ContentTemplateSelector: buttonContentProperty('DropDownButton', 'ContentTemplateSelector'), ContentTransitions: buttonContentProperty('DropDownButton', 'ContentTransitions'),
   Resources: buttonContentProperty('DropDownButton', 'Resources'), Background: brushProperty('DropDownButton', 'Background')
 }
 </script>
@@ -65,7 +65,7 @@ import { useUICommand } from './uiCommandRuntime'
 
 defineOptions({ name: 'DropDownButton', inheritAttrs: false })
 const props = defineProps({
-  Content: { type: null, default: undefined }, ContentTemplate: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined }, Flyout: { type: null, default: null },
+  Content: { type: null, default: undefined }, ContentTemplate: { type: null, default: undefined }, ContentTemplateSelector: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined }, Flyout: { type: null, default: null },
   Command: { type: [Object, String], default: undefined }, CommandParameter: { default: undefined },
   IsEnabled: { type: [Boolean, String], default: true }, IsTabStop: { type: [Boolean, String], default: true }, ClickMode: { type: String, default: 'Release' },
   RequestedTheme: { type: String, default: 'Default' }, Visibility: { type: String, default: 'Visible' },
@@ -85,7 +85,7 @@ const resolve = (value: unknown) => resolveXamlValue(value, instance)
 const resolveString = (value: unknown): string | undefined => resolve(value) as string | undefined
 const resolveLength = (value: unknown): string | number | undefined => resolve(value) as string | number | undefined
 const inheritedResources = inject<Record<string, VNode>>(xamlResourceDictionaryKey, {})
-const { ContentTemplate, ContentTransitions, renderTemplate } = useButtonContent(props, () => slots.default?.() ?? [], instance)
+const { ContentTemplate, ContentTemplateSelector, ContentTransitions, renderTemplate } = useButtonContent(props, () => slots.default?.() ?? [], instance)
 const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance)
 const resolvedBackground = computed(() => backgroundBrush.value.value as string | Record<string, any> | undefined)
 const Command = useUICommand(() => resolve(props.Command))
@@ -165,7 +165,7 @@ const contextRequestedListener = computed(() => attrs.ContextRequested || instan
 const IsPressed = computed(() => Boolean(buttonControl.value?.IsPressed))
 const IsPointerOver = computed(() => Boolean(buttonControl.value?.IsPointerOver))
 const exposedContent = computed({ get: () => localContent.value === undefined ? propertyNodes.value.content[0] ?? Content.value : Content.value, set: value => { Content.value = value } })
-const api = proxyRefs({ Element: element, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Content: exposedContent, ContentTemplate, ContentTransitions, IsEnabled, RequestedTheme, Command, CommandParameter, Flyout, IsPressed, IsPointerOver, Focus: () => { if (!IsEnabled.value) return false; element.value?.focus(); return Boolean(element.value) } })
+const api = proxyRefs({ Element: element, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Content: exposedContent, ContentTemplate, ContentTemplateSelector, ContentTransitions, IsEnabled, RequestedTheme, Command, CommandParameter, Flyout, IsPressed, IsPointerOver, Focus: () => { if (!IsEnabled.value) return false; element.value?.focus(); return Boolean(element.value) } })
 defineExpose(api)
 const Padding = computed(() => resolveString(props.Padding)), BorderThickness = computed(() => resolveLength(props.BorderThickness)), CornerRadius = computed(() => resolveLength(props.CornerRadius)), BackgroundSizing = computed(() => resolveString(props.BackgroundSizing))
 const HorizontalContentAlignment = computed(() => resolveString(props.HorizontalContentAlignment)), VerticalContentAlignment = computed(() => resolveString(props.VerticalContentAlignment))
@@ -196,7 +196,7 @@ const onAccelerator = (event: KeyboardEvent) => {
 watch(IsEnabled, enabled => { if (!enabled) Flyout.value?.Hide?.() })
 onMounted(() => document.addEventListener('keydown', onAccelerator))
 onBeforeUnmount(() => { document.removeEventListener('keydown', onAccelerator); Flyout.value?.Hide?.() })
-provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), Content, ContentTemplate, ContentTransitions, Padding, BorderThickness, CornerRadius, BackgroundSizing, HorizontalContentAlignment, VerticalContentAlignment })
+provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), Content, ContentTemplate, ContentTemplateSelector, ContentTransitions, Padding, BorderThickness, CornerRadius, BackgroundSizing, HorizontalContentAlignment, VerticalContentAlignment })
 </script>
 
 <style>

@@ -3,7 +3,9 @@ import { createPolygonPath } from './polygonPoints'
 import { frameworkLayoutStyle } from './frameworkLayout'
 import { isSolidColorBrush } from './brushCore'
 import { brushProperty, isBrushProperty, useBrushProperty } from './brushProperties'
-import { isRadialGradientBrush, radialGradientPaint, type RadialGradientPaintBounds } from './RadialGradientVisual'
+import { isGradientBrush, gradientPaint, type RadialGradientPaintBounds } from './RadialGradientVisual'
+import { isImageBrush, brushImageUri } from './ImageBrush'
+import { imageBrushPaint } from './imageBrushPaint'
 import { normalizeXamlNodes, resolveXamlValue, updateXamlBinding, xamlColor, xamlNameScopeKey } from './xamlRuntime'
 
 type Point = [number, number]
@@ -136,7 +138,8 @@ const shape = (name: 'Line' | 'Polyline' | 'Polygon' | 'Path', geometryDefaults:
       })
       const paint = (property: string) => {
         const brush = value(property)
-        return isRadialGradientBrush(brush) ? radialGradientPaint(brush, `win-shape-${instance?.uid}-${property}`).paint
+        return isImageBrush(brush) ? (brushImageUri(brush) ? `url(#win-shape-${instance?.uid}-${property})` : 'none')
+          : isGradientBrush(brush) ? gradientPaint(brush, `win-shape-${instance?.uid}-${property}`).paint
           : isSolidColorBrush(brush) ? xamlColor(brush.Color) : typeof brush === 'string' ? xamlColor(brush) || 'none' : 'none'
       }
       const strokeThickness = computed(() => paint('Stroke') === 'none' ? 0 : Math.abs(numeric('StrokeThickness')))
@@ -229,7 +232,7 @@ const shape = (name: 'Line' | 'Polyline' | 'Polygon' | 'Path', geometryDefaults:
           : cap === 'Square' ? h('rect', { x: 0, y: -.5, width: .5, height: 1 })
           : h('polygon', { points: '0,-.5 .5,0 0,.5' })
         const brush = value('Stroke')
-        return h('marker', { id: markerId(end), markerUnits: 'strokeWidth', markerWidth: 1, markerHeight: 1, refX: 0, refY: 0, viewBox: '-.5 -.5 1 1', orient: 'auto-start-reverse', overflow: 'visible', fill: paint('Stroke'), opacity: name !== 'Line' && (isSolidColorBrush(brush) || isRadialGradientBrush(brush)) ? brush.Opacity : undefined }, [graphic])
+        return h('marker', { id: markerId(end), markerUnits: 'strokeWidth', markerWidth: 1, markerHeight: 1, refX: 0, refY: 0, viewBox: '-.5 -.5 1 1', orient: 'auto-start-reverse', overflow: 'visible', fill: paint('Stroke'), opacity: name !== 'Line' && (isSolidColorBrush(brush) || isGradientBrush(brush) || isImageBrush(brush)) ? brush.Opacity : undefined }, [graphic])
       }
       const lineCap = (kind: unknown, location: Point, direction: Point) => {
         if (kind === 'Flat') return null
@@ -302,16 +305,24 @@ const shape = (name: 'Line' | 'Polyline' | 'Polygon' | 'Path', geometryDefaults:
         return { data: segments.join(' '), caps, intervals }
       }
       return () => {
+        // Claim visual property declarations on geometry-only controls.
+        slots.default?.()
         const dash = coordinates(value('StrokeDashArray')).map(length => Math.max(0, length) * strokeThickness.value)
         const brushOpacity = (property: string) => {
           const brush = value(property)
-          return isSolidColorBrush(brush) || isRadialGradientBrush(brush) ? brush.Opacity : undefined
+          return isSolidColorBrush(brush) || isGradientBrush(brush) || isImageBrush(brush) ? brush.Opacity : undefined
         }
         const lineDash = name === 'Line' && dash.length ? dashedLine(dash) : null
         const strokeBounds = name === 'Line' ? lineStrokeBounds(lineDash?.intervals) : undefined
         const brushDefinitions = ['Fill', 'Stroke'].flatMap(property => {
           const brush = value(property)
-          return isRadialGradientBrush(brush) ? [radialGradientPaint(brush, `win-shape-${instance?.uid}-${property}`, property === 'Stroke' ? strokeBounds : undefined).definition] : []
+          const id=`win-shape-${instance?.uid}-${property}`
+          if(isImageBrush(brush)){
+            const b=bounds.value,half=property==='Stroke'?strokeThickness.value/2:0
+            const measured=property==='Stroke'&&strokeBounds?strokeBounds:{X:b.x-half,Y:b.y-half,Width:b.width+half*2,Height:b.height+half*2}
+            return [imageBrushPaint(brush,id,measured).definition]
+          }
+          return isGradientBrush(brush) ? [gradientPaint(brush,id, property === 'Stroke' ? strokeBounds : undefined).definition] : []
         })
         const renderData = name === 'Line' ? lineDash?.data ?? `M ${linePoints.value[0].join(',')} L ${linePoints.value[1].join(',')}` : data.value
         const caps = lineDash?.caps ?? (name === 'Line' ? (() => {

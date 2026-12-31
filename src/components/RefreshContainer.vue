@@ -13,7 +13,9 @@
     @lostpointercapture="onLostPointerCapture"
     @scroll.capture="updateScrollBoundary">
     <div class="refresh-container-content-presenter" :style="contentPresenterStyle">
-      <ContentOutlet />
+      <ContentPresenter v-if="hasContentPresentation && directContentNodes.length" :Content="resolvedContent" :ContentTemplate="ContentTemplate" :ContentTemplateSelector="ContentTemplateSelector" :ContentTransitions="ContentTransitions" :HorizontalContentAlignment="HorizontalContentAlignment" :VerticalContentAlignment="VerticalContentAlignment"><ContentOutlet/></ContentPresenter>
+      <ContentPresenter v-else-if="hasContentPresentation" :Content="resolvedContent" :ContentTemplate="ContentTemplate" :ContentTemplateSelector="ContentTemplateSelector" :ContentTransitions="ContentTransitions" :HorizontalContentAlignment="HorizontalContentAlignment" :VerticalContentAlignment="VerticalContentAlignment"/>
+      <ContentOutlet v-else />
     </div>
     <div class="refresh-visualizer-presenter" :style="visualizerPresenterStyle" aria-hidden="true">
       <VisualizerOutlet />
@@ -23,31 +25,36 @@
 
 <script lang="ts">
 import { RefreshContainerContent, RefreshContainerVisualizer } from './RefreshProperties'
+import { buttonContentProperty } from './buttonContentRuntime'
 export { RefreshContainerContent, RefreshContainerVisualizer }
 export default {
   Visualizer: RefreshContainerVisualizer,
-  Content: RefreshContainerContent
+  Content: RefreshContainerContent,
+  ContentTemplate:buttonContentProperty('RefreshContainer','ContentTemplate'),ContentTemplateSelector:buttonContentProperty('RefreshContainer','ContentTemplateSelector'),ContentTransitions:buttonContentProperty('RefreshContainer','ContentTransitions')
 }
 </script>
 
 <script setup lang="ts">
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { resolveBrushStyle } from './AcrylicBrush'
-import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, useAttrs, useSlots, watch } from 'vue'
+import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useAttrs, useSlots, watch, type PropType } from 'vue'
 import { alignment, cssLength, xamlThickness } from './layout'
 import { getRefreshContainerProperty, refreshChildren, refreshNodes } from './RefreshProperties'
 import RefreshVisualizer from './RefreshVisualizer.vue'
+import ContentPresenter from './ContentPresenter.vue'
+import { getButtonContentProperty,useButtonContent } from './buttonContentRuntime'
 import {
   createRefreshContext, DEFAULT_EXECUTION_RATIO, DEFAULT_PULL_DIMENSION_SIZE,
   INITIAL_OFFSET_THRESHOLD, isFarPull, isVerticalPull, raiseRefreshRequested,
   refreshContextKey, REFRESH_ANIMATION_DURATION, type RefreshRequestedEventArgs
 } from './refreshRuntime'
-import { resolveXamlHandler, resolveXamlValue } from './xamlRuntime'
+import { resolveXamlHandler, resolveXamlValue, updateXamlBinding } from './xamlRuntime'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
   Visualizer: { type: [String, Object], default: '' },
-  Content: { type: [String, Number, Object], default: '' },
+  Content: { type:null as unknown as PropType<unknown>, default: '' as unknown },
+  ContentTemplate:{type:null as unknown as PropType<unknown>,default:undefined},ContentTemplateSelector:{type:null as unknown as PropType<unknown>,default:undefined},ContentTransitions:{type:null as unknown as PropType<unknown>,default:undefined},
   PullDirection: { type: String, default: 'TopToBottom' },
   Width: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' },
   MinWidth: { type: [String, Number], default: '' }, MinHeight: { type: [String, Number], default: '' },
@@ -67,6 +74,11 @@ const rootAttrs = computed(() => {
   return rest
 })
 const slots = useSlots()
+const {ContentTemplate,ContentTemplateSelector,ContentTransitions}=useButtonContent(props,()=>slots.default?.()??[],instance)
+const contentOverride=shallowRef<unknown>(undefined)
+const resolvedContent=computed(()=>contentOverride.value!==undefined?contentOverride.value:resolveXamlValue(props.Content,instance))
+watch(()=>resolveXamlValue(props.Content,instance),()=>{contentOverride.value=undefined})
+const hasContentPresentation=computed(()=>!!(ContentTemplate.value||ContentTemplateSelector.value||ContentTransitions.value))
 const rootRef = ref<HTMLElement | null>(null)
 const visualizerRef = ref<{ RequestRefresh: () => void } | null>(null)
 const value = (input: unknown) => resolveXamlValue(input, instance)
@@ -97,18 +109,21 @@ const propertyNodes = (name: 'content' | 'visualizer') => {
   const property = nodes.value.find(node => getRefreshContainerProperty(node) === name)
   return property ? refreshChildren(property) : []
 }
+const directContentNodes=computed(()=>{
+  const property=propertyNodes('content')
+  return property.length?property:nodes.value.filter(node=>!getRefreshContainerProperty(node)&&!getButtonContentProperty(node))
+})
 const ContentOutlet = defineComponent({
   setup() {
     return () => {
-      const property = propertyNodes('content')
-      const children = property.length ? property : nodes.value.filter(node => !getRefreshContainerProperty(node))
+      const children = directContentNodes.value
       if (children.length) return h(Fragment, children.map(node => cloneVNode(node, {
         style: {
           justifySelf: node.props?.HorizontalAlignment ? alignment(value(node.props.HorizontalAlignment), 'horizontal') : undefined,
           alignSelf: node.props?.VerticalAlignment ? alignment(value(node.props.VerticalAlignment), 'vertical') : undefined
         }
       })))
-      const content = value(props.Content)
+      const content = resolvedContent.value
       return isVNode(content) ? cloneVNode(content) : typeof content === 'string' || typeof content === 'number' ? content : null
     }
   }
@@ -189,9 +204,11 @@ const updateScrollBoundary = () => {
   atBoundary.value = Boolean(scroller && withinBoundary(scroller))
   // The viewport is the browser's nearest scroll container, so its own
   // touch-action must reserve the outward gesture (an ancestor is ignored).
+  if (!scroller && adaptedViewport) { delete adaptedViewport.dataset.winuiRefreshPull; adaptedViewport.style.touchAction=previousTouchAction; adaptedViewport.style.overscrollBehavior=previousOverscrollBehavior; adaptedViewport=null }
   if (scroller) {
     if (adaptedViewport !== scroller) {
       if (adaptedViewport) {
+        delete adaptedViewport.dataset.winuiRefreshPull
         adaptedViewport.style.touchAction = previousTouchAction
         adaptedViewport.style.overscrollBehavior = previousOverscrollBehavior
       }
@@ -199,6 +216,8 @@ const updateScrollBoundary = () => {
       previousTouchAction = scroller.style.touchAction
       previousOverscrollBehavior = scroller.style.overscrollBehavior
     }
+    if (enabled.value && atBoundary.value) scroller.dataset.winuiRefreshPull=context.pullDirection
+    else delete scroller.dataset.winuiRefreshPull
     scroller.style.touchAction = String(rootStyle.value.touchAction)
     scroller.style.overscrollBehavior = 'contain'
   }
@@ -277,6 +296,7 @@ const RequestRefresh = () => {
   context.visualizerHandle?.RequestRefresh()
 }
 
+watch([resolvedContent,ContentTemplate,ContentTemplateSelector,ContentTransitions], () => { cancelGesture(); nextTick(updateScrollBoundary) }, {flush:'post'})
 watch(direction, next => {
   cancelGesture()
   context.pullDirection = next
@@ -302,6 +322,7 @@ onBeforeUnmount(() => {
   cancelGesture()
   resizeObserver?.disconnect()
   if (adaptedViewport) {
+        delete adaptedViewport.dataset.winuiRefreshPull
     adaptedViewport.style.touchAction = previousTouchAction
     adaptedViewport.style.overscrollBehavior = previousOverscrollBehavior
   }
@@ -310,7 +331,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('blur', onWindowBlur)
   document.removeEventListener('visibilitychange', onVisibilityChanged)
 })
-const publicApi = { RequestRefresh, get Visualizer() { return context.visualizerHandle?.publicInstance ?? visualizerRef.value } }
+const publicApi = { RequestRefresh, ContentTemplate, ContentTemplateSelector, ContentTransitions, get Content(){return resolvedContent.value},set Content(value:unknown){contentOverride.value=value;updateXamlBinding(props.Content,value,instance)}, get Visualizer() { return context.visualizerHandle?.publicInstance ?? visualizerRef.value } }
 defineExpose(publicApi)
 </script>
 
@@ -341,4 +362,11 @@ defineExpose(publicApi)
   pointer-events: none;
   will-change: transform;
 }
+/* Reserve the edge on the actual scroller even when its own reactive style
+   is reapplied on scroll/indicator changes. Pointer capture is otherwise
+   lost to native panning before the refresh adapter can receive the pull. */
+.win-refresh-container :deep([data-winui-refresh-pull="TopToBottom"]) { touch-action: pan-x pan-down !important; }
+.win-refresh-container :deep([data-winui-refresh-pull="BottomToTop"]) { touch-action: pan-x pan-up !important; }
+.win-refresh-container :deep([data-winui-refresh-pull="LeftToRight"]) { touch-action: pan-y pan-right !important; }
+.win-refresh-container :deep([data-winui-refresh-pull="RightToLeft"]) { touch-action: pan-y pan-left !important; }
 </style>

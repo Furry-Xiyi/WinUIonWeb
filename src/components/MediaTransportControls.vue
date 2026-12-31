@@ -40,11 +40,17 @@ export const mediaTransportControlDefaults = {
 } as const
 
 export type MediaTransportControlProperty = keyof typeof mediaTransportControlDefaults
+export interface MediaTransportControlsThumbnailRequestedEventArgs {
+  readonly PositionSeconds: number
+  SetThumbnailImage(source: Blob | string): void
+  GetDeferral(): { Complete(): void }
+}
 
 export default defineComponent({
   name: 'MediaTransportControls',
   __mediaTransportControls: true,
   inheritAttrs: false,
+  emits: ['ThumbnailRequested'],
   props: Object.fromEntries(
     Object.entries(mediaTransportControlDefaults).map(([name, value]) => [
       name,

@@ -8,17 +8,19 @@
 import { defineComponent } from 'vue'
 import { brushProperty } from './brushProperties'
 export const CanvasResources = defineComponent({ name: 'Canvas.Resources', __canvasResources: true, setup() { return () => null } })
-export default { Resources: CanvasResources, Background: brushProperty('Canvas', 'Background') }
+export default { Resources: CanvasResources, Background: brushProperty('Canvas', 'Background'), BackgroundTransition: brushProperty('Canvas', 'BackgroundTransition') }
 </script>
 
 <script setup lang="ts">
 import { computed, Fragment, getCurrentInstance, h, ref, useAttrs, useSlots, type VNode } from 'vue'
 import { attachedValue, cssLength, useLayoutObserver } from './layout'
 import { frameworkLayoutStyle } from './frameworkLayout'
+import { mapPanelLeaves } from './panelFragments'
 import { layoutResourceChildren } from './layoutResources'
 import { normalizeXamlNodes } from './xamlRuntime'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { vRadialGradientBrush } from './RadialGradientVisual'
+import { useBrushTransition } from './BrushTransition'
 import { isBrushProperty, useBrushProperty } from './brushProperties'
 import { collectXamlResources, useXamlBrushResources } from './xamlBrushResources'
 
@@ -27,7 +29,7 @@ const props = defineProps({
   Width: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' },
   MinWidth: { type: [String, Number], default: 0 }, MinHeight: { type: [String, Number], default: 0 },
   MaxWidth: { type: [String, Number], default: '' }, MaxHeight: { type: [String, Number], default: '' },
-  Background: { type: [String, Object], default: '' },
+  Background: { type: [String, Object], default: '' }, BackgroundTransition: { type: [Object,String], default: null },
   Margin: { type: [String, Number], default: 0 },
   HorizontalAlignment: { type: String, default: 'Stretch' }, VerticalAlignment: { type: String, default: 'Stretch' },
   Visibility: { type: String, default: 'Visible' }, IsHitTestVisible: { type: [String, Boolean], default: true },
@@ -53,14 +55,16 @@ const syncBrushResources = () => {
   visit(slots.default?.() ?? [])
   brushResources.sync(declarations)
 }
-const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance)
+const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance, true)
+const backgroundTransition=useBrushProperty('BackgroundTransition',()=>props.BackgroundTransition,()=>slots.default?.()??[],instance)
+useBrushTransition(root,()=>backgroundBrush.value.value,()=>backgroundTransition.value.value)
 const rootStyle = computed(() => ({ ...frameworkLayoutStyle(props, instance), ...backgroundBrush.style.value }))
 const resolveRootStyle = () => {
   syncBrushResources()
   return rootStyle.value
 }
 const ChildrenOutlet = defineComponent({
-  setup() { return () => h(Fragment, normalizeXamlNodes(layoutResourceChildren(slots.default?.() ?? [], '__canvasResources').filter(node => !isBrushProperty(node)), instance)) }
+  setup() { return () => h(Fragment, normalizeXamlNodes(mapPanelLeaves(layoutResourceChildren(slots.default?.() ?? [], '__canvasResources'), node => isBrushProperty(node) ? null : node), instance)) }
 })
 useLayoutObserver(root, () => {
   if (!root.value) return

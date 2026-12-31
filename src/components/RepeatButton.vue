@@ -1,7 +1,7 @@
 <template>
   <Button ref="button" v-bind="buttonAttrs" class="win-repeat-button"
     Content="{x:Bind Content, Mode=OneWay}" IsEnabled="{x:Bind IsEnabled, Mode=OneWay}"
-    ContentTemplate="{x:Bind ContentTemplate}" ContentTransitions="{x:Bind ContentTransitions}"
+    ContentTemplate="{x:Bind ContentTemplate}" :ContentTemplateSelector="ContentTemplateSelector" ContentTransitions="{x:Bind ContentTransitions}" :Template="Template"
     RequestedTheme="{x:Bind RequestedTheme}"
     ClickMode="{x:Bind ClickMode}" Click="OnRepeatClick"
     PointerPressed="OnPointerPressed" PointerReleased="OnPointerReleased" PointerMoved="OnPointerMoved"
@@ -15,7 +15,7 @@
 import { defineComponent } from 'vue'
 import { buttonContentProperty } from './buttonContentRuntime'
 export const RepeatButtonContent = defineComponent({ name: 'RepeatButton.Content', __buttonProperty: 'content', setup() { return () => null } })
-export default { Content: RepeatButtonContent, ContentTemplate: buttonContentProperty('RepeatButton', 'ContentTemplate'), ContentTransitions: buttonContentProperty('RepeatButton', 'ContentTransitions'), Resources: buttonContentProperty('RepeatButton', 'Resources') }
+export default { Content: RepeatButtonContent, ContentTemplate: buttonContentProperty('RepeatButton', 'ContentTemplate'), ContentTemplateSelector: buttonContentProperty('RepeatButton', 'ContentTemplateSelector'), ContentTransitions: buttonContentProperty('RepeatButton', 'ContentTransitions'), Resources: buttonContentProperty('RepeatButton', 'Resources'), Template: buttonContentProperty('RepeatButton','Template') }
 </script>
 <style>
 .win-repeat-button {
@@ -46,7 +46,7 @@ import { useButtonContent } from './buttonContentRuntime'
 defineOptions({ name: 'RepeatButton', inheritAttrs: false })
 const props = defineProps({
   Content: { type: null, default: '' }, IsEnabled: { type: [Boolean, String], default: true },
-  ContentTemplate: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined },
+  Template: { type: null, default: undefined }, ContentTemplate: { type: null, default: undefined }, ContentTemplateSelector: { type: null, default: undefined }, ContentTransitions: { type: null, default: undefined },
   RequestedTheme: { type: String, default: 'Default' },
   Delay: { type: [Number, String], default: 500 }, Interval: { type: [Number, String], default: 33 }, ClickMode: { type: String, default: 'Press' }
 })
@@ -57,7 +57,7 @@ const slots = useSlots()
 const instance = getCurrentInstance()
 const button = ref<any>(null)
 const resolve = (value: unknown) => resolveXamlValue(value, instance)
-const { ContentTemplate, ContentTransitions } = useButtonContent(props, () => slots.default?.() ?? [], instance)
+const { ContentTemplate, ContentTemplateSelector, ContentTransitions, Template } = useButtonContent(props, () => slots.default?.() ?? [], instance)
 const Command = useUICommand(() => resolve(attrs.Command))
 const CommandParameter = computed(() => resolve(attrs.CommandParameter))
 const Content = computed(() => resolve(props.Content))
@@ -80,7 +80,7 @@ watch(sourceInterval, () => { localInterval.value = undefined })
 const ClickMode = computed(() => String(resolve(props.ClickMode)))
 const buttonAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([key]) => !['Click', 'onClick', 'ClickMode', 'PointerPressed', 'PointerReleased', 'PointerCanceled', 'PointerCaptureLost', 'PointerEntered', 'PointerExited'].includes(key))))
 const hasContent = computed(() => Boolean(slots.default))
-const api = proxyRefs({ Content: computed({ get: () => button.value?.Content ?? Content.value, set: value => { if (button.value) button.value.Content = value; updateXamlBinding(props.Content, value, instance) } }), ContentTemplate, ContentTransitions, IsEnabled, Delay, Interval, RequestedTheme, Command, CommandParameter, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Element: computed(() => button.value?.Element), IsPressed: computed(() => button.value?.IsPressed ?? false), Focus: () => button.value?.Focus?.() })
+const api = proxyRefs({ Content: computed({ get: () => button.value?.Content ?? Content.value, set: value => { if (button.value) button.value.Content = value; updateXamlBinding(props.Content, value, instance) } }), ContentTemplate, ContentTemplateSelector, ContentTransitions, Template, IsEnabled, Delay, Interval, RequestedTheme, Command, CommandParameter, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''), Element: computed(() => button.value?.Element), IsPressed: computed(() => button.value?.IsPressed ?? false), Focus: () => button.value?.Focus?.() })
 defineExpose(api)
 
 let timer: ReturnType<typeof setTimeout> | null = null
@@ -144,5 +144,5 @@ onBeforeUnmount(() => {
   stop(); element?.removeEventListener('keydown', keyDown); element?.removeEventListener('keyup', keyUp); element?.removeEventListener('blur', stop); window.removeEventListener('blur', stop)
 })
 watch(IsEnabled, enabled => { if (!enabled) stop() })
-provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), Content, ContentTemplate, ContentTransitions, IsEnabled, ClickMode, RequestedTheme, OnRepeatClick: raiseClick, OnPointerPressed: onPointerPressed, OnPointerReleased: onPointerReleased, OnPointerCanceled: onPointerCanceled, OnPointerExited: onPointerExited, OnPointerEntered: onPointerEntered, OnPointerMoved: onPointerMoved })
+provide(xamlScopeKey, { ...inject(xamlScopeKey, {}), Content, ContentTemplate, ContentTemplateSelector, ContentTransitions, IsEnabled, ClickMode, RequestedTheme, OnRepeatClick: raiseClick, OnPointerPressed: onPointerPressed, OnPointerReleased: onPointerReleased, OnPointerCanceled: onPointerCanceled, OnPointerExited: onPointerExited, OnPointerEntered: onPointerEntered, OnPointerMoved: onPointerMoved })
 </script>

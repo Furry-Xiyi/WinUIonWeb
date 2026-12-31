@@ -1,4 +1,6 @@
 import { Comment, defineComponent, Fragment, reactive, Text, type ComponentInternalInstance, type VNode } from 'vue'
+import {linearGradientImage} from './LinearGradientBrush'
+import {isLinearGradientBrush} from './RadialGradientVisual'
 import { iconSourceKind } from './IconSource'
 import { resolveXamlHandler, resolveXamlValue } from './xamlRuntime'
 import { SwipeItemsCollection } from './SwipeItemsCollection'
@@ -24,6 +26,7 @@ export const swipeBrush = (value: unknown, instance: ComponentInternalInstance |
   const resolved = resolveXamlValue(value, instance)
   if (typeof resolved === 'string') return resolved
   if (!resolved || typeof resolved !== 'object') return undefined
+  if(isLinearGradientBrush(resolved))return linearGradientImage(resolved)
   const node = resolved as VNode
   if (swipeNodeName(node) !== 'LinearGradientBrush') {
     return 'Color' in resolved ? String(resolveXamlValue(resolved.Color, instance)) : undefined
@@ -39,7 +42,7 @@ export const swipeBrush = (value: unknown, instance: ComponentInternalInstance |
   return stops.length ? `linear-gradient(${angle}deg, ${stops.join(', ')})` : undefined
 }
 export const swipeControlProperties = Object.fromEntries(
-  ['LeftItems', 'RightItems', 'TopItems', 'BottomItems', 'Content', 'ContentTemplate'].map(name => [name, marker(`SwipeControl.${name}`, name)])
+  ['LeftItems', 'RightItems', 'TopItems', 'BottomItems', 'Content', 'ContentTemplate', 'ContentTemplateSelector','ContentTransitions'].map(name => [name, marker(`SwipeControl.${name}`, name)])
 )
 
 export const swipeNodes = (nodes: VNode[]): VNode[] => nodes.flatMap(node => {
@@ -50,7 +53,7 @@ export const swipeNodes = (nodes: VNode[]): VNode[] => nodes.flatMap(node => {
 
 export const swipeChildren = (node: VNode): VNode[] => {
   if (Array.isArray(node.children)) return swipeNodes(node.children as VNode[])
-  return swipeNodes((node.children as { default?: () => VNode[] } | null)?.default?.() ?? [])
+  const result=(node.children as {default?:()=>VNode|VNode[]}|null)?.default?.();return swipeNodes(Array.isArray(result)?result:result?[result]:[])
 }
 
 export const swipeProperty = (node: VNode): string | undefined =>

@@ -1,24 +1,28 @@
 <template>
-  <div ref="root" class="win-variable-sized-wrap-grid" :style="rootStyle" v-acrylic-brush="rootStyle" :HorizontalAlignment="resolve(props.HorizontalAlignment)" :VerticalAlignment="resolve(props.VerticalAlignment)">
+  <div ref="root" class="win-variable-sized-wrap-grid" :style="rootStyle" v-acrylic-brush="rootStyle" v-radial-gradient-brush="backgroundBrush.value.value" :HorizontalAlignment="resolve(props.HorizontalAlignment)" :VerticalAlignment="resolve(props.VerticalAlignment)">
     <XamlChildren />
   </div>
 </template>
 
 <script lang="ts">
 import { defineComponent } from 'vue'
+import {brushProperty} from './brushProperties'
 
 export const VariableSizedWrapGridResources = defineComponent({
   name: 'VariableSizedWrapGrid.Resources',
   setup() { return () => null }
 })
 
-export default { Resources: VariableSizedWrapGridResources }
+export default { Resources: VariableSizedWrapGridResources,Background:brushProperty('VariableSizedWrapGrid','Background'),BackgroundTransition:brushProperty('VariableSizedWrapGrid','BackgroundTransition') }
 </script>
 
 <script setup lang="ts">
-import { resolveBrushStyle } from './AcrylicBrush'
+import { isBrushProperty,useBrushProperty } from './brushProperties'
+import { useBrushTransition } from './BrushTransition'
+import {vRadialGradientBrush} from './RadialGradientVisual'
 import { vAcrylicBrush } from './acrylicBrushVisual'
-import { cloneVNode, computed, Fragment, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch, type VNode } from 'vue'
+import { mapPanelLeaves } from './panelFragments'
+import { cloneVNode, computed, Fragment, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useSlots, watch, type VNode } from 'vue'
 import { alignment, attachedValue, cssLength, useLayoutObserver, xamlThickness } from './layout'
 import { normalizeXamlNodes, resolveXamlValue, updateXamlBinding } from './xamlRuntime'
 
@@ -35,7 +39,7 @@ const props = defineProps({
   MinHeight: { type: [String, Number], default: 0 },
   MaxWidth: { type: [String, Number], default: '' },
   MaxHeight: { type: [String, Number], default: '' },
-  Background: { type: [String, Object], default: '' },
+  Background: { type: [String, Object], default: '' },BackgroundTransition:{type:null,default:undefined},
   Margin: { type: [String, Number], default: '' },
   HorizontalAlignment: { type: String, default: 'Stretch' },
   VerticalAlignment: { type: String, default: 'Stretch' }
@@ -57,7 +61,15 @@ const Orientation = computed({
   }
 })
 watch(() => resolve(props.Orientation), () => { orientationOverride.value = null })
-defineExpose({ Orientation })
+const backgroundOverride=shallowRef<unknown>(undefined),transitionOverride=shallowRef<unknown>(undefined)
+const backgroundBrush=useBrushProperty('Background',()=>backgroundOverride.value===undefined?props.Background:backgroundOverride.value,()=>backgroundOverride.value===undefined?slots.default?.()??[]:[],instance,true)
+const transitionBrush=useBrushProperty('BackgroundTransition',()=>transitionOverride.value===undefined?props.BackgroundTransition:transitionOverride.value,()=>transitionOverride.value===undefined?slots.default?.()??[]:[],instance)
+const Background=computed({get:()=>backgroundBrush.value.value,set:v=>{backgroundOverride.value=v;updateXamlBinding(props.Background,v,instance)}})
+const BackgroundTransition=computed({get:()=>transitionBrush.value.value,set:v=>{transitionOverride.value=v;updateXamlBinding(props.BackgroundTransition,v,instance)}})
+watch(()=>resolve(props.Background),()=>{backgroundOverride.value=undefined})
+watch(()=>resolve(props.BackgroundTransition),()=>{transitionOverride.value=undefined})
+useBrushTransition(root,()=>Background.value,()=>BackgroundTransition.value)
+defineExpose({ Orientation,Background,BackgroundTransition,Element:root })
 
 const nodeName = (node: VNode) => {
   const type = node.type as { name?: string; __name?: string } | string
@@ -70,7 +82,8 @@ const childrenOf = (node: VNode): VNode[] => {
 }
 const flatten = (nodes: VNode[]): VNode[] => nodes.flatMap(node => node.type === Fragment ? flatten(childrenOf(node)) : [node])
 const XamlChildren = () => {
-  const nodes = flatten(slots.default?.() ?? [])
+  const slotNodes = slots.default?.() ?? []
+  const nodes = flatten(slotNodes)
   const styles: Record<string, Record<string, unknown>> = {}
   for (const resource of nodes.filter(node => nodeName(node) === 'VariableSizedWrapGrid.Resources')) {
     for (const style of flatten(childrenOf(resource))) {
@@ -95,7 +108,7 @@ const XamlChildren = () => {
     }
     return clone
   }
-  return normalizeXamlNodes(nodes.filter(node => nodeName(node) !== 'VariableSizedWrapGrid.Resources').map(applyStyles), instance)
+  return normalizeXamlNodes(mapPanelLeaves(slotNodes, node => nodeName(node) === 'VariableSizedWrapGrid.Resources' || isBrushProperty(node) ? null : applyStyles(node)), instance)
 }
 const rootStyle = computed(() => {
   const style: Record<string, string> = {}
@@ -108,8 +121,7 @@ const rootStyle = computed(() => {
       style[name[0].toLowerCase() + name.slice(1)] = cssLength(resolved)
     }
   }
-  const background = resolve(props.Background)
-  if (background) Object.assign(style, resolveBrushStyle(background, instance))
+  Object.assign(style,backgroundBrush.style.value)
   const margin = resolve(props.Margin)
   if (margin !== '' && margin != null) style.margin = xamlThickness(margin)
   style.justifySelf = alignment(resolve(props.HorizontalAlignment), 'horizontal')
@@ -226,14 +238,15 @@ const measureAvailableWidth = (panel: HTMLElement) => {
 const arrangeChildren = () => {
   const panel = root.value
   if (!panel) return
-  const children = new Set(Array.from(panel.children) as HTMLElement[])
+  const visualChildren=Array.from(panel.children).filter((e):e is HTMLElement=>e instanceof HTMLElement&&!e.matches('.win-acrylic-visual,.win-radial-gradient-visual,.win-theme-shadow-visual,[data-winui-framework-decoration]'))
+  const children = new Set(visualChildren)
   for (const element of observedChildren) {
     if (!children.has(element)) {
       childResizeObserver?.unobserve(element)
       observedChildren.delete(element)
     }
   }
-  const tiles: Tile[] = Array.from(panel.children).map((child) => {
+  const tiles: Tile[] = visualChildren.map((child) => {
     const element = child as HTMLElement
     if (!observedChildren.has(element) && childResizeObserver) {
       childResizeObserver.observe(element)

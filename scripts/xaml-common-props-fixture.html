@@ -1,0 +1,7 @@
+<!doctype html><html><body><div id="app"></div><script type="module">
+import {createApp,h} from 'vue';import WinUIOnWeb,* as lib from '../src/index.ts';
+const controls=['Button','HyperlinkButton','RepeatButton','DropDownButton','SplitButton','ToggleButton','ToggleSplitButton','AppBarButton','AppBarToggleButton','CheckBox','RadioButton','RadioButtons','ToggleSwitch','Slider','NumberBox','TextBox','PasswordBox','AutoSuggestBox','ComboBox','ProgressBar','ProgressRing','InfoBadge','InfoBar','TextBlock','RichTextBlock','CalendarDatePicker','DatePicker','TimePicker','PersonPicture','Rating','Grid','StackPanel','Border','Canvas','RelativePanel','WrapPanel','LayoutPanel','ListView','GridView','ListBox','FlipView','ItemsControl','ItemsRepeater','ItemsView','SelectorBar','BreadcrumbBar','SettingsCard','SettingsExpander','Expander','Image','Rectangle','Ellipse','Path','ScrollBar','ScrollViewer','ScrollView','ColorPicker'];
+const safe=controls.filter(n=>lib[n]);window.probeNames=safe;
+const app=createApp({render(){return h(lib.StackPanel,{Width:800},()=>safe.map(n=>h(lib[n],{id:'probe-'+n,Visibility:'Collapsed',Opacity:0.35,IsHitTestVisible:'False',FlowDirection:'RightToLeft',Text:'Example',Content:'Example',Header:'Example',Width:150,Height:50})))}});
+app.use(WinUIOnWeb);app.mount('#app');
+</script></body></html>

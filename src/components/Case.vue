@@ -1,41 +1,32 @@
 <template>
-  <Transition name="win-switch-presenter-case" :duration="transitionDuration">
-    <div v-if="isActive" class="win-case-content">
-      <slot>{{ resolvedContent }}</slot>
-    </div>
+  <Transition name="win-switch-presenter-case" :duration="transitionDuration" @before-leave="switchContentLeaving" @before-enter="switchContentEntering">
+    <div v-if="isActive" class="win-case-content"><ContentOutlet /></div>
   </Transition>
 </template>
 
+<script>
+import { CaseContentElement } from './switchPresenterRuntime';
+export default { Content: CaseContentElement };
+</script>
+
 <script setup>
-import { computed, getCurrentInstance, inject, onBeforeUnmount } from 'vue';
-import { resolveXamlValue } from './xamlRuntime';
+import {computed,defineComponent,getCurrentInstance,inject,markRaw,onBeforeUnmount,useSlots} from 'vue';
+import {renderSwitchContent,switchProperty,switchBoolean,switchContentLeaving,switchContentEntering} from './switchPresenterRuntime';
 
-const props = defineProps({
-  Content: { type: [String, Number, Object, Array], default: null },
-  Value: { type: [String, Number, Boolean, Object], default: null },
-  IsDefault: { type: Boolean, default: false }
-});
-
-const presenter = inject('win-switch-presenter', null);
-const instance = getCurrentInstance();
-const resolvedContent = computed(() => resolveXamlValue(props.Content, instance));
-const unregister = presenter?.registerCase(() => ({
-  Value: props.Value,
-  IsDefault: props.IsDefault,
-  Content: props.Content
-}));
-const isActive = computed(() => presenter
-  ? presenter.isCaseActive(props.Value, props.IsDefault)
-  : props.IsDefault);
-const transitionDuration = { enter: 400, leave: 200 };
-
-defineExpose({
-  Content: computed(() => props.Content),
-  IsDefault: computed(() => props.IsDefault),
-  Value: computed(() => props.Value)
-});
-
-onBeforeUnmount(() => unregister?.());
+const props=defineProps({Content:{type:null,default:undefined},Value:{type:null,default:null},IsDefault:{type:[Boolean,String],default:false}});
+const emit=defineEmits(['update:Content','update:Value','update:IsDefault']);
+const presenter=inject('win-switch-presenter',null),instance=getCurrentInstance(),slots=useSlots();
+const content=switchProperty(()=>props.Content,instance,value=>emit('update:Content',value));
+const value=switchProperty(()=>props.Value,instance,v=>emit('update:Value',v));
+const isDefault=switchProperty(()=>props.IsDefault,instance,v=>emit('update:IsDefault',v),switchBoolean);
+const declaredContent=()=>slots.default?.()??[];
+const api=markRaw({get Content(){return content.value===undefined?declaredContent:content.value},set Content(v){content.value=v},get Value(){return value.value},set Value(v){value.value=v},get IsDefault(){return isDefault.value},set IsDefault(v){isDefault.value=v}});
+const unregister=presenter?.registerCase(api);
+const isActive=computed(()=>presenter?presenter.isCaseActive(api):isDefault.value);
+const ContentOutlet=defineComponent({setup:()=>()=>renderSwitchContent(api.Content)});
+const transitionDuration=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?{enter:0,leave:0}:{enter:400,leave:200};
+defineExpose(api);
+onBeforeUnmount(()=>unregister?.());
 </script>
 
 <style>
@@ -77,4 +68,5 @@ onBeforeUnmount(() => unregister?.());
   from { opacity: 1; }
   to { opacity: 0; }
 }
+@media (prefers-reduced-motion: reduce) { .win-switch-presenter-case-enter-active,.win-switch-presenter-case-leave-active { animation:none; } }
 </style>

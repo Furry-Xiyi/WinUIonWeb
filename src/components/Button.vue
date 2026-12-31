@@ -1,8 +1,11 @@
 <template>
   <button
     ref="buttonRef"
+    v-reveal="revealVisual"
+    v-pixel-snap="revealVisual && pixelRoundingEnabled(resolveXamlValue(attrs.UseLayoutRounding, instance)) ? 'outline' : false"
     type="button"
     v-bind="buttonAttrs"
+    :data-win-accelerator-text="acceleratorTip||undefined"
     class="win-btn"
     :HorizontalAlignment="resolveXamlValue(props.HorizontalAlignment, instance)"
     :VerticalAlignment="resolveXamlValue(props.VerticalAlignment, instance)"
@@ -12,6 +15,7 @@
         'content-horizontal-stretch': PresenterHorizontalAlignment === 'Stretch',
         'content-vertical-stretch': PresenterVerticalAlignment === 'Stretch',
         'is-pressed': IsPressed,
+        'is-disabled': isDisabled,
         'win-theme-scope': RequestedTheme === 'Light' || RequestedTheme === 'Dark',
         'theme-light': RequestedTheme === 'Light',
         'theme-dark': RequestedTheme === 'Dark',
@@ -19,7 +23,8 @@
       attrs.class
     ]"
     :style="buttonStyle"
-    :disabled="isDisabled"
+    :disabled="isDisabled && !allowFocusWhenDisabled"
+    :aria-disabled="isDisabled ? true : undefined"
     :tabindex="boolValue(resolveXamlValue(props.IsTabStop, instance)) ? undefined : -1"
     @click="onNativeClick"
     @pointerenter="onPointerEntered"
@@ -34,7 +39,8 @@
     @focusout="onLostFocus"
     @contextmenu="onContextRequested"
     @focus="onGotFocus">
-    <Grid v-if="titleBarStylePrefix" x:Name="RootGrid" class="win-titlebar-button-root"
+    <ControlTemplateOutlet v-if="hasControlTemplate" />
+    <Grid v-else-if="titleBarStylePrefix" x:Name="RootGrid" class="win-titlebar-button-root"
       Background="{x:Bind PresenterBackground}" CornerRadius="{x:Bind PresenterCornerRadius}">
       <ContentOutlet v-if="propertyNodes.content.length" /><ContentValueOutlet v-else />
     </Grid>
@@ -47,6 +53,7 @@
       <ContentOutlet v-if="propertyNodes.content.length" />
       <ContentValueOutlet v-else />
     </ContentPresenter>
+    <RevealOutline v-if="revealVisual" />
     <AttachedOutlet v-if="propertyNodes.attached.length" />
     <FocusVisual
       v-if="boolValue(resolveXamlValue(props.UseSystemFocusVisuals, instance))"
@@ -71,20 +78,29 @@ export const ButtonFlyout = defineComponent({
 
 export const ButtonContent = defineComponent({ name: 'Button.Content', __buttonProperty: 'content', setup() { return () => null } })
 export const ButtonKeyboardAccelerators = defineComponent({ name: 'Button.KeyboardAccelerators', __buttonProperty: 'keyboardAccelerators', setup() { return () => null } })
-export default { Flyout: ButtonFlyout, Content: ButtonContent, ContentTemplate: buttonContentProperty('Button', 'ContentTemplate'), ContentTransitions: buttonContentProperty('Button', 'ContentTransitions'), Resources: buttonContentProperty('Button', 'Resources'), KeyboardAccelerators: ButtonKeyboardAccelerators, Background: brushProperty('Button', 'Background') }
+export default { Flyout: ButtonFlyout, Content: ButtonContent, ContentTemplate: buttonContentProperty('Button', 'ContentTemplate'), ContentTemplateSelector: buttonContentProperty('Button', 'ContentTemplateSelector'), ContentTransitions: buttonContentProperty('Button', 'ContentTransitions'), Resources: buttonContentProperty('Button', 'Resources'), Template: buttonContentProperty('Button','Template'), KeyboardAccelerators: ButtonKeyboardAccelerators, Background: brushProperty('Button', 'Background'), BorderBrush: brushProperty('Button', 'BorderBrush'), Foreground: brushProperty('Button', 'Foreground') }
 </script>
 <script setup lang="ts">
+import {acceleratorLabel} from './toolTipRuntime'
+import { isRevealBrush } from './RevealBrush'
+import { buttonReveal, revealStyle, vReveal } from './revealVisual'
+import { contactContains } from './pressContact'
+import { focusWithKeyboardVisual } from './focusVisualRuntime'
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 import { Comment, computed, Fragment, getCurrentInstance, inject, isVNode, onBeforeUnmount, onMounted, provide, proxyRefs, ref, shallowRef, Text, useAttrs, useSlots, watch, type CSSProperties, type PropType, type StyleValue, type VNode } from 'vue';
-import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
+import { pixelRoundingEnabled, vPixelSnap } from './pixelRounding';
+import RevealOutline from './RevealOutline.vue';
+import { dispatchXamlControlEvent, xamlEventSender, normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, useXamlTargetValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
 import ContentPresenter from './ContentPresenter.vue';
 import FocusVisual from './FocusVisual.vue';
 import Grid from './Grid.vue';
-import { alignment, boolValue, cssLength, xamlThickness } from './layout';
+import { alignment, boolValue, cssLength, xamlThickness, xamlCornerRadius } from './layout';
 import { getToolTipServiceProperty } from './ToolTipServiceProperties';
 import { useAnimatedIconInput } from './animatedIconInput';
 import { isHoverPointer } from './pointerInput';
 import { useUICommand } from './uiCommandRuntime';
+import { textBrush } from './TextInline';
+import { isSolidColorBrush } from './brushCore';
 import { isBrushProperty, useBrushProperty } from './brushProperties';
 import { getButtonContentProperty, useButtonContent } from './buttonContentRuntime';
 
@@ -96,21 +112,23 @@ const props = defineProps({
   Style: { type: String, default: '' },
   RequestedTheme: { type: String, default: 'Default' },
   Content: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
-  ContentTemplate: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
+  Template: {type:null as unknown as PropType<unknown>,default:undefined},
+  ContentTemplate: { type: null as unknown as PropType<unknown>, default: undefined as unknown }, ContentTemplateSelector: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
   ContentTransitions: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
   ClickMode: { type: String, default: 'Release' },
   IsTabStop: { type: [Boolean, String], default: true },
   Command: { type: [Object, String], default: undefined },
   CommandParameter: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
   Flyout: { type: null as unknown as PropType<unknown>, default: undefined as unknown },
+  AllowFocusWhenDisabled: { type: [Boolean, String], default: false },
   IsEnabled: { type: [Boolean, String], default: true },
   Visibility: { type: String, default: 'Visible' },
   Background: { type: [String, Object], default: '' },
   // Some control templates supply object-valued WinUI resources for these states.
   TemplateStateBackgrounds: { type: Object as PropType<Partial<Record<'PointerOver' | 'Pressed' | 'Disabled', unknown>>>, default: undefined },
   BackgroundSizing: { type: String, default: '' },
-  Foreground: { type: String, default: '' },
-  BorderBrush: { type: String, default: '' },
+  Foreground: { type: [String, Object], default: '' },
+  BorderBrush: { type: [String, Object], default: '' },
   BorderThickness: { type: [String, Number], default: '' },
   Padding: { type: [String, Number], default: '' },
   Margin: { type: [String, Number], default: '' },
@@ -132,14 +150,16 @@ const props = defineProps({
   CornerRadius: { type: [String, Number], default: '' }
 });
 
-const emit = defineEmits(['Click', 'GotFocus', 'LostFocus', 'KeyDown', 'KeyUp', 'ContextRequested', 'PointerEntered', 'PointerExited', 'PointerMoved', 'PointerPressed', 'PointerReleased', 'PointerCanceled', 'PointerCaptureLost']);
+const emit = defineEmits(['Click', 'IsEnabledChanged', 'GotFocus', 'LostFocus', 'KeyDown', 'KeyUp', 'ContextRequested', 'PointerEntered', 'PointerExited', 'PointerMoved', 'PointerPressed', 'PointerReleased', 'PointerCanceled', 'PointerCaptureLost']);
 
 const sound = useInteractionSound()
 const attrs = useAttrs();
 const instance = getCurrentInstance();
 const slots = useSlots();
-const { ContentTemplate, ContentTransitions, renderTemplate } = useButtonContent(props, () => slots.default?.() ?? [], instance);
+const { ContentTemplate, ContentTemplateSelector, ContentTransitions, Template, renderTemplate, renderControlTemplate } = useButtonContent(props, () => slots.default?.() ?? [], instance);
 const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance);
+const foregroundBrush = useBrushProperty('Foreground', () => props.Foreground, () => slots.default?.() ?? [], instance);
+const borderProperty = useBrushProperty('BorderBrush', () => props.BorderBrush, () => slots.default?.() ?? [], instance);
 const buttonRef = ref<HTMLElement | null>(null);
 const iconInput = useAnimatedIconInput();
 const IsPressed = ref(false);
@@ -152,7 +172,7 @@ type PointerEventName = 'PointerEntered' | 'PointerExited' | 'PointerMoved' | 'P
 const pointerDeviceTypes: Record<string, string> = { mouse: 'Mouse', touch: 'Touch', pen: 'Pen' };
 const pointerEvent = (name: PointerEventName, event: PointerEvent, feedback: (event: PointerEvent) => void) => {
   feedback(event);
-  const sender = publicApi;
+  const sender = xamlEventSender(instance,publicApi);
   const args = {
     OriginalSource: sender, OriginalEvent: event, Handled: false,
     Pointer: { PointerId: event.pointerId, PointerDeviceType: pointerDeviceTypes[event.pointerType] || 'Mouse' },
@@ -168,7 +188,7 @@ const pointerEvent = (name: PointerEventName, event: PointerEvent, feedback: (ev
 };
 const onPointerEntered = (event: PointerEvent) => {
   IsPointerOver.value = isHoverPointer(event);
-  if (activePointer !== null && event.buttons > 0) IsPressed.value = true;
+  if (activePointer === event.pointerId && event.buttons > 0) IsPressed.value = true;
   pointerEvent('PointerEntered', event, iconInput.PointerEntered);
   if (isHoverPointer(event) && !isDisabled.value && resolveXamlValue(props.ClickMode, instance) === 'Hover') onClick(event);
 };
@@ -182,25 +202,25 @@ const clearPressed = () => {
 };
 const onPointerPressed = (event: PointerEvent) => {
   if (!isHoverPointer(event)) IsPointerOver.value = false;
-  if (!isDisabled.value && event.button === 0 && resolveXamlValue(props.ClickMode, instance) !== 'Hover') {
+  if (!isDisabled.value && event.isPrimary && event.button === 0 && resolveXamlValue(props.ClickMode, instance) !== 'Hover') {
     suppressClick = false;
     activePointer = event.pointerId;
     IsPressed.value = true;
-    buttonRef.value?.setPointerCapture?.(event.pointerId);
+    try { buttonRef.value?.setPointerCapture?.(event.pointerId); } catch { /* virtual/gamepad or cancelled pointer */ }
     if (resolveXamlValue(props.ClickMode, instance) === 'Press') { onClick(event); suppressClick = true; }
   }
   pointerEvent('PointerPressed', event, iconInput.PointerPressed);
 };
-const pointerInside = (event: PointerEvent) => { const bounds = buttonRef.value?.getBoundingClientRect(); return bounds && event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom; };
+const pointerInside = (event: PointerEvent) => contactContains(buttonRef.value, event.clientX, event.clientY);
 const onPointerMoved = (event: PointerEvent) => { if (event.pointerId === activePointer) { IsPressed.value = Boolean(pointerInside(event)); IsPointerOver.value = isHoverPointer(event) && IsPressed.value; } pointerEvent('PointerMoved', event, () => {}); };
 const onPointerReleased = (event: PointerEvent) => { if (activePointer !== null && !pointerInside(event)) suppressClick = true; clearPressed(); if (!isHoverPointer(event)) IsPointerOver.value = false; pointerEvent('PointerReleased', event, iconInput.PointerReleased); };
 const onPointerCanceled = (event: PointerEvent) => { clearPressed(); if (!isHoverPointer(event)) IsPointerOver.value = false; suppressClick = true; pointerEvent('PointerCanceled', event, iconInput.PointerExited); };
-const onPointerCaptureLost = (event: PointerEvent) => { clearPressed(); if (!isHoverPointer(event)) IsPointerOver.value = false; pointerEvent('PointerCaptureLost', event, iconInput.PointerExited); };
+const onPointerCaptureLost = (event: PointerEvent) => { if (event.target !== buttonRef.value) return; clearPressed(); if (!isHoverPointer(event)) IsPointerOver.value = false; pointerEvent('PointerCaptureLost', event, iconInput.PointerExited); };
 const command = useUICommand(() => resolveXamlValue(props.Command, instance));
 const commandParameter = computed(() => resolveXamlValue(props.CommandParameter, instance));
 const onContextRequested = (event: MouseEvent) => {
   if (isDisabled.value || (!attrs.ContextRequested && !instance?.vnode.props?.onContextRequested)) return;
-  const sender = publicApi;
+  const sender = xamlEventSender(instance,publicApi);
   const args = {
     OriginalSource: sender,
     OriginalEvent: event,
@@ -256,6 +276,10 @@ const propertyNodes = computed(() => {
   return { content, flyout, attached, keyboardAccelerators };
 });
 
+const acceleratorTip=computed(()=>{
+ const definitions=propertyNodes.value.keyboardAccelerators.map(node=>Object.fromEntries(Object.entries(node.props??{}).map(([k,v])=>[k,resolveXamlValue(v,instance)])))
+ return definitions.map(acceleratorLabel).find(Boolean)??''
+})
 const ContentOutlet = defineComponent({
   name: 'ButtonContentOutlet',
   setup() {
@@ -321,7 +345,7 @@ const IsEnabled = computed({
   }
 });
 const isCollapsed = computed(() => String(resolveXamlValue(props.Visibility, instance)).toLowerCase() === 'collapsed');
-const sourceContent = computed(() => props.Content === undefined ? command.value?.Label ?? '' : resolveXamlValue(props.Content, instance));
+const sourceContent = useXamlTargetValue(() => props.Content === undefined ? command.value?.Label ?? '' : props.Content, instance);
 const sourceRequestedTheme = computed(() => String(resolveXamlValue(props.RequestedTheme, instance)));
 const localRequestedTheme = ref<string | undefined>();
 watch(sourceRequestedTheme, () => { localRequestedTheme.value = undefined; });
@@ -333,19 +357,49 @@ const resolvedStyle = computed(() => String(resolveXamlValue(props.Style, instan
 const titleBarStylePrefix = computed(() => resolvedStyle.value.includes('TitleBarBackButtonStyle') ? 'TitleBarBackButton'
   : resolvedStyle.value.includes('TitleBarPaneToggleButtonStyle') ? 'TitleBarPaneToggleButton' : '');
 const isDisabled = computed(() => !IsEnabled.value);
+const allowFocusWhenDisabled = computed(() => boolValue(resolveXamlValue(props.AllowFocusWhenDisabled, instance)));
 watch(isDisabled, () => { clearPressed(); iconInput.Refresh(); }, { flush: 'post' });
 const exposedContent = computed({ get: () => localContent.value !== undefined ? localContent.value : propertyNodes.value.content[0] ?? resolvedContent.value, set: value => { resolvedContent.value = value; } });
 const Flyout = computed({ get: () => localFlyout.value !== undefined && !isVNode(localFlyout.value) ? localFlyout.value : flyoutController.value ?? (isVNode(sourceFlyout.value) ? null : sourceFlyout.value), set: value => { localFlyout.value = value; updateXamlBinding(props.Flyout, value, instance); } });
+const hasControlTemplate=computed(()=>isVNode(Template.value)&&((Template.value.type as {name?:string;__name?:string})?.name??(Template.value.type as {__name?:string})?.__name)==='ControlTemplate');
+const ControlTemplateOutlet=defineComponent({setup:()=>()=>h(Fragment,renderControlTemplate((key:string)=>{
+  switch(key){
+    case 'Content':return exposedContent.value;
+    case 'ContentTemplate':return ContentTemplate.value;
+    case 'Background':return PresenterBackground.value;
+    case 'BorderBrush':return PresenterBorderBrush.value;
+    case 'BorderThickness':return PresenterBorderThickness.value;
+    case 'CornerRadius':return PresenterCornerRadius.value;
+    case 'Padding':return PresenterPadding.value;
+    case 'HorizontalContentAlignment':return PresenterHorizontalAlignment.value;
+    case 'VerticalContentAlignment':return PresenterVerticalAlignment.value;
+    case 'IsPressed':return IsPressed.value;
+    case 'IsPointerOver':return IsPointerOver.value;
+    case 'IsEnabled':return IsEnabled.value;
+    case 'IsChecked':return attrs['aria-pressed']==='mixed'?null:attrs['aria-pressed']===true||attrs['aria-pressed']==='true';
+    default:return resolveXamlValue((props as Record<string,unknown>)[key],instance);
+  }
+})??[h(ContentOutlet)])})
 const publicApi = proxyRefs({ Element: buttonRef, Flyout, IsEnabled, RequestedTheme,
   Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? attrs.Name ?? ''),
-  Content: exposedContent, ContentTemplate, ContentTransitions, Command: command, CommandParameter: commandParameter, IsPressed, IsPointerOver,
-  Focus: () => { buttonRef.value?.focus(); return !isDisabled.value; } });
+  Content: exposedContent, ContentTemplate, ContentTemplateSelector, ContentTransitions, Template, Command: command, CommandParameter: commandParameter, IsPressed, IsPointerOver,
+  Focus: (state?:string|number) => { if(isDisabled.value&&!allowFocusWhenDisabled.value)return false; const button=buttonRef.value;if(!button)return false;if(state==='Keyboard'||state===2)focusWithKeyboardVisual(button);else button.focus();return true; } });
 defineExpose(publicApi);
+watch(IsEnabled,(next,previous)=>{
+  if(next!==previous)dispatchXamlControlEvent(instance,'IsEnabledChanged',xamlEventSender(instance,publicApi),{OldValue:previous,NewValue:next});
+});
 const PresenterHorizontalAlignment = computed(() => resolveXamlValue(props.HorizontalContentAlignment, instance) || 'Center');
 const PresenterVerticalAlignment = computed(() => resolveXamlValue(props.VerticalContentAlignment, instance) || 'Center');
 const activeBackgroundState = computed(() => isDisabled.value ? 'Disabled' : IsPressed.value ? 'Pressed' : IsPointerOver.value ? 'PointerOver' : undefined);
+const revealTemplate = computed(() => revealStyle(resolvedStyle.value))
+const revealVisual = computed(() => buttonReveal(
+  revealTemplate.value, activeBackgroundState.value, attrs['aria-pressed'], key => resolveXamlValue(key, instance),
+  backgroundBrush.value.value, borderProperty.value.value,
+  resolveXamlValue(attrs['RevealBrush.State'] ?? attrs['media:RevealBrush.State'] ?? attrs['muxm:RevealBrush.State'], instance)
+))
 const resolveTemplateBackground = (state: 'PointerOver' | 'Pressed' | 'Disabled') => resolveXamlValue(props.TemplateStateBackgrounds?.[state], instance);
 const PresenterBackground = computed(() => {
+  if (revealVisual.value?.button || isRevealBrush(revealVisual.value?.background)) return 'transparent';
   const state = activeBackgroundState.value;
   const brush = state ? resolveTemplateBackground(state) : backgroundBrush.value.value;
   return brush && typeof brush === 'object' ? brush : 'var(--ButtonBackgroundCurrent)';
@@ -360,7 +414,7 @@ const PresenterPadding = computed(() => {
 });
 const PresenterCornerRadius = computed(() => resolveLength(props.CornerRadius) === '' ? 4 : resolveLength(props.CornerRadius));
 const inheritedScope = inject(xamlScopeKey, {});
-provide(xamlScopeKey, { ...inheritedScope, ContentTemplate, ContentTransitions, PresenterHorizontalAlignment, PresenterVerticalAlignment, PresenterBackground, PresenterBackgroundSizing, PresenterBorderBrush, PresenterBorderThickness, PresenterPadding, PresenterCornerRadius });
+provide(xamlScopeKey, { ...inheritedScope, ContentTemplate, ContentTemplateSelector, ContentTransitions, PresenterHorizontalAlignment, PresenterVerticalAlignment, PresenterBackground, PresenterBackgroundSizing, PresenterBorderBrush, PresenterBorderThickness, PresenterPadding, PresenterCornerRadius });
 
 const contentAlignments: Record<string, NonNullable<CSSProperties['justifyContent'] & CSSProperties['alignItems']>> = {
   Left: 'flex-start',
@@ -374,7 +428,7 @@ const contentAlignment = (value: unknown) => contentAlignments[String(value)] ??
 
 const styleClass = computed(() => {
   return {
-    DefaultButtonStyle: !resolvedStyle.value || resolvedStyle.value.includes('DefaultButtonStyle'),
+    DefaultButtonStyle: !resolvedStyle.value || Boolean(revealTemplate.value) || resolvedStyle.value.includes('DefaultButtonStyle'),
     AccentButtonStyle: resolvedStyle.value.includes('AccentButtonStyle'),
     SubtleButtonStyle: resolvedStyle.value.includes('SubtleButtonStyle'),
     'win-titlebar-template-button': Boolean(titleBarStylePrefix.value)
@@ -400,12 +454,12 @@ const buttonStyle = computed(() => {
     const brush = resolveTemplateBackground(state);
     if (brush !== undefined && brush !== null && brush !== '') style['--ButtonBackground' + state] = typeof brush === 'object' ? 'transparent' : String(brush);
   }
-  if (props.Foreground) style['--ButtonForeground'] = String(value('Foreground') ?? '');
+  if (foregroundBrush.value.value) style['--ButtonForeground'] = textBrush(foregroundBrush.value.value);
   if (props.BorderThickness !== '') {
     style['--ButtonPresenterBorderThickness'] = xamlThickness(value('BorderThickness'));
   }
-  if (props.BorderBrush) {
-    const borderBrush = String(value('BorderBrush') ?? '');
+  if (borderProperty.value.value && (typeof borderProperty.value.value === 'string' || isSolidColorBrush(borderProperty.value.value))) {
+    const borderBrush = textBrush(borderProperty.value.value);
     style['--ButtonBorderBrush'] = borderBrush;
     // Keep elevation brushes as separate top, side and bottom colors.
     if (!/(?:linear-gradient|(?:Accent)?ControlElevationBorderBrush|(?:DateTime|Date|Time)Picker(?:Flyout)?ButtonBorderBrush)/i.test(borderBrush)) {
@@ -433,7 +487,7 @@ const buttonStyle = computed(() => {
   if (props.FontFamily) style.fontFamily = String(value('FontFamily') ?? '');
   if (props.FontWeight) style.fontWeight = value('FontWeight') === 'SemiBold' ? 600 : String(value('FontWeight') ?? '');
   if (props.FontSize !== '') style.fontSize = cssLength(value('FontSize'));
-  if (props.CornerRadius !== '') style['--ButtonCornerRadius'] = xamlThickness(value('CornerRadius'));
+  if (props.CornerRadius !== '') style['--ButtonCornerRadius'] = xamlCornerRadius(value('CornerRadius'));
   if (isCollapsed.value) style.display = 'none';
 
   return [attrs.style as StyleValue, style];
@@ -442,7 +496,7 @@ const buttonStyle = computed(() => {
 const onClick = (_event: MouseEvent | KeyboardEvent) => {
   if (isDisabled.value || isCollapsed.value) return;
   sound.play(ElementSoundKind.Invoke, buttonRef.value);
-  const sender = publicApi;
+  const sender = xamlEventSender(instance,publicApi);
   const args = { OriginalSource: sender, OriginalEvent: _event, Handled: false };
   // Vue folds Click and click into the same listener key but warns on the
   // official event casing. Dispatch that listener without changing the API.
@@ -462,7 +516,7 @@ const onNativeClick = (event: MouseEvent) => {
 };
 const keyNames: Record<string, string> = { ' ': 'Space', ArrowDown: 'Down', ArrowUp: 'Up', ArrowLeft: 'Left', ArrowRight: 'Right' };
 const raiseKey = (name: 'KeyDown' | 'KeyUp', event: KeyboardEvent) => {
-  const sender = publicApi;
+  const sender = xamlEventSender(instance,publicApi);
   const args = { OriginalSource: sender, OriginalEvent: event, Key: keyNames[event.key] ?? event.key, Handled: false };
   emit(name, sender, args);
   resolveXamlHandler(attrs[name], instance)?.(sender, args);
@@ -470,6 +524,7 @@ const raiseKey = (name: 'KeyDown' | 'KeyUp', event: KeyboardEvent) => {
   return args.Handled;
 };
 const onKeyDown = (event: KeyboardEvent) => {
+  if(isDisabled.value){if(event.key===" "||event.key==="Enter")event.preventDefault();return;}
   iconInput.KeyDown(event);
   if (raiseKey('KeyDown', event)) return;
   if (isDisabled.value || resolveXamlValue(props.ClickMode, instance) === 'Hover') return;
@@ -481,6 +536,7 @@ const onKeyDown = (event: KeyboardEvent) => {
   if (resolveXamlValue(props.ClickMode, instance) === 'Press') onClick(event);
 };
 const onKeyUp = (event: KeyboardEvent) => {
+  if(isDisabled.value){if(event.key===" "||event.key==="Enter")event.preventDefault();return;}
   iconInput.KeyUp(event);
   if (raiseKey('KeyUp', event)) { clearPressed(); return; }
   if (isDisabled.value || resolveXamlValue(props.ClickMode, instance) === 'Hover') return;
@@ -492,7 +548,7 @@ const onKeyUp = (event: KeyboardEvent) => {
 };
 const onLostFocus = (event: FocusEvent) => {
   clearPressed(); suppressClick = false; iconInput.LostFocus(event);
-  const sender = publicApi;
+  const sender = xamlEventSender(instance,publicApi);
   const args = { OriginalSource: sender, OriginalEvent: event, Handled: false };
   emit('LostFocus', sender, args); resolveXamlHandler(attrs.LostFocus, instance)?.(sender, args);
 };
@@ -521,7 +577,7 @@ onMounted(() => { document.addEventListener('keydown', onAccelerator); window.ad
 onBeforeUnmount(() => { document.removeEventListener('keydown', onAccelerator); window.removeEventListener('blur', onWindowBlur); });
 const onGotFocus = (event: FocusEvent) => {
   sound.focus(event);
-  const sender = publicApi;
+  const sender = xamlEventSender(instance,publicApi);
   const args = { OriginalSource: sender, OriginalEvent: event, Handled: false };
   emit('GotFocus', sender, args);
   resolveXamlHandler(attrs.GotFocus, instance)?.(sender, args);
@@ -598,7 +654,7 @@ const onGotFocus = (event: FocusEvent) => {
       --ButtonBorderBrushBottomCurrent: var(--ButtonBorderBrushPressedBottom);
     }
 
-    .win-btn:disabled {
+    .win-btn:is(:disabled,.is-disabled) {
       --ButtonBackgroundCurrent: var(--ButtonBackgroundDisabled);
       --ButtonForegroundCurrent: var(--ButtonForegroundDisabled);
       --ButtonBorderBrushCurrent: var(--ButtonBorderBrushDisabled);
@@ -655,6 +711,30 @@ const onGotFocus = (event: FocusEvent) => {
     border-radius: inherit;
     pointer-events: none;
     z-index: 1;
+  }
+  /* Reveal alone draws its illuminated gradient with its old mask fallback.
+     The normal Button uses the unchanged GitHub border-side colors above. */
+  .win-btn[data-reveal-edge]::after {
+    border: 0;
+    padding: var(--ButtonPresenterBorderThickness, var(--ButtonBorderThemeThickness, 1px));
+    background: var(--ButtonBorderBrushCurrent);
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+  /* One device-pixel-aligned rounded path, rather than two separately
+     rasterized mask layers. Only the paint changes, not the hit/layout box. */
+  .win-btn[data-reveal-edge][data-win-pixel-outline]::after {
+    inset: -1px;
+    padding: 0;
+    mask: none;
+    clip-path: var(--win-pixel-outline);
+  }
+  .win-btn[data-win-pixel-outline][data-reveal-edge-lit][data-reveal-near]::after {
+    --rv-spot: calc(var(--rv-x) + 1px) calc(var(--rv-y) + 1px);
+    --rv-stroke:
+      radial-gradient(circle 39px at var(--rv-spot), rgb(var(--rv-edge-rgb) / calc(.62 * var(--rv-edge-opacity))), transparent),
+      radial-gradient(circle 77px at var(--rv-spot), rgb(var(--rv-edge-rgb) / calc(.34 * var(--rv-edge-opacity))), transparent),
+      linear-gradient(var(--rv-edge), var(--rv-edge));
   }
   .win-button-content-presenter {
     position: relative;
@@ -713,3 +793,4 @@ const onGotFocus = (event: FocusEvent) => {
   }
 
 </style>
+

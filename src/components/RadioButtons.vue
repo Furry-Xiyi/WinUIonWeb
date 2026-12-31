@@ -1,11 +1,13 @@
 <template>
   <div class="win-radio-buttons" :class="{ 'is-disabled': !resolvedIsEnabled }" :style="rootStyle">
-    <TextBlock v-if="resolvedHeader" class="win-radio-buttons-header" :Text="resolvedHeader" />
+    <ContentPresenter v-if="headerTemplate" class="win-radio-buttons-header" :Content="resolvedHeader" :ContentTemplate="headerTemplate"/>
+    <TextBlock v-else-if="resolvedHeader" class="win-radio-buttons-header" :Text="resolvedHeader" />
     <div class="win-radio-buttons-items" :style="itemsStyle">
       <RadioButton
         v-for="(item, index) in normalizedItems"
         :key="index"
-        :Content="item.Text"
+        :Content="itemTemplate ? resolvedItemsSource[index] : item.Text"
+        :ContentTemplate="itemTemplate"
         :IsChecked="selectedIndexValue === index"
         :IsEnabled="resolvedIsEnabled" />
       <slot v-if="normalizedItems.length === 0" />
@@ -13,17 +15,24 @@
   </div>
 </template>
 
+<script>
+import { defineComponent } from 'vue'
+const radioButtonsTemplateProperty=name=>defineComponent({name:'RadioButtons.'+name,__radioButtonsTemplate:name,setup:()=>()=>null})
+export default {HeaderTemplate:radioButtonsTemplateProperty('HeaderTemplate'),ItemTemplate:radioButtonsTemplateProperty('ItemTemplate')}
+</script>
 <script setup>
-import { computed, Fragment, getCurrentInstance, nextTick, onMounted, provide, ref, useAttrs, useSlots, watch } from 'vue';
+import { computed, Fragment, getCurrentInstance, nextTick, onMounted, provide, ref, shallowRef, useAttrs, useSlots, watch } from 'vue';
 import RadioButton from './RadioButton.vue';
 import TextBlock from './TextBlock.vue';
+import ContentPresenter from './ContentPresenter.vue';
+import {getVNodeChildren} from './CollectionProperties';
 import { useI18n } from './i18n/index';
 import { resolveXamlHandler, resolveXamlValue, updateXamlBinding } from './xamlRuntime';
 
 const radioButtonsGroupKey = Symbol.for('WinUIonWeb.RadioButtons');
 
 const props = defineProps({
-  Header: { type: [String, Number], default: '' },
+  Header: { type: null, default: '' }, HeaderTemplate:{type:null,default:undefined},ItemTemplate:{type:null,default:undefined},
   ItemsSource: { type: [Array, String], default: () => [] },
   SelectedIndex: { type: [Number, String], default: undefined },
   SelectedItem: { type: null, default: undefined },
@@ -38,6 +47,18 @@ const emit = defineEmits(['update:SelectedIndex', 'update:SelectedItem', 'Select
 const instance = getCurrentInstance();
 const attrs = useAttrs();
 const slots = useSlots();
+const templateProperty=name=>{
+ const local=shallowRef(undefined)
+ const source=computed(()=>{const raw=props[name];return typeof raw==='string'&&/^\{(?:StaticResource|ThemeResource)\s+[^}]+\}$/.test(raw)?raw:resolveXamlValue(raw,instance)})
+ watch(source,()=>{local.value=undefined})
+ return computed({get:()=>{
+ if(local.value!==undefined)return local.value
+ const find=nodes=>{for(const n of nodes){if(n.type===Fragment){const nested=find(getVNodeChildren(n));if(nested)return nested}else if(n.type?.__radioButtonsTemplate===name)return getVNodeChildren(n)[0]}}
+ return find(slots.default?.()??[])??source.value
+ },set:v=>{local.value=v;updateXamlBinding(props[name],v,instance)}})
+}
+const headerTemplate=templateProperty('HeaderTemplate'),itemTemplate=templateProperty('ItemTemplate')
+
 const groupName = `win-radio-buttons-${instance.uid}`;
 const registeredItems = new Map();
 const registrationVersion = ref(0);
@@ -272,7 +293,7 @@ provide(radioButtonsGroupKey, {
 defineExpose({
   SelectedIndex: computed({ get: () => selectedIndexValue.value, set: (value) => select(Number(value), false) }),
   SelectedItem: computed({ get: () => selectedItemValue.value, set: selectItem }),
-  Header: resolvedHeader,
+  Header: resolvedHeader, HeaderTemplate:headerTemplate, ItemTemplate:itemTemplate,
   IsEnabled: resolvedIsEnabled
 });
 </script>

@@ -56,10 +56,12 @@
 <script>
 import { SliderHeaderProperty } from './inlineControlProperties';
 export { SliderHeaderProperty } from './inlineControlProperties';
-export default { Header: SliderHeaderProperty };
+import { createContentProperty } from './contentTemplateSupport';
+export default { Header: SliderHeaderProperty, HeaderTemplate: createContentProperty('Slider', 'HeaderTemplate') };
 </script>
 
 <script setup>
+import { isKeyboardFocusVisible } from './focusInput'
 import { useInteractionSound } from './useInteractionSound'
 const soundFocus = useInteractionSound().focus
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, unref, useAttrs, useSlots, watch } from 'vue';
@@ -70,14 +72,16 @@ import Border from './Border.vue';
 import Ellipse from './Ellipse.vue';
 import TextBlock from './TextBlock.vue';
 import ToolTip from './ToolTip.vue';
+import { xamlResourceDictionaryKey } from './Page.vue';
+import { contentPropertyNodes, resolveContentTemplate, renderContentTemplate } from './contentTemplateSupport';
 import { alignment, boolValue, cssLength, xamlThickness } from './layout';
-import { normalizeXamlNodes, resolveXamlHandler, resolveXamlResourceObject, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
+import { normalizeXamlNodes, resolveXamlHandler, resolveXamlResourceObject, resolveXamlValue, useXamlTargetValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
 
 defineOptions({ name: 'Slider', inheritAttrs: false });
 const props = defineProps({
   Value: { type: [Number, String], default: 0 }, Minimum: { type: [Number, String], default: 0 }, Maximum: { type: [Number, String], default: 100 },
   SmallChange: { type: [Number, String], default: 1 }, LargeChange: { type: [Number, String], default: 10 }, StepFrequency: { type: [Number, String], default: 1 },
-  Header: { type: [String, Number, Object], default: '' }, Orientation: { type: String, default: 'Horizontal' }, IsDirectionReversed: { type: [Boolean, String], default: false },
+  Header: { type: [String, Number, Object], default: '' }, HeaderTemplate: { type: null, default: undefined }, Orientation: { type: String, default: 'Horizontal' }, IsDirectionReversed: { type: [Boolean, String], default: false },
   TickFrequency: { type: [Number, String], default: 0 }, TickPlacement: { type: String, default: 'None' }, SnapsTo: { type: String, default: 'StepValues' },
   IsEnabled: { type: [Boolean, String], default: true }, IsThumbToolTipEnabled: { type: [Boolean, String], default: true }, ThumbToolTipValueConverter: { type: [String, Function, Object], default: null },
   Width: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' },
@@ -93,7 +97,11 @@ const attrs = useAttrs(), slots = useSlots(), instance = getCurrentInstance();
 const inheritedTheme = inject('winuiTheme', null);
 const value = input => resolveXamlValue(input, instance);
 const localProperties = reactive({});
-const property = name => name in localProperties ? localProperties[name] : value(props[name]);
+const publicPropertyNames = ['Minimum', 'Maximum', 'SmallChange', 'LargeChange', 'StepFrequency', 'TickFrequency', 'IsEnabled', 'IsThumbToolTipEnabled', 'Orientation', 'IsDirectionReversed', 'TickPlacement', 'Header', 'Width', 'Height'];
+const propertyBindings = Object.fromEntries([...publicPropertyNames, 'MinWidth', 'MinHeight', 'MaxWidth', 'MaxHeight'].map(name => [name, useXamlTargetValue(() => props[name], instance)]));
+const property = name => name in localProperties ? localProperties[name] : propertyBindings[name]?.value;
+const valueBinding = useXamlTargetValue(() => props.Value, instance);
+const snapsToBinding = useXamlTargetValue(() => props.SnapsTo, instance);
 const number = (input, fallback = 0) => Number.isFinite(Number(input)) ? Number(input) : fallback;
 const rootRef = ref(null), trackRef = ref(null), thumbRef = ref(null), thumbToolTipRef = ref(null);
 const intermediateValue = ref(null), localValue = ref(null), toolTipOpen = ref(false);
@@ -104,7 +112,7 @@ const measuredLength = ref(100), isRtl = ref(false);
 const minimum = computed(() => number(property('Minimum')));
 const maximum = computed(() => Math.max(minimum.value, number(property('Maximum'), 100)));
 const clamp = input => Math.max(minimum.value, Math.min(maximum.value, number(input, minimum.value)));
-const externalValue = computed(() => clamp(value(props.Value)));
+const externalValue = computed(() => clamp(valueBinding.value));
 const currentValue = computed(() => clamp(localValue.value ?? externalValue.value));
 const visualValue = computed(() => clamp(intermediateValue.value ?? currentValue.value));
 const orientation = computed(() => property('Orientation') === 'Vertical' ? 'Vertical' : 'Horizontal');
@@ -117,7 +125,7 @@ const physicalReversed = computed(() => orientation.value === 'Horizontal' ? hor
 const stepFrequency = computed(() => Math.max(0, number(property('StepFrequency'), 1)));
 const tickFrequency = computed(() => Math.max(0, number(property('TickFrequency'))));
 const tickPlacement = computed(() => String(property('TickPlacement')));
-const snapsTo = computed(() => localSnapsTo.value ?? value(props.SnapsTo));
+const snapsTo = computed(() => localSnapsTo.value ?? snapsToBinding.value);
 const snapsToTicks = computed(() => snapsTo.value === 'Ticks');
 const header = computed(() => property('Header') ?? '');
 const automationName = computed(() => value(attrs['AutomationProperties.Name']));
@@ -134,8 +142,10 @@ const headerNodes = computed(() => {
 });
 const hasHeaderElement = computed(() => headerNodes.value.length > 0);
 const headerIsComponent = computed(() => header.value && typeof header.value === 'object' && ('render' in header.value || 'setup' in header.value));
-const hasHeaderVisual = computed(() => hasHeaderElement.value || isVNode(header.value) || headerIsComponent.value);
-const HeaderOutlet = defineComponent({ setup: () => () => hasHeaderElement.value ? h(Fragment, headerNodes.value)
+const resources = inject(xamlResourceDictionaryKey, null);
+const headerTemplate = computed(() => contentPropertyNodes(slots.default?.() || [], 'HeaderTemplate') ?? resolveContentTemplate(props.HeaderTemplate, resources, instance));
+const hasHeaderVisual = computed(() => Boolean(headerTemplate.value) || hasHeaderElement.value || isVNode(header.value) || headerIsComponent.value);
+const HeaderOutlet = defineComponent({ setup: () => () => headerTemplate.value ? renderContentTemplate(headerTemplate.value, header.value, instance) : hasHeaderElement.value ? h(Fragment, headerNodes.value)
   : isVNode(header.value) ? h(Fragment, normalizeXamlNodes([header.value], instance)) : headerIsComponent.value ? h(header.value) : null });
 const theme = computed(() => ['Light', 'Dark'].includes(value(props.RequestedTheme)) ? String(value(props.RequestedTheme)).toLowerCase() : unref(inheritedTheme));
 const themeClass = computed(() => ['light', 'dark'].includes(theme.value) ? `win-theme-scope theme-${theme.value}` : '');
@@ -242,7 +252,7 @@ const onPointerEnter = event => { isPointerOver.value = event.pointerType !== 't
 const onPointerLeave = event => { isPointerOver.value = false; if (event.pointerType === 'touch' && !isPressed.value && !isKeyboardFocused.value) hideToolTip(); };
 const onThumbPointerEnter = event => { isThumbPointerOver.value = event.pointerType !== 'touch'; if (!isPressed.value && !isKeyboardFocused.value) showToolTip(event.pointerType === 'touch', event.pointerType === 'touch' ? 'touch' : 'mouse'); };
 const onThumbPointerLeave = () => { isThumbPointerOver.value = false; if (!isPressed.value && !isKeyboardFocused.value) hideToolTip(); };
-const onFocus = () => { if (trackRef.value?.matches(':focus-visible')) { isKeyboardFocused.value = true; showToolTip(true, 'keyboard'); } };
+const onFocus = () => { if (isKeyboardFocusVisible(trackRef.value)) { isKeyboardFocused.value = true; showToolTip(true, 'keyboard'); } };
 const onBlur = () => { isKeyboardFocused.value = false; hideToolTip(); };
 let pointerId = null, captureElement = null, grabOffset = 0;
 const updateFromPointer = event => {
@@ -337,8 +347,8 @@ const updateThumbState = async (animate = true) => {
 onMounted(() => { measure(); updateThumbState(false); resizeObserver = new ResizeObserver(measure); resizeObserver.observe(trackRef.value); });
 onBeforeUnmount(() => { finishPointer(); resizeObserver?.disconnect(); thumbAnimationSequence++; thumbAnimation?.cancel(); });
 watch(thumbState, () => updateThumbState());
-watch(externalValue, next => { localValue.value = next; }, { immediate: true });
-watch(() => value(props.SnapsTo), () => { localSnapsTo.value = null; });
+watch([valueBinding.bindingState, externalValue], ([,next]) => { localValue.value = next; }, { immediate: true });
+watch(snapsToBinding.bindingState, () => { localSnapsTo.value = null; });
 watch([minimum, maximum], () => { if (currentValue.value !== localValue.value) publishValue(currentValue.value); });
 watch([orientation, reversed, () => value(props.FlowDirection)], () => { finishPointer(); nextTick(measure); });
 watch(isEnabled, enabled => { if (!enabled) { finishPointer(); isPointerOver.value = false; isThumbPointerOver.value = false; isKeyboardFocused.value = false; } });
@@ -346,9 +356,9 @@ watch(isToolTipEnabled, enabled => { if (!enabled) hideToolTip(); });
 watch([visualValue, toolTipContent], () => { if (toolTipOpen.value) nextTick(() => thumbToolTipRef.value?.updatePosition?.()); });
 const Value = computed({ get: () => currentValue.value, set: publishValue });
 const publicProperties = {};
-for (const name of ['Minimum', 'Maximum', 'SmallChange', 'LargeChange', 'StepFrequency', 'TickFrequency', 'IsEnabled', 'IsThumbToolTipEnabled', 'Orientation', 'IsDirectionReversed', 'TickPlacement', 'Header', 'Width', 'Height']) {
+for (const name of publicPropertyNames) {
   publicProperties[name] = computed({ get: () => property(name), set: input => { localProperties[name] = value(input); updateXamlBinding(props[name], localProperties[name], instance); emit(`update:${name}`, localProperties[name]); } });
-  watch(() => value(props[name]), () => { delete localProperties[name]; });
+  watch(propertyBindings[name].bindingState, () => { delete localProperties[name]; });
 }
 const SnapsTo = computed({ get: () => snapsTo.value, set: input => { localSnapsTo.value = input === 'Ticks' ? 'Ticks' : 'StepValues'; updateXamlBinding(props.SnapsTo, localSnapsTo.value, instance); emit('update:SnapsTo', localSnapsTo.value); } });
 const Focus = focusState => { if (!isEnabled.value) return false; trackRef.value?.focus({ preventScroll: true }); isKeyboardFocused.value = focusState === 'Keyboard'; if (isKeyboardFocused.value) showToolTip(true, 'keyboard'); return true; };

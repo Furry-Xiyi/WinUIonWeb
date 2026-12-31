@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+import vue from '@vitejs/plugin-vue'
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+const server = await createServer({configFile:false,plugins:[vue()],server:{host:'127.0.0.1',port:0,watch:{ignored:['**/.vs/**']}},optimizeDeps:{include:['vue']}})
+await server.listen()
+let browser
+try {
+  browser=await chromium.launch({channel:'msedge',headless:true})
+  const page=await browser.newPage({viewport:{width:1024,height:768}})
+  const errors=[]
+  page.on('pageerror', error=>errors.push(error.message))
+  await page.goto('http://127.0.0.1:'+server.httpServer.address().port+'/scripts/unified-expander-fixture.html',{waitUntil:'domcontentloaded',timeout:120000})
+  await page.locator('#header-button').waitFor({timeout:60000})
+  assert.equal(await page.locator('#main .win-expander-header-controls #header-button').count(),1)
+  assert.equal(await page.locator('#main .win-expander-header #icon').count(),1)
+  assert.equal(await page.locator('#main .win-expander-header').getAttribute('aria-expanded'),'false')
+  assert.equal(await page.locator('#main .win-expander-header').getAttribute('aria-label'),'Heading')
+  assert.equal(await page.locator('#main').evaluate(e=>e.offsetHeight),68)
+  assert.equal(await page.locator('#source > .win-expander-header').evaluate(e=>e.offsetHeight),68)
+  const controlled=await page.locator('#main .win-expander-header').getAttribute('aria-controls')
+  assert.equal(await page.locator('#main .win-expander-grid').getAttribute('id'),controlled)
+  await page.locator('#header-button').click()
+  assert.equal(await page.locator('#counts').textContent(),'false,0,0,1,0')
+  await page.locator('#main .win-expander-header').focus()
+  await page.keyboard.press('Enter')
+  await page.locator('#items-header').waitFor()
+  assert.equal(await page.locator('#counts').textContent(),'true,1,0,1,0')
+  assert.equal(await page.locator('#main .win-settings-expander-items').textContent(),'Header before itemsFirstItem buttonSecondFooter')
+  const nestedGeometry=await page.locator('#main .win-settings-card').evaluateAll(cards=>({gaps:cards.slice(1).map((el,i)=>el.getBoundingClientRect().top-cards[i].getBoundingClientRect().bottom),margins:cards.map(el=>getComputedStyle(el).marginBottom),radii:cards.map(el=>getComputedStyle(el.querySelector('.win-settings-card-surface')).borderRadius)}))
+  assert.deepEqual(nestedGeometry,{gaps:[0],margins:['0px','0px'],radii:['0px','0px']})
+  await page.locator('#item-button').click()
+  assert.equal(await page.locator('#counts').textContent(),'true,1,0,1,1')
+  await page.locator('#program').click()
+  assert.equal(await page.locator('#counts').textContent(),'false,1,1,1,1')
+  assert.equal(await page.locator('#source .win-settings-expander-item').count(),2)
+  assert.match(await page.locator('#source').textContent(),/One.*Two/)
+  assert.equal(await page.locator('#source .win-settings-card').first().evaluate(e=>e.style.minHeight),'63px')
+  assert.match(await page.locator('#factory').textContent(),/Factory One.*Factory Two/)
+  await page.locator('#add').click()
+  assert.equal(await page.locator('#source .win-settings-expander-item').count(),3)
+  assert.match(await page.locator('#source').textContent(),/New/)
+  assert.equal(await page.locator('#bare .win-expander-header-controls #bare-button').count(),1)
+  await page.locator('#enable').click()
+  assert.equal(await page.locator('#bare .win-expander-header').getAttribute('aria-disabled'),'true')
+  assert.equal(await page.locator('#bare .win-settings-expander-items').getAttribute('inert'),'')
+  const nested = page.locator('#nested-expander > .win-expander-header')
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({width,height:768})
+    assert.equal(await page.locator('#nested-expander').evaluate(e=>e.offsetHeight),50)
+    assert.equal(await page.locator('#source > .win-expander-header').evaluate(e=>e.offsetHeight),68)
+    const corners = () => nested.evaluate(e => {const c=getComputedStyle(e);return [c.borderTopLeftRadius,c.borderTopRightRadius,c.borderBottomRightRadius,c.borderBottomLeftRadius,c.display]})
+    assert.deepEqual(await corners(), ['4px','4px','4px','4px','flex'])
+    await nested.click(); await page.waitForTimeout(360)
+    assert.deepEqual(await corners(), ['4px','4px','0px','0px','flex'])
+    await nested.click(); await page.waitForTimeout(220)
+    assert.deepEqual(await corners(), ['4px','4px','4px','4px','flex'])
+  }
+  assert.deepEqual(errors,[])
+  console.log('Unified Expander HeaderControls/Items nesting, events, templates, selector/factory, reactive source, keyboard and disabled behavior passed.')
+} finally { await browser?.close(); await server.close() }
+
+

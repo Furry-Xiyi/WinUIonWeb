@@ -7,7 +7,7 @@ const fixture = 'virtual:control-sound-test'
 const html = '<!doctype html><html><body><div id="root"></div><script type="module" src="/@id/' + fixture + '"></script></body></html>'
 const harness = `
 import { createApp, h, ref } from 'vue'
-import WinUIOnWeb, { Button, ToggleSwitch, CheckBox, ComboBox, Flyout, ContentDialog, FlipView, DatePicker, TimePicker, CalendarDatePicker, Expander, MenuFlyout, ElementSoundPlayer, ElementSoundPlayerState } from '/src/index.ts'
+import WinUIOnWeb, { StackPanel, Button, ToggleSwitch, CheckBox, ComboBox, Flyout, CommandBarFlyout, AppBarButton, ContentDialog, FlipView, DatePicker, TimePicker, CalendarDatePicker, Expander, MenuFlyout, ElementSoundPlayer, ElementSoundPlayerState } from '/src/index.ts'
 import { MenuFlyoutItem } from '/src/runtime.ts'
 const dialog = ref(null)
 const flyout = ref(null)
@@ -15,6 +15,7 @@ const menu = ref(null)
 const combo = ref(null)
 const flip = ref(null)
 const toggle = ref(null)
+const commandFlyout = ref(null)
 const makeButton = (Content, extra = {}, slots) => h(Button, { Content, ...extra }, slots)
 const app = createApp({
   setup() {
@@ -24,6 +25,9 @@ const app = createApp({
       setToggle() { toggle.value.IsOn = true },
       resetFlip() { flip.value.SelectedIndex = 0 },
       dismissDialog() { dialog.value.Hide() },
+      setFlyoutMode(which,mode) { (which==='flyout'?flyout:commandFlyout).value.ElementSoundMode=mode },
+      showFlyout(which) { (which==='flyout'?flyout:commandFlyout).value.ShowAt(document.getElementById('blank')) },
+      hideFlyout(which) { (which==='flyout'?flyout:commandFlyout).value.Hide(false) },
     })
     return () => [
       makeButton('Click me'),
@@ -32,6 +36,7 @@ const app = createApp({
       makeButton('Disabled', { IsEnabled: false }),
       makeButton('Open flyout', { onClick: (sender) => flyout.value.ShowAt(sender.Element) }),
       h(Flyout, { ref: flyout }, { default: () => h('div', 'Flyout content') }),
+      h(CommandBarFlyout,{ref:commandFlyout,AlwaysExpanded:true,AllowFocusOnInteraction:false},{default:()=>h(AppBarButton,{Label:'Command',Icon:'Accept'})}),
       makeButton('Open dialog', { onClick: () => dialog.value.ShowAsync() }),
       h(ContentDialog, { Title: 'Test dialog', CloseButtonText: 'Dismiss dialog', ref: dialog }),
       h(ToggleSwitch, { ref: toggle, OffContent: 'Switch Off', OnContent: 'Switch On' }),
@@ -44,6 +49,7 @@ const app = createApp({
       h(Expander, { Header: 'Expand me', Content: 'Expanded text' }),
       makeButton('Open menu', { onClick: (sender) => menu.value.ShowAt(sender.Element) }),
       h(MenuFlyout, { ref: menu }, { default: () => h(MenuFlyoutItem, { Text: 'Run command' }) }),
+      h(StackPanel,{ElementSoundMode:'Off'},{default:()=>[makeButton('Inherited silent'),makeButton('Explicit audible',{ElementSoundMode:'Default'})]}),
       h('div', { id: 'blank', tabindex: 0 }, 'Blank'),
     ]
   }
@@ -110,6 +116,16 @@ try {
   await action(() => page.getByRole('checkbox').click(), 48978)
   await action(() => page.locator('.win-combo-box button').first().click(), 79024)
   await action(() => page.keyboard.press('Escape'), 61358)
+  for (const which of ['flyout','command']) {
+    await page.evaluate(which=>window.setFlyoutMode(which,'Off'),which)
+    await action(()=>page.evaluate(which=>window.showFlyout(which),which),null)
+    await action(()=>page.evaluate(which=>window.hideFlyout(which),which),null)
+    await page.waitForTimeout(250)
+    await page.evaluate(which=>window.setFlyoutMode(which,'Default'),which)
+    await action(()=>page.evaluate(which=>window.showFlyout(which),which),79024)
+    await action(()=>page.evaluate(which=>window.hideFlyout(which),which),61358)
+    await page.waitForTimeout(250)
+  }
   await action(() => button('Open flyout').click(), 79024)
   await action(() => page.keyboard.press('Escape'), 61358)
   await action(() => button('Open dialog').click(), 79024)
@@ -124,6 +140,8 @@ try {
   await action(() => page.locator('.win-expander-header').click(), 48978)
   await action(() => button('Open menu').click(), 79024)
   await action(() => page.getByRole('menuitem', { name: 'Run command' }).press('Enter'), 61358)
+  await action(() => button('Inherited silent').click(), null)
+  await action(() => button('Explicit audible').click(), 48978)
   await action(() => page.evaluate(() => window.soundOff()), null)
   await action(() => button('Click me').click(), null)
   assert.deepEqual(errors, [])

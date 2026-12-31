@@ -20,6 +20,10 @@
       v-acrylic-brush="backgroundStyle"
       :style="backgroundStyle"
       @pointerenter="onPointerEnter"
+      @pointerdown="onPointerEnter"
+      @pointerup="onPointerRelease"
+      @pointercancel="onPointerLeave"
+      @lostpointercapture="onPointerRelease"
       @pointerleave="onPointerLeave">
       <div class="win-textbox-focus-border" aria-hidden="true"></div>
       <div class="win-textbox-content">
@@ -36,6 +40,8 @@
             IsHorizontalScrollChainingEnabled="{x:Bind ScrollSettings.IsHorizontalScrollChainingEnabled, Mode=OneWay}"
             IsVerticalScrollChainingEnabled="{x:Bind ScrollSettings.IsVerticalScrollChainingEnabled, Mode=OneWay}"
             IsDeferredScrollingEnabled="{x:Bind ScrollSettings.IsDeferredScrollingEnabled, Mode=OneWay}"
+            BringIntoViewOnFocusChange="{x:Bind ScrollSettings.BringIntoViewOnFocusChange, Mode=OneWay}"
+            IsScrollInertiaEnabled="{x:Bind ScrollSettings.IsScrollInertiaEnabled, Mode=OneWay}"
             IsEnabled="{x:Bind TextBoxScrollEnabled, Mode=OneWay}"
             ZoomMode="Disabled"
             IsTabStop="False">
@@ -51,6 +57,7 @@
             :maxlength="props.MaxLength > 0 ? props.MaxLength : undefined"
             :spellcheck="props.IsSpellCheckEnabled"
             :inputmode="inputMode"
+            :dir="readingDirection"
             :autocomplete="props.IsTextPredictionEnabled ? 'on' : 'off'"
             :autocapitalize="textPredictionAttr"
             :autocorrect="textPredictionAttr"
@@ -87,6 +94,7 @@
             :maxlength="props.MaxLength > 0 ? props.MaxLength : undefined"
             :spellcheck="props.IsSpellCheckEnabled"
             :inputmode="inputMode"
+            :dir="readingDirection"
             :autocomplete="props.IsTextPredictionEnabled ? 'on' : 'off'"
             :autocapitalize="textPredictionAttr"
             :autocorrect="textPredictionAttr"
@@ -150,13 +158,14 @@
 
 <script lang="ts">
 import { brushProperty } from './brushProperties';
+import { textProperty, readTextProperty } from './xamlTextProperty';
 const textBoxProperty = (name: string) => defineComponent({ name: `TextBox.${name}`, __textInputProperty: name, setup: () => () => null });
 export const TextBoxHeader = textBoxProperty('Header');
 export const TextBoxHeaderTemplate = textBoxProperty('HeaderTemplate');
 export const TextBoxDescription = textBoxProperty('Description');
 export const TextBoxContextFlyout = textBoxProperty('ContextFlyout');
 export const TextBoxSelectionFlyout = textBoxProperty('SelectionFlyout');
-export default { Background: brushProperty('TextBox', 'Background'), Header: TextBoxHeader, HeaderTemplate: TextBoxHeaderTemplate, Description: TextBoxDescription, ContextFlyout: TextBoxContextFlyout, SelectionFlyout: TextBoxSelectionFlyout };
+export default { Text: textProperty('TextBox','Text'), TextProperty: 'Text' as const, Background: brushProperty('TextBox', 'Background'), Header: TextBoxHeader, HeaderTemplate: TextBoxHeaderTemplate, Description: TextBoxDescription, ContextFlyout: TextBoxContextFlyout, SelectionFlyout: TextBoxSelectionFlyout };
 </script>
 
 <script setup lang="ts">
@@ -165,10 +174,10 @@ import { cloneVNode, computed, defineComponent, Fragment, h, getCurrentInstance,
 import type { CSSProperties } from 'vue';
 import { textCommandFlyout } from './textCommandFlyout';
 import { useI18n } from './i18n/index';
-import { eventNames, normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlScopeKey } from './xamlRuntime';
+import { eventNames, normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, useXamlTargetValue, bindingOwner, sameXamlBindingInput, xamlBindingUpdateMode, xamlScopeKey } from './xamlRuntime';
 import { textInputTemplateKey } from './textInputTemplate';
 import { candidateWindowHost, observeCandidateWindow } from './candidateWindow';
-import { alignment, cssLength, xamlThickness } from './layout';
+import { alignment, cssLength, xamlThickness, xamlCornerRadius } from './layout';
 import ScrollViewer from './ScrollViewer.vue';
 import { scrollViewerTemplateBindings } from './scrollViewerTemplateBindings';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
@@ -244,11 +253,14 @@ const rawProps = withDefaults(defineProps<{
   MaxLength?: number | string;
   TextWrapping?: TextWrapping | XamlExpression;
   TextAlignment?: TextAlignment | XamlExpression;
+  HorizontalTextAlignment?: TextAlignment | XamlExpression;
+  TextReadingOrder?: 'UseFlowDirection' | 'DetectFromContent' | 'Default' | XamlExpression;
   IsSpellCheckEnabled?: boolean | string;
   IsTextPredictionEnabled?: boolean | string;
   InputScope?: string;
   CharacterCasing?: CharacterCasing | XamlExpression;
   SelectionHighlightColor?: string;
+  SelectionHighlightColorWhenNotFocused?: string;
   DesiredCandidateWindowAlignment?: CandidateWindowAlignment | XamlExpression;
   IsColorFontEnabled?: boolean | string;
   PreventKeyboardDisplayOnProgrammaticFocus?: boolean | string;
@@ -258,7 +270,7 @@ const rawProps = withDefaults(defineProps<{
   FontStyle?: string;
   FontWeight?: number | string;
   Foreground?: string;
-  Background?: string;
+  Background?: string | object;
   BorderBrush?: string;
   BorderThickness?: number | string;
   Padding?: number | string;
@@ -286,11 +298,13 @@ const rawProps = withDefaults(defineProps<{
   MaxLength: 0,
   TextWrapping: 'NoWrap',
   TextAlignment: 'Left',
+  TextReadingOrder: 'DetectFromContent',
   IsSpellCheckEnabled: true,
   IsTextPredictionEnabled: true,
   InputScope: 'Default',
   CharacterCasing: 'Normal',
   SelectionHighlightColor: '',
+  SelectionHighlightColorWhenNotFocused: '',
   DesiredCandidateWindowAlignment: 'Default',
   IsColorFontEnabled: true,
   PreventKeyboardDisplayOnProgrammaticFocus: false,
@@ -320,14 +334,18 @@ type BooleanProperty = 'AcceptsReturn' | 'IsReadOnly' | 'IsEnabled' | 'ShowDelet
 type ResolvedTextBoxProps = Omit<typeof rawProps, BooleanProperty | 'MaxLength' | 'CharacterSpacing' | 'TextWrapping' | 'TextAlignment' | 'CharacterCasing' | 'DesiredCandidateWindowAlignment'> & Record<BooleanProperty, boolean> & { MaxLength: number; CharacterSpacing: number; TextWrapping: TextWrapping; TextAlignment: TextAlignment; CharacterCasing: CharacterCasing; DesiredCandidateWindowAlignment: CandidateWindowAlignment };
 const props = new Proxy(rawProps, { get: (target, property) => typeof property === 'string' && property in propertyOverrides.value
   ? propertyOverrides.value[property] : resolveXamlValue(Reflect.get(target, property), instance) }) as ResolvedTextBoxProps;
-const resolvedHeader = computed(() => resolveXamlValue(props.Header, instance));
-const resolvedDescription = computed(() => resolveXamlValue(props.Description, instance));
+const propertyInput = (name: keyof typeof rawProps) => name in propertyOverrides.value ? propertyOverrides.value[name] : rawProps[name];
+const resolvedHeader = useXamlTargetValue(() => propertyInput("Header"), instance);
+const resolvedDescription = useXamlTargetValue(() => propertyInput("Description"), instance);
 const automationName = computed(() => {
   const value = resolveXamlValue(attrs['AutomationProperties.Name'], instance) || resolvedHeader.value;
   return value === null || value === undefined ? undefined : String(value);
 });
+const textInput = computed((previous: unknown) => { const next=readTextProperty(slots.default?.() ?? [], 'Text', propertyInput('Text')); return sameXamlBindingInput(previous,next)?previous:next; });
+const textSource = useXamlTargetValue(() => textInput.value, instance);
+const editOwner = computed(() => bindingOwner(textInput.value, instance));
 const resolvedText = computed(() => {
-  const value = resolveXamlValue(props.Text, instance);
+  const value = textSource.value;
   return value === undefined || value === null ? '' : String(value);
 });
 
@@ -444,9 +462,14 @@ const inputMode = computed(() => {
 
 const textPredictionAttr = computed(() => (props.IsTextPredictionEnabled ? 'on' : 'off'));
 
-const resolvedTextAlign = computed(() => {
-  return (props.TextAlignment || 'Left').toLowerCase();
-});
+// Both WinUI alignment properties are aliases. Honor declaration order on
+// initialization and the most recently updated property thereafter.
+const alignmentOrder = Object.keys(instance?.vnode.props ?? {}).filter(name => name === 'TextAlignment' || name === 'HorizontalTextAlignment');
+const alignmentSource = ref(alignmentOrder.at(-1) ?? 'TextAlignment');
+watch(() => props.TextAlignment, () => { alignmentSource.value = 'TextAlignment'; }, { flush: 'sync' });
+watch(() => props.HorizontalTextAlignment, () => { alignmentSource.value = 'HorizontalTextAlignment'; }, { flush: 'sync' });
+const resolvedTextAlign = computed(() => String(alignmentSource.value === 'HorizontalTextAlignment' ? props.HorizontalTextAlignment ?? props.TextAlignment ?? 'Left' : props.TextAlignment ?? 'Left').toLowerCase());
+const readingDirection = computed(() => props.TextReadingOrder === 'UseFlowDirection' || props.TextReadingOrder === 'Default' ? undefined : 'auto');
 
 const cssSize = (value: number | string | undefined) => {
   if (value === undefined || value === '') return undefined;
@@ -457,16 +480,19 @@ const rootStyle = computed<CSSProperties & Record<string, string | number | unde
   const style: CSSProperties & Record<string, string | number | undefined> = {};
   if (props.Padding !== '') style['--textbox-padding'] = xamlThickness(props.Padding);
   style['--textbox-natural-width'] = `${naturalFieldWidth.value}px`;
-  style['--textbox-radius'] = cssSize(props.CornerRadius);
-  style['--textbox-border-thickness'] = xamlThickness(props.BorderThickness);
-  const border = String(props.BorderThickness).split(',').map(value => Number.parseFloat(value) || 0);
+  style['--textbox-radius'] = xamlCornerRadius(resolveXamlValue(props.CornerRadius, instance));
+  style['--textbox-border-thickness'] = xamlThickness(resolveXamlValue(props.BorderThickness, instance));
+  const border = String(resolveXamlValue(props.BorderThickness, instance)).split(',').map(value => Number.parseFloat(value) || 0);
   style['--textbox-helper-margin-top'] = `${-(border[1] ?? border[0] ?? 1)}px`;
   style['--textbox-helper-margin-bottom'] = `${-(border[3] ?? border[1] ?? border[0] ?? 1)}px`;
   style['--textbox-helper-margin-right'] = `${-(border[2] ?? border[0] ?? 1)}px`;
-  if (props.BorderBrush) style['--textbox-border-override'] = props.BorderBrush;
+  style['--textbox-helper-margin-left'] = `${-(border[0] ?? 1)}px`;
+  if (props.BorderBrush) style['--textbox-border-override'] = String(resolveXamlValue(props.BorderBrush, instance));
   if (props.PlaceholderForeground) style['--textbox-placeholder-foreground-override'] = props.PlaceholderForeground;
   const selectionBrush = resolveXamlValue(props.SelectionHighlightColor, instance);
   if (typeof selectionBrush === 'string' && selectionBrush) style['--textbox-selection-background'] = selectionBrush;
+  const inactiveSelectionBrush = resolveXamlValue(props.SelectionHighlightColorWhenNotFocused, instance);
+  if (typeof inactiveSelectionBrush === 'string' && inactiveSelectionBrush) style['--textbox-selection-inactive-background'] = inactiveSelectionBrush;
   if (props.Width !== '') style.width = cssSize(props.Width);
   if (props.Height !== '') style.height = cssSize(props.Height);
   if (props.Margin !== '') style.margin = xamlThickness(props.Margin);
@@ -542,7 +568,20 @@ const pushUndo = (previousText: string) => {
   redoStack.value = [];
 };
 
-const emitTextValue = (value: string, _reason: 'UserInput' | 'ProgrammaticChange', options: { undo?: boolean } = {}) => {
+let pendingTextSourceWrite = false;
+let pendingOwner: unknown;
+let pendingExpression: unknown;
+const clearPendingWrite = () => {
+  pendingTextSourceWrite = false;
+  pendingOwner = pendingExpression = undefined;
+};
+const textBindingMode = () => xamlBindingUpdateMode(textInput.value, instance);
+const commitTextSource = () => {
+  const valid = pendingTextSourceWrite && sameXamlBindingInput(pendingExpression,textInput.value) && pendingOwner === editOwner.value;
+  clearPendingWrite();
+  if (valid) updateXamlBinding(textInput.value, currentText.value, instance);
+};
+const emitTextValue = (value: string, _reason: 'UserInput' | 'ProgrammaticChange', options: { undo?: boolean; fromSource?: boolean } = {}) => {
   const previous = currentText.value;
   if (previous === value) return;
   if (options.undo) pushUndo(previous);
@@ -550,7 +589,14 @@ const emitTextValue = (value: string, _reason: 'UserInput' | 'ProgrammaticChange
   localText.value = value;
   dispatch('TextChanging', { IsContentChanging: true });
   emit('update:Text', value);
-  updateXamlBinding(rawProps.Text, value, instance);
+  const binding = textBindingMode();
+  if (options.fromSource) clearPendingWrite();
+  else if (binding?.twoWay && binding.trigger !== 'PropertyChanged') {
+    pendingTextSourceWrite = true;
+    pendingOwner = editOwner.value;
+    pendingExpression = textInput.value;
+    if (binding.trigger !== 'Explicit' && !isFocused.value) commitTextSource();
+  } else updateXamlBinding(textInput.value, value, instance);
   dispatch('TextChanged');
 };
 
@@ -615,10 +661,17 @@ const scheduleCaretIntoView = () => {
   });
 };
 
-watch(resolvedText, value => {
+watch([textSource.bindingState, editOwner, textInput], ([,owner,expression], [,oldOwner,oldExpression]) => {
+  const value = resolvedText.value;
+  clearPendingWrite();
+  if (owner !== oldOwner || (!sameXamlBindingInput(expression,oldExpression) && (xamlBindingUpdateMode(expression, instance) || xamlBindingUpdateMode(oldExpression, instance)))) {
+    undoStack.value = [];
+    redoStack.value = [];
+    pendingCompositionText = undefined;
+  }
   if (isComposing.value) { pendingCompositionText = value; return; }
   if (localText.value !== value) {
-    emitTextValue(value, 'ProgrammaticChange');
+    emitTextValue(value, 'ProgrammaticChange', { fromSource: true });
   }
   void nextTick(resizeTextarea);
 });
@@ -680,6 +733,7 @@ const onBlur = () => {
   if (!isFocused.value) return;
   isFocused.value = false;
   requestCandidateWindowAlignment('Default');
+  if (pendingTextSourceWrite && textBindingMode()?.trigger !== 'Explicit') commitTextSource();
   dispatch('LostFocus');
 };
 
@@ -785,10 +839,10 @@ const onCompositionEnd = () => {
   clearCandidateWindow();
   const pending = pendingCompositionText;
   pendingCompositionText = undefined;
-  if (fieldRef.value) onInput({ target: fieldRef.value } as unknown as Event);
-  if (pending !== undefined && pending !== currentText.value) {
-    emitTextValue(pending, 'ProgrammaticChange');
-  }
+  if (pending !== undefined) {
+    if (fieldRef.value) fieldRef.value.value = pending;
+    emitTextValue(pending, 'ProgrammaticChange', { fromSource: true });
+  } else if (fieldRef.value) onInput({ target: fieldRef.value } as unknown as Event);
   dispatch('TextCompositionEnded');
 };
 
@@ -800,7 +854,11 @@ watch(() => props.DesiredCandidateWindowAlignment, () => {
 });
 
 const onPointerEnter = (event: PointerEvent) => {
-  isHovered.value = isHoverPointer(event);
+  isHovered.value = !isDisabled.value && (isHoverPointer(event) || event.type === 'pointerdown');
+};
+
+const onPointerRelease = (event: PointerEvent) => {
+  if (!isHoverPointer(event)) isHovered.value = false;
 };
 
 const onPointerLeave = () => {
@@ -1200,7 +1258,20 @@ onBeforeUnmount(() => {
 });
 
 defineExpose({
+  GetBindingExpression(property: string) {
+    const mode = textBindingMode();
+    if (property !== 'Text' || !mode?.runtimeBinding) return null;
+    const binding = textInput.value;
+    const owner = editOwner.value;
+    return { UpdateSource: () => {
+      if (sameXamlBindingInput(textInput.value,binding) && editOwner.value === owner && mode.twoWay) commitTextSource();
+    } };
+  },
   get Element() { return fieldRef.value; },
+  get HorizontalTextAlignment() { return (resolvedTextAlign.value[0]?.toUpperCase() + resolvedTextAlign.value.slice(1)) as TextAlignment; },
+  set HorizontalTextAlignment(value: TextAlignment) { propertyOverrides.value.HorizontalTextAlignment = value; alignmentSource.value = 'HorizontalTextAlignment'; },
+  get TextAlignment() { return (resolvedTextAlign.value[0]?.toUpperCase() + resolvedTextAlign.value.slice(1)) as TextAlignment; },
+  set TextAlignment(value: TextAlignment) { propertyOverrides.value.TextAlignment = value; alignmentSource.value = 'TextAlignment'; },
   get IsEnabled() { return props.IsEnabled; }, set IsEnabled(value: boolean) { propertyOverrides.value.IsEnabled = value; },
   get IsReadOnly() { return props.IsReadOnly; }, set IsReadOnly(value: boolean) { propertyOverrides.value.IsReadOnly = value; },
   get AcceptsReturn() { return props.AcceptsReturn; }, set AcceptsReturn(value: boolean) { propertyOverrides.value.AcceptsReturn = value; },
@@ -1258,8 +1329,7 @@ defineExpose({
   --textbox-background-pressed: var(--ControlFillColorTertiaryBrush);
   --textbox-background-focused: var(--TextControlBackgroundFocused);
   --textbox-background-disabled: var(--TextControlBackgroundDisabled);
-  --textbox-border-top: var(--textbox-border-override, var(--ControlStrokeColorDefaultBrush));
-  --textbox-border-bottom: var(--textbox-border-override, var(--ControlStrongStrokeColorDefaultBrush));
+  --textbox-border-normal: var(--textbox-border-override, var(--TextControlBorderBrush));
   --textbox-border-focused: var(--TextControlBorderBrushFocused);
   --textbox-foreground: var(--TextControlForeground);
   --textbox-foreground-pointer-over: var(--TextControlForegroundPointerOver);
@@ -1299,45 +1369,42 @@ defineExpose({
   min-height: var(--TextControlThemeMinHeight, 32px);
   overflow: visible;
   background: var(--textbox-background);
-  border: solid var(--textbox-border-top);
+  border: solid transparent;
   border-width: var(--textbox-border-thickness, 1px);
-  border-bottom-color: var(--textbox-border-bottom);
+  background-clip: padding-box;
   border-radius: var(--textbox-radius, 4px);
   box-shadow: inset 0 0 0 transparent;
   box-sizing: border-box;
   flex: 1 1 auto;
 }
 
+/* Paint the actual XAML brush into the whole rounded stroke mask.
+   The bottom contrast color is an absolute 1–2px gradient, not a CSS
+   bottom-edge color extending around the entire corner arc. */
 .win-textbox-focus-border {
   position: absolute;
-  inset: -1px;
+  inset: var(--textbox-helper-margin-top,-1px) var(--textbox-helper-margin-right,-1px) var(--textbox-helper-margin-bottom,-1px) var(--textbox-helper-margin-left,-1px);
   z-index: 4;
-  display: none;
-  overflow: hidden;
+  box-sizing: border-box;
+  padding: var(--textbox-border-thickness,1px);
+  background: var(--textbox-border-normal);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
   pointer-events: none;
   border-radius: inherit;
 }
 
-.win-textbox-focus-border::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--textbox-border-focused);
-}
-
 .win-textbox.is-hovered:not(.is-disabled) .win-textbox-border {
-  background: var(--textbox-background-pointer-over);
+  background: var(--textbox-background-pointer-over) padding-box;
 }
 
 .win-textbox.is-focused:not(.is-disabled) .win-textbox-border {
-  background: var(--textbox-background-focused);
+  background: var(--textbox-background-focused) padding-box;
 }
 
 .win-textbox.is-focused:not(.is-disabled) .win-textbox-focus-border {
-  display: block;
+  background: var(--textbox-border-focused);
+  padding-bottom: max(2px,calc(-1 * var(--textbox-helper-margin-bottom,-1px)));
 }
 
 .win-textbox-content {
@@ -1538,8 +1605,8 @@ defineExpose({
   .win-textbox-field::selection { background-color: Highlight; color: HighlightText; }
 }
 
-.win-textbox:not(.is-focused) :deep(.win-textbox-field::selection) {
-  background-color: transparent;
+ .win-textbox:not(.is-focused) :deep(.win-textbox-field::selection) {
+  background-color: var(--textbox-selection-inactive-background, transparent);
   color: inherit;
 }
 
@@ -1555,8 +1622,10 @@ defineExpose({
 }
 
 .win-textbox.is-disabled .win-textbox-border {
-  background: var(--textbox-background-disabled);
-  border-color: var(--textbox-border-override, var(--TextControlBorderBrushDisabled));
+  background: var(--textbox-background-disabled) padding-box;
+}
+.win-textbox.is-disabled .win-textbox-focus-border {
+  background: var(--textbox-border-override, var(--TextControlBorderBrushDisabled));
 }
 
 .win-textbox.is-disabled .win-textbox-header,
@@ -1567,5 +1636,8 @@ defineExpose({
 
 .win-textbox.is-disabled .win-textbox-field::placeholder {
   color: var(--textbox-placeholder-foreground-disabled);
+}
+@media (forced-colors: active) {
+  .win-textbox-focus-border { forced-color-adjust: none; }
 }
 </style>

@@ -5,7 +5,7 @@ import MenuFlyout from './MenuFlyout.vue';
 import { getVNodeChildren } from './CollectionProperties';
 import { frameworkLayoutStyle } from './frameworkLayout';
 import { materializeXamlVNode, normalizeXamlNodes, resolveXamlValue, updateXamlBinding } from './xamlRuntime';
-import { menuBarContextKey, menuBarFlyoutNavigationKey, menuBarFlyoutEnabledKey, type MenuBarItemController } from './menuBarContext';
+import { menuBarAccessKeyScopeKey, menuBarContextKey, menuBarFlyoutNavigationKey, menuBarFlyoutEnabledKey, type MenuBarItemController } from './menuBarContext';
 
 export const MenuBarItemItemsProperty = defineComponent({
   name: 'MenuBarItem.Items',
@@ -93,6 +93,7 @@ const MenuBarItem = defineComponent({
       },
     };
     expose(api);
+    provide(menuBarAccessKeyScopeKey,()=>element.value);
     provide(menuBarFlyoutNavigationKey, event => context?.onFlyoutKeyDown(controller, event));
     provide(menuBarFlyoutEnabledKey, () => enabled.value && visible.value);
 

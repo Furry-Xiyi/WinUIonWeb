@@ -10,8 +10,7 @@
     <div
       v-for="index in renderedIndices"
       :key="itemKey(items[index], index)"
-      class="win-items-repeater-element"
-      :class="{ 'is-realized': isRealized(index) }"
+      class="win-items-repeater-element is-realized"
       :data-index="index"
       :style="elementStyle(index)"
       @focusin="onGettingFocus"
@@ -22,11 +21,12 @@
 </template>
 
 <script>
-import { CollectionItemTemplate, CollectionLayout } from './CollectionProperties'
+import { CollectionItemTemplate, CollectionLayout, CollectionItemTransitionProvider } from './CollectionProperties'
 
 export default {
   ItemTemplate: CollectionItemTemplate,
-  Layout: CollectionLayout
+  Layout: CollectionLayout,
+  ItemTransitionProvider: CollectionItemTransitionProvider
 }
 </script>
 
@@ -56,6 +56,7 @@ import { vAcrylicBrush } from './acrylicBrushVisual';
 import { getCollectionProperty, getLayoutDescriptor, getVNodeChildren } from './CollectionProperties';
 import { xamlResourceDictionaryKey } from './Page.vue';
 import { computeRepeaterLayout, measureBoxFor, normalizeLayoutKind } from './repeaterLayouts';
+import { useItemTransitionProvider, useItemCollectionTransitions } from './itemCollectionTransitions';
 import {
   materializeXamlVNode,
   normalizeXamlNodes,
@@ -70,6 +71,7 @@ const props = defineProps({
   ItemsSource: { type: [String, Array, Object], default: null },
   ItemTemplate: { type: [String, Object, Function], default: undefined },
   Layout: { type: [String, Object], default: undefined },
+  ItemTransitionProvider: { type: [String, Object], default: undefined },
   HorizontalCacheLength: { type: [String, Number], default: 2 },
   VerticalCacheLength: { type: [String, Number], default: 2 },
   Background: { type: [String, Object], default: '' },
@@ -240,7 +242,10 @@ const resourceKeyOf = (raw, resolved) => {
  * resource case the node itself is the layout, so it must be read directly —
  * descending into its children would drop every layout property.
  */
+import { useWrapLayout } from './wrapLayoutRuntime'
+const namedLayout = useWrapLayout(() => propertyValue('Layout') == null ? layoutNodes.value[0] : undefined,instance)
 const layoutDescriptor = computed(() => {
+  if (namedLayout.value) return namedLayout.value
   const resourceName = resourceKeyOf(propertyValue('Layout'), resolveXamlValue(propertyValue('Layout'), instance));
   if (resourceName && pageResources?.[resourceName]) {
     const resourceNode = pageResources[resourceName];
@@ -384,6 +389,7 @@ const resolveItemTemplateNodes = (item) => {
   return match ? getVNodeChildren(match) : [];
 };
 const itemComponentCache = new Map();
+const componentKeyFor = (item, index) => item && typeof item === 'object' ? item : `primitive:${index}:${String(item ?? '')}`;
 
 /**
  * XAML keys a realized element by identity when the ItemsSource supports
@@ -398,7 +404,7 @@ const itemKey = (item, index) => {
 };
 
 const itemComponent = (item, index) => {
-  const key = item && typeof item === 'object' ? item : `primitive:${index}:${String(item ?? '')}`;
+  const key = componentKeyFor(item, index);
   const cached = itemComponentCache.get(key);
   if (cached) return cached;
   const component = defineComponent({
@@ -446,10 +452,13 @@ let isMeasuring = false;
 const hostBox = ref({ width: 0, height: 0, scrollableX: false, scrollableY: false, scrollX: 0, scrollY: 0 });
 let hostObserver;
 let hostResizeFrame;
+let hostScrollFrame = 0;
 let hostScrollViewport = null;
 let settleObserver = null;
 let settleScheduled = false;
 let settleFrame;
+const settleObserved = new Set();
+const settleDirty = new Set();
 
 /**
  * The nearest ancestor that actually scrolls this repeater, which is the
@@ -515,11 +524,19 @@ const readHostBox = () => {
  * realized items; already measured content keeps its arranged geometry.
  */
 const onHostScroll = () => {
-  const node = hostScrollViewport;
-  if (!node) return;
-  const next = readHostBox();
-  if (next.scrollX === hostBox.value.scrollX && next.scrollY === hostBox.value.scrollY) return;
-  hostBox.value = next;
+  if (!hostScrollViewport || hostScrollFrame) return;
+  hostScrollFrame = requestAnimationFrame(() => {
+    hostScrollFrame = 0;
+    if (!rootRef.value || !hostScrollViewport) return;
+    // Viewport *size* and overflow mode are stable for ordinary scrolling.
+    // Read only the offset, once per frame; do not make each event invalidate
+    // the entire layout/measure constraint or query computed overflow styles.
+    const host = hostScrollViewport.getBoundingClientRect();
+    const root = rootRef.value.getBoundingClientRect();
+    const scrollX = host.left - root.left, scrollY = host.top - root.top;
+    const previous = hostBox.value;
+    if (scrollX !== previous.scrollX || scrollY !== previous.scrollY) hostBox.value = { ...previous, scrollX, scrollY };
+  });
 };
 
 /**
@@ -527,7 +544,7 @@ const onHostScroll = () => {
  * MaxHeight) pins that axis; otherwise a scrolling host makes the axis
  * infinite and a non-scrolling host supplies its real measurement.
  */
-const availableSize = computed(() => {
+const availableSize = computed((previous) => {
   const maxWidth = resolvedNumber(propertyValue('MaxWidth'), Number.POSITIVE_INFINITY);
   const maxHeight = resolvedNumber(props.MaxHeight, Number.POSITIVE_INFINITY);
   const box = hostBox.value;
@@ -535,10 +552,13 @@ const availableSize = computed(() => {
     ?? Math.min(maxWidth, box.scrollableX ? Number.POSITIVE_INFINITY : box.width);
   const height = explicitLength(props.Height)
     ?? Math.min(maxHeight, box.scrollableY ? Number.POSITIVE_INFINITY : box.height);
-  return {
+  const next = {
     width: Number.isFinite(width) && width > 0 ? width : Number.POSITIVE_INFINITY,
     height: Number.isFinite(height) && height > 0 ? height : Number.POSITIVE_INFINITY
   };
+  // Vue computed stability: changing the realization rectangle must not make
+  // computeRepeaterLayout allocate N rectangles when constraints are identical.
+  return previous && previous.width === next.width && previous.height === next.height ? previous : next;
 });
 
 const layoutResult = computed(() => computeRepeaterLayout({
@@ -559,6 +579,14 @@ const measureBox = computed(() => measureBoxFor(
   availableSize.value,
   layoutResult.value.itemSize ?? null
 ));
+// An explicitly sized UniformGridLayout derives every rect solely from its
+// public layout properties. It does not consume child natural measurements;
+// measuring each new card would just force an unnecessary synchronous layout.
+const fixedUniformLayout = computed(() => {
+  const layout = resolvedLayoutProps.value;
+  const positive = value => value !== undefined && value !== null && value !== '' && Number.isFinite(Number(value)) && Number(value) > 0;
+  return layout.Type === 'UniformGridLayout' && positive(layout.MinItemWidth) && positive(layout.MinItemHeight);
+});
 
 /**
  * The box an item is measured in.  A finite axis becomes that exact width or
@@ -592,8 +620,6 @@ const arrangeStyle = (index) => {
 
 /** Scrolling never switches visible items back to a measurement layout. */
 const elementStyle = arrangeStyle;
-
-const isRealized = (index) => Boolean(elementForIndex(index));
 
 const backgroundStyle = useAcrylicBrushStyle(() => props.Background || undefined, instance);
 const rootStyle = computed(() => {
@@ -642,8 +668,7 @@ const GetElementIndex = (element) => {
   return wrapper?.parentElement === rootRef.value ? Number(wrapper.dataset.index) : -1;
 };
 const TryGetElement = (index) => {
-  const element = elementForIndex(index);
-  return element && isRealized(index) ? element : null;
+  return elementForIndex(index);
 };
 const forcedIndices = ref(new Set());
 const GetOrCreateElement = (index) => {
@@ -651,7 +676,7 @@ const GetOrCreateElement = (index) => {
   if (!TryGetElement(index)) {
     forcedIndices.value = new Set([...forcedIndices.value, index]);
     instance.update();
-    void measureItems();
+    void measureItems('new');
   }
   return TryGetElement(index);
 };
@@ -664,10 +689,16 @@ const dispatch = (name, args) => {
 
 const raiseRealizationEvents = () => {
   const next = new Map();
-  for (const index of renderedIndices.value) {
-    const Element = elementForIndex(index);
+  const componentKeys = new Set();
+  // Iterate actual realized wrappers once, rather than performing a DOM
+  // selector query per item on every scroll-window change.
+  for (const wrapper of rootRef.value?.children ?? []) {
+    const index = Number(wrapper.dataset.index);
+    if (!Number.isInteger(index) || index < 0 || index >= items.value.length) continue;
+    const Element = wrapper.firstElementChild;
     if (!Element) continue;
     const key = itemKey(items.value[index], index);
+    componentKeys.add(componentKeyFor(items.value[index], index));
     const previous = realizedElements.get(key);
     next.set(key, { Element, Index: index });
     if (!previous || previous.Element !== Element) {
@@ -677,6 +708,9 @@ const raiseRealizationEvents = () => {
   }
   for (const [key, previous] of realizedElements) if (!next.has(key)) dispatch('ElementClearing', { Element: previous.Element });
   realizedElements = next;
+  // A Vue component that was unmounted cannot preserve its instance by
+  // retaining the component definition. Keep only the active cache window.
+  for (const key of itemComponentCache.keys()) if (!componentKeys.has(key)) itemComponentCache.delete(key);
 };
 
 /**
@@ -691,7 +725,7 @@ const raiseRealizationEvents = () => {
  */
 let measureToken = 0;
 let measureRunning = false;
-let measureQueued = false;
+let measureQueued = null;
 const MEASURE_PASSES = 2;
 
 /**
@@ -705,11 +739,32 @@ const MEASURE_PASSES = 2;
  */
 const VIRTUALIZE_THRESHOLD = 120;
 
-const measureWindow = computed(() => {
+const hasMeasuredNatural = computed(() => itemNaturals.value.some(Boolean));
+// Stack and uniform/flow layouts normally arrange items in ascending major
+// positions. Build the search index once per layout, not once per scroll.
+// Prefix maximum ends also handles variable-height items in the same row.
+const majorSearchIndex = computed(() => {
+  const result = layoutResult.value, starts = [], ends = [];
+  let priorStart = -Infinity, priorEnd = -Infinity;
+  for (const rect of result.rects) {
+    if (!rect) return null;
+    const start = result.horizontal ? rect.x : rect.y;
+    const end = start + (result.horizontal ? rect.width : rect.height);
+    if (start < priorStart) return null;
+    starts.push(start); ends.push(priorEnd = Math.max(priorEnd, end)); priorStart = start;
+  }
+  return { starts, ends };
+});
+const lowerBound = (values, value, inclusive) => {
+  let low = 0, high = values.length;
+  while (low < high) { const mid = (low + high) >>> 1; if (inclusive ? values[mid] < value : values[mid] <= value) low = mid + 1; else high = mid; }
+  return low;
+};
+const measureWindow = computed((previous) => {
+  const stable = (start, end) => previous && previous.start === start && previous.end === end ? previous : { start, end };
   const total = items.value.length;
-  if (total <= VIRTUALIZE_THRESHOLD) return { start: 0, end: total };
+  if (total <= VIRTUALIZE_THRESHOLD) return stable(0, total);
 
-  const naturals = itemNaturals.value;
   const result = layoutResult.value;
   const horizontal = result.horizontal;
   const offset = horizontal ? hostBox.value.scrollX : hostBox.value.scrollY;
@@ -721,9 +776,22 @@ const measureWindow = computed(() => {
   // is the bounded head of the list.  The measure pass reads those items, the
   // layout positions all of them from the average, and the next pass widens the
   // window from real geometry.
-  const measuredCount = naturals.reduce((count, size) => count + (size ? 1 : 0), 0);
-  if (measuredCount === 0 || viewport <= 0) {
-    return { start: 0, end: Math.min(total, VIRTUALIZE_THRESHOLD) };
+  const knownGridSize = resolvedLayoutProps.value.Type === 'UniformGridLayout' && result.itemSize && result.itemSize.width > 0 && result.itemSize.height > 0;
+  if ((!hasMeasuredNatural.value && !knownGridSize) || viewport <= 0) {
+    // Seed only a small window for unknown-size items. The first measured
+    // batch establishes the estimate, then the actual viewport takes over.
+    return stable(0, Math.min(total, 24));
+  }
+  const search = majorSearchIndex.value;
+  if (search) {
+    // Don't churn the realization window by one item on each scroll event.
+    // Keep the previous cache while it still covers the viewport plus a
+    // guard band. Refill it only when approaching that band's edge.
+    const guard = buffer * .9;
+    const neededStart = lowerBound(search.ends, offset - guard, true);
+    const neededEnd = lowerBound(search.starts, offset + viewport + guard, false);
+    if (previous && previous.start <= neededStart && previous.end >= neededEnd && previous.end <= total) return previous;
+    return stable(lowerBound(search.ends, offset - buffer, true), lowerBound(search.starts, offset + viewport + buffer, false));
   }
 
   const majorStart = (index) => {
@@ -745,11 +813,11 @@ const measureWindow = computed(() => {
       end = index + 1;
     }
   }
-  return { start, end };
+  return stable(start, end);
 });
 
 /** Indices rendered this pass, by both the measure layer and the arrange layer. */
-const renderedIndices = computed(() => {
+const renderedIndices = computed((previous) => {
   const total = items.value.length;
   const range = measureWindow.value;
   const indices = [];
@@ -757,13 +825,14 @@ const renderedIndices = computed(() => {
   for (const index of forcedIndices.value) if (index < total && !indices.includes(index)) indices.push(index);
   const active = GetElementIndex(document.activeElement);
   if (active >= 0 && !indices.includes(active)) indices.push(active);
-  return indices.sort((left, right) => left - right);
+  indices.sort((left, right) => left - right);
+  return previous && previous.length === indices.length && previous.every((index, i) => index === indices[i]) ? previous : indices;
 });
 
 watch(renderedIndices, async (next, previous = []) => {
   if (next.length === previous.length && next.every((index, offset) => index === previous[offset])) return;
-  if (next.some((index) => !itemNaturals.value[index])) {
-    void measureItems();
+  if (!fixedUniformLayout.value && next.some((index) => !itemNaturals.value[index])) {
+    void measureItems('new');
     return;
   }
   await nextTick();
@@ -772,11 +841,12 @@ watch(renderedIndices, async (next, previous = []) => {
   observeSettleTargets();
 });
 
-const readNaturals = (root) => {
+const readNaturals = (root, only = null) => {
   const total = items.value.length;
   const previous = itemNaturals.value;
-  const naturals = new Array(total).fill(null);
-  const elements = [...root.querySelectorAll(':scope > .win-items-repeater-element')];
+  const naturals = previous.slice(0, total);
+  if (naturals.length < total) { const oldLength = naturals.length; naturals.length = total; naturals.fill(null, oldLength); }
+  const elements = [...root.querySelectorAll(':scope > .win-items-repeater-element')].filter(element => !only || only.has(Number(element.dataset.index)));
   const savedStyles = elements.map((element) => element.getAttribute('style'));
   try {
     // Measure under the temporary constraint but restore the arranged rect in
@@ -800,11 +870,6 @@ const readNaturals = (root) => {
       else element.setAttribute('style', savedStyles[index]);
     });
   }
-  // Items outside the realization window keep their previous measurement, so an
-  // item that scrolls out of the cache still occupies the same slot.
-  for (let index = 0; index < total; index += 1) {
-    if (!naturals[index] && previous[index]) naturals[index] = previous[index];
-  }
   return naturals;
 };
 
@@ -815,19 +880,33 @@ const naturalsDiffer = (next, previous) => next.length !== previous.length
     return Math.abs(prior.width - size.width) > 0.5 || Math.abs(prior.height - size.height) > 0.5;
   });
 
-const runMeasure = async () => {
+const measureConstraint = () => `${measureBox.value?.width ?? 'auto'}:${measureBox.value?.height ?? 'auto'}`;
+const runMeasure = async (mode) => {
   const token = ++measureToken;
   isMeasuring = true;
   try {
+    if (fixedUniformLayout.value) {
+      // No measure pass needed, but still let Vue commit actual containers.
+      await nextTick();
+    } else {
     for (let pass = 0; pass < MEASURE_PASSES; pass += 1) {
       await nextTick();
       if (token !== measureToken) return;
       const root = rootRef.value;
       if (!root) break;
-      const naturals = readNaturals(root);
+      const simple = ['StackLayout', 'UniformGridLayout'].includes(resolvedLayoutProps.value.Type);
+      const constraint = measureConstraint();
+      const only = mode === 'new' && simple ? new Set(renderedIndices.value.filter(index => !itemNaturals.value[index])) : null;
+      if (only && !only.size) break;
+      const naturals = readNaturals(root, only);
       const changed = naturalsDiffer(naturals, itemNaturals.value);
-      itemNaturals.value = naturals;
       if (!changed) break;
+      itemNaturals.value = naturals;
+      // Only repeat all measurements if the layout actually changed the
+      // constraint. Newly visible fixed-size rows never remeasure their peers.
+      if (simple && constraint === measureConstraint()) mode = 'new';
+      else mode = 'all';
+    }
     }
   } finally {
     isMeasuring = false;
@@ -838,13 +917,14 @@ const runMeasure = async () => {
   observeSettleTargets();
 };
 
-const measureItems = async () => {
-  if (measureRunning) { measureQueued = true; return; }
+const measureItems = async (mode = 'all') => {
+  if (measureRunning) { if (measureQueued !== 'all') measureQueued = mode; return; }
   measureRunning = true;
   try {
     do {
-      measureQueued = false;
-      await runMeasure();
+      measureQueued = null;
+      await runMeasure(mode);
+      mode = measureQueued;
     } while (measureQueued);
   } finally {
     measureRunning = false;
@@ -859,12 +939,16 @@ const layoutSignature = computed(() => JSON.stringify({
   template: propertyValue('ItemTemplate')
 }));
 
-watch(layoutSignature, () => { itemNaturals.value = []; void measureItems(); });
+const transitionProvider = useItemTransitionProvider(() => propertyValue('ItemTransitionProvider'), () => slotNodes.value, () => resolvedLayoutProps.value.Type, instance);
+const itemTransitions = useItemCollectionTransitions(() => rootRef.value, () => new Map(Array.from(rootRef.value?.querySelectorAll(':scope > .win-items-repeater-element') ?? []).map(element => [Number(element.dataset.index), element])), () => transitionProvider.value);
+watch(transitionProvider, () => itemTransitions.cancel(), { flush: 'sync' });
+watch(layoutSignature, () => { itemTransitions.capture(items.value, items.value, true); itemNaturals.value = []; void measureItems(); });
 watch(items, (next, previous = []) => {
+  itemTransitions.capture(previous, next);
   const measurements = new Map(previous.map((item, index) => [item, itemNaturals.value[index]]));
   itemNaturals.value = next.map((item) => measurements.get(item) ?? null);
   forcedIndices.value = new Set();
-  const keys = new Set(next.map((item, index) => item && typeof item === 'object' ? item : `primitive:${index}:${String(item ?? '')}`));
+  const keys = new Set(next.map(componentKeyFor));
   for (const key of itemComponentCache.keys()) if (!keys.has(key)) itemComponentCache.delete(key);
   void measureItems();
 });
@@ -898,30 +982,61 @@ onMounted(() => {
     // after the outer one measured it.  Each realized item is observed so a
     // template that grows afterwards re-runs the measure pass, and the pass stops
     // as soon as the reported naturals match what the layout already arranged.
-    settleObserver = new ResizeObserver(() => {
-      if (isMeasuring || settleScheduled) return;
-      settleScheduled = true;
-      settleFrame = requestAnimationFrame(() => {
-        settleScheduled = false;
-        if (isMeasuring) return;
-        const root = rootRef.value;
-        if (!root) return;
-        const naturals = readNaturals(root);
-        if (naturalsDiffer(naturals, itemNaturals.value)) void measureItems();
-      });
+    settleObserver = new ResizeObserver(entries => {
+      for (const entry of entries) settleDirty.add(entry.target);
+      scheduleSettleMeasure();
     });
     observeSettleTargets();
   }
   void measureItems();
 });
 
-/** Re-point the settle observer at the currently rendered items. */
+const scheduleSettleMeasure = () => {
+  if (settleScheduled || !settleDirty.size) return;
+  settleScheduled = true;
+  settleFrame = requestAnimationFrame(() => {
+    settleScheduled = false;
+    if (isMeasuring) { scheduleSettleMeasure(); return; }
+    const root = rootRef.value;
+    if (!root) return;
+    if (fixedUniformLayout.value) { settleDirty.clear(); return; }
+    const indices = new Set();
+    for (const child of settleDirty) {
+      const wrapper = child.parentElement;
+      if (wrapper?.parentElement === root) indices.add(Number(wrapper.dataset.index));
+    }
+    settleDirty.clear();
+    if (!indices.size) return;
+    const constraint = measureConstraint();
+    const naturals = readNaturals(root, indices);
+    if (!naturalsDiffer(naturals, itemNaturals.value)) return;
+    itemNaturals.value = naturals;
+    // Nested templates, images and text can change natural size after their
+    // first measure. Update just their measurements, then only repeat a full
+    // pass when the layout's constraint really changed.
+    const simple = ['StackLayout', 'UniformGridLayout'].includes(resolvedLayoutProps.value.Type);
+    void measureItems(simple && constraint === measureConstraint() ? 'new' : 'all');
+  });
+};
+
+/** Observe entering children and unobserve leaving children, not the whole window. */
 const observeSettleTargets = () => {
   if (!settleObserver || !rootRef.value) return;
-  settleObserver.disconnect();
-  for (const element of rootRef.value.querySelectorAll(':scope > .win-items-repeater-element')) {
-    if (element.firstElementChild) settleObserver.observe(element.firstElementChild);
+  if (fixedUniformLayout.value) {
+    for (const child of settleObserved) settleObserver.unobserve(child);
+    settleObserved.clear(); settleDirty.clear(); return;
   }
+  const next = new Set();
+  for (const element of rootRef.value.querySelectorAll(':scope > .win-items-repeater-element')) {
+    if (element.firstElementChild) {
+      const child = element.firstElementChild;
+      next.add(child);
+      if (!settleObserved.has(child)) settleObserver.observe(child);
+    }
+  }
+  for (const child of settleObserved) if (!next.has(child)) { settleObserver.unobserve(child); settleDirty.delete(child); }
+  settleObserved.clear();
+  for (const child of next) settleObserved.add(child);
 };
 
 const onGettingFocus = (event) => {
@@ -947,7 +1062,10 @@ onBeforeUnmount(() => {
   unsubscribeSource?.();
   hostObserver?.disconnect();
   cancelAnimationFrame(hostResizeFrame);
+  cancelAnimationFrame(hostScrollFrame);
   settleObserver?.disconnect();
+  settleObserved.clear();
+  settleDirty.clear();
   cancelAnimationFrame(settleFrame);
   hostScrollViewport?.removeEventListener('scroll', onHostScroll);
   for (const entry of realizedElements.values()) dispatch('ElementClearing', { Element: entry.Element });
@@ -955,7 +1073,7 @@ onBeforeUnmount(() => {
 });
 
 const dependencyProperty = (name) => computed({
-  get: () => resolveXamlValue(propertyValue(name), instance),
+  get: () => name === 'Layout' && namedLayout.value ? namedLayout.value : resolveXamlValue(propertyValue(name), instance),
   set: (value) => { propertyOverrides.value = { ...propertyOverrides.value, [name]: value }; }
 });
 const publicItemsSourceView = computed(() => ({
@@ -969,6 +1087,7 @@ defineExpose({
   ItemsSource: dependencyProperty('ItemsSource'),
   ItemTemplate: dependencyProperty('ItemTemplate'),
   Layout: dependencyProperty('Layout'),
+  ItemTransitionProvider: computed({ get: () => transitionProvider.value, set: value => { propertyOverrides.value = { ...propertyOverrides.value, ItemTransitionProvider: value }; } }),
   MaxWidth: dependencyProperty('MaxWidth'),
   GetElementIndex,
   TryGetElement,

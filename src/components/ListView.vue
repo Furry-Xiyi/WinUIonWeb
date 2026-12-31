@@ -21,23 +21,27 @@
       IsVerticalRailEnabled="{x:Bind ScrollSettings.IsVerticalRailEnabled, Mode=OneWay}"
       IsVerticalScrollChainingEnabled="{x:Bind ScrollSettings.IsVerticalScrollChainingEnabled, Mode=OneWay}"
       IsHorizontalScrollChainingEnabled="{x:Bind ScrollSettings.IsHorizontalScrollChainingEnabled, Mode=OneWay}"
+      BringIntoViewOnFocusChange="{x:Bind ScrollSettings.BringIntoViewOnFocusChange, Mode=OneWay}"
+      IsScrollInertiaEnabled="{x:Bind ScrollSettings.IsScrollInertiaEnabled, Mode=OneWay}"
+      IsZoomInertiaEnabled="{x:Bind ScrollSettings.IsZoomInertiaEnabled, Mode=OneWay}"
+      IsZoomChainingEnabled="{x:Bind ScrollSettings.IsZoomChainingEnabled, Mode=OneWay}"
       IsEnabled="{x:Bind ScrollTemplateIsEnabled, Mode=OneWay}"
       ZoomMode="{x:Bind ScrollSettings.ZoomMode, Mode=OneWay}">
       <div ref="listRef"
-           :class="{ 'items-bottom': itemsPanelBottom, 'drag-sinking': isDragging || isExternalDragOver }"
+           :class="{ 'items-bottom': itemsPanelBottom, 'drag-sinking': isDragging || isExternalDragOver, 'virtual-list-window': virtualActive }"
            class="win-list-content"
            :style="contentPaddingStyle"
            @dragover="onViewportDragOver"
            @drop="onViewportDrop"
            @dragleave="onViewportDragLeave">
-        <div v-if="propertyTemplateNodes.headerTemplate.length" class="win-list-header-presenter">
+        <div v-if="hasHeader" class="win-list-header-presenter">
           <HeaderOutlet />
         </div>
         <template v-if="isGrouped">
-          <div v-for="(group, gIdx) in items" :key="getGroupKey(group, gIdx)" class="win-list-group">
-            <div class="win-list-header" :class="{ sticky: stickyHeader }">
+          <div v-for="(group, gIdx) in visibleGroups" :key="getGroupKey(group, gIdx)" class="win-list-group">
+            <div class="win-list-header" :class="{ sticky: stickyHeader }" :ref="headerContainers.refFor(group,group,items.indexOf(group))">
               <div class="win-list-header-content">
-                <component :is="groupHeaderComponent(group)" />
+                <component :is="headerContainers.componentFor(group,groupHeaderComponent(group))" />
               </div>
               <div class="win-list-header-divider" aria-hidden="true"></div>
             </div>
@@ -64,12 +68,12 @@
                  @dragstart.prevent>
               <div class="win-list-item-visual">
                 <SelectionCheck
-                  class="list-selection-check"
-                  :class="{ 'is-visible': selectionMode === 'Multiple' }"
+                  v-if="!virtualActive || showMultiSelectionCheckBox" class="list-selection-check"
+                   :class="{ 'is-visible': showMultiSelectionCheckBox }"
                   :Item="item"
                   aria-hidden="true" />
                 <div class="win-list-item-content" :style="itemContentStyle">
-                  <component :is="itemComponent(item, idx, group)" />
+                  <component :is="chosenItemComponent(item, idx, group)" />
                 </div>
                 <div
                   v-if="selectionMode !== 'None' && selectionMode !== 'Multiple'"
@@ -89,46 +93,51 @@
             </div>
             <div class="win-list-header-divider" aria-hidden="true"></div>
           </div>
-          <div v-for="(item, idx) in internalItems" :key="itemKeys[idx]"
-               :ref="itemContainerRef(itemKeys[idx], item, idx)"
+          <template v-for="entry in renderedEntries" :key="entry.kind === 'row' ? itemKeys[entry.index] : entry.key">
+          <div v-if="entry.kind === 'gap'" class="win-list-window-gap" :style="{height: entry.size + 'px'}" aria-hidden="true" />
+          <div v-else :data-virtual-index="entry.index" :aria-posinset="virtualActive ? entry.index + 1 : undefined" :aria-setsize="virtualActive ? internalItems.length : undefined"
+               :ref="!virtualActive || needsVirtualContainers || itemTemplateNodes.length || isVNode(entry.item) ? itemContainerRef(itemKeys[entry.index], entry.item, entry.index) : undefined"
                class="win-list-item"
-               :class="itemClasses(item, idx)"
-               :style="[itemContainerStyle, getItemStyle(idx)]"
+               :class="itemClasses(entry.item, entry.index)"
+               :style="[itemContainerStyle, getItemStyle(entry.index)]"
                :draggable="false"
-               :tabindex="rowTabIndex(itemKeys[idx])"
-               @focus="focusedRowKey = itemKeys[idx]"
+               :tabindex="rowTabIndex(itemKeys[entry.index])"
+               @focus="focusedRowKey = itemKeys[entry.index]"
                :role="selectionMode === 'None' ? 'listitem' : 'option'"
-               :aria-selected="selectionMode === 'None' ? undefined : isSelected(item)"
-               @click="onItemClick($event, item)"
-               @contextmenu="onItemContextRequested($event, item, idx)"
-               @pointerdown="onItemPointerDown($event, item)"
-               @pointermove="onItemPointerMove($event, idx)"
+               :aria-selected="selectionMode === 'None' ? undefined : isSelected(entry.item)"
+               @click="onItemClick($event, entry.item)"
+               @contextmenu="onItemContextRequested($event, entry.item, entry.index)"
+               @pointerdown="onItemPointerDown($event, entry.item)"
+               @pointermove="onItemPointerMove($event, entry.index)"
                @pointerup="onItemPointerUp($event)"
                @pointercancel="onItemPointerCancel($event)"
-               @pointerleave="onItemPointerLeave($event, item)"
+               @pointerleave="onItemPointerLeave($event, entry.item)"
                @lostpointercapture="onItemLostPointerCapture($event)"
-               @keydown.enter.prevent="onItemClick($event, item)"
-               @keydown.space.prevent="onItemClick($event, item)"
+               @keydown.enter.prevent="onItemClick($event, entry.item)"
+               @keydown.space.prevent="onItemClick($event, entry.item)"
                @dragstart.prevent>
               <div class="win-list-item-visual">
                 <SelectionCheck
-                  class="list-selection-check"
-                  :class="{ 'is-visible': selectionMode === 'Multiple' }"
-                  :Item="item"
+                  v-if="!virtualActive || showMultiSelectionCheckBox" class="list-selection-check"
+                   :class="{ 'is-visible': showMultiSelectionCheckBox }"
+                  :Item="entry.item"
                   aria-hidden="true" />
                 <div class="win-list-item-content" :style="itemContentStyle">
-                  <component :is="itemComponent(item, idx)" />
+                  <span v-if="virtualActive &amp;&amp; !needsVirtualContainers &amp;&amp; !itemTemplateNodes.length &amp;&amp; !isVNode(entry.item)">{{ collectionPaths.displayOf(entry.item) }}</span>
+                  <component v-else :is="chosenItemComponent(entry.item, entry.index)" />
                 </div>
                 <div
                   v-if="selectionMode !== 'None' && selectionMode !== 'Multiple'"
-                  v-pixel-snap="useLayoutRounding && isSelected(item) && 'x'"
+                  v-pixel-snap="useLayoutRounding && isSelected(entry.item) && 'x'"
                   class="win-list-view-selection-indicator"
-                  :class="{ active: isSelected(item) }"
+                  :class="{ active: isSelected(entry.item) }"
                   :style="selectionIndicatorStyle()"
                   aria-hidden="true"><svg focusable="false"><rect /></svg></div>
               </div>
           </div>
+          </template>
         </template>
+        <div v-if="hasFooter" class="win-list-footer-presenter"><FooterOutlet /></div>
       </div>
     </ScrollViewer>
     <ContextFlyoutOutlet />
@@ -137,21 +146,20 @@
 
 <script lang="ts">
 import { defineComponent, Fragment, h } from 'vue'
-import { CollectionGroupHeaderTemplate, CollectionGroupStyle, CollectionItemContainerStyle, CollectionItemTemplate, CollectionItemsPanel } from './CollectionProperties'
+import { WebCollectionContainer, chooseWebItemContainer, dispatchContainerContentChanging, supportsNativeContainerPanel, useGroupHeaderContainerLifecycle, type CollectionContainerEventName } from './webCollectionContainers'
+import { useListInteractionSettings, createTouchSelectionSwipe } from './listInteractionSettings'
+import { CollectionGroupHeaderTemplate, CollectionGroupStyle, CollectionGroupStyleSelector, CollectionItemContainerStyle, CollectionItemTemplate, CollectionItemsPanel } from './CollectionProperties'
+import { CollectionHeader, CollectionFooter, CollectionHeaderTemplate, CollectionFooterTemplate, CollectionHeaderTransitions, CollectionFooterTransitions } from './CollectionProperties'
 
-const ListViewHeader = defineComponent({
-  name: 'ListView.Header', __listViewHeader: true,
-  setup(_, { slots }) { return () => h(Fragment, slots.default?.()) }
-})
 const ListViewResources = defineComponent({
   name: 'ListView.Resources', __xamlResourceProperty: 'resources',
   setup() { return () => null }
 })
 export default {
   Resources: ListViewResources,
-  Header: ListViewHeader,
+  Header: CollectionHeader, Footer: CollectionFooter, HeaderTemplate: CollectionHeaderTemplate, FooterTemplate: CollectionFooterTemplate, HeaderTransitions: CollectionHeaderTransitions, FooterTransitions: CollectionFooterTransitions,
   GroupHeaderTemplate: CollectionGroupHeaderTemplate,
-  GroupStyle: CollectionGroupStyle,
+  GroupStyle: CollectionGroupStyle, GroupStyleSelector:CollectionGroupStyleSelector,
   ItemTemplate: CollectionItemTemplate,
   ItemsPanel: CollectionItemsPanel,
   ItemContainerStyle: CollectionItemContainerStyle
@@ -159,19 +167,27 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { useSelectorCurrency } from './selectorCurrency'
+import ContentPresenter from './ContentPresenter.vue'
+import {useIncrementalLoading,incrementalCollectionItems} from './incrementalLoading'
+import {useGroupStyles} from './groupStyles'
 import { contextRequestPoint } from './pointerInput'
 import { useInteractionSound } from './useInteractionSound'
+import { useCollectionAdornments } from './collectionAdornments'
+import { useCollectionPaths, collectionValueMatches } from './collectionValuePaths'
 const soundFocus = useInteractionSound().focus
 import { createSemanticZoomView } from './semanticZoomView';
 import { cloneVNode, computed, getCurrentInstance, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, toRaw, useAttrs, useSlots, watch, type VNode } from 'vue';
 import type { CSSProperties } from 'vue';
 import { scrollViewerTemplateBindings } from './scrollViewerTemplateBindings'
 import ScrollViewer from './ScrollViewer.vue';
+import { useVirtualListWindow, isBoundedListLength, listZeroThickness } from './virtualListWindow';
 import { useAcrylicBrushStyle } from './AcrylicBrush';
 import { vAcrylicBrush } from './acrylicBrushVisual';
 import CheckBox from './CheckBox.vue';
 import { getCollectionProperty, getVNodeChildren } from './CollectionProperties';
 import { pixelRoundingEnabled, vPixelSnap } from './pixelRounding';
+import { collectionInlineNodes } from './CollectionInlineItems';
 import { materializeXamlVNode, normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlItemContextKey, xamlNameScopeKey, xamlScopeKey } from './xamlRuntime';
 import { xamlResourceDictionaryKey } from './Page.vue';
 import { attachSecondaryTouchScrollDuringDrag } from './pointerDragTouchScroll';
@@ -237,12 +253,6 @@ const propertyTemplateNodes = computed(() => {
   visit(slotNodes.value);
   return result;
 });
-// Header belongs to the list's page scope and appears once above every item
-// and group. GroupStyle.HeaderTemplate retains its separate group context.
-const HeaderOutlet = defineComponent({
-  name: 'ListViewHeaderOutlet',
-  setup() { return () => h(Fragment, normalizeXamlNodes(propertyTemplateNodes.value.headerTemplate, instance)); }
-});
 const itemsPanelProperty = (propertyName: string) => {
   const visit = (nodes: any[]): unknown => {
     for (const node of nodes) {
@@ -265,6 +275,15 @@ const itemTemplateNodes = computed(() => {
   if (source && typeof source === 'object' && (source as any).type) return getVNodeChildren(source as any);
   return propertyTemplateNodes.value.itemTemplate;
 });
+const isVerticalVirtualPanel = computed(()=>{
+  const nodes=propertyTemplateNodes.value.itemsPanel;
+  if(!nodes.length)return true;
+  const visit=(children:VNode[]):boolean=>children.some(node=>{
+    const name=typeof node.type==='string'?node.type:String((node.type as any)?.name??(node.type as any)?.__name??'');
+    return /(?:^|\.)ItemsStackPanel$/.test(name)||visit(getVNodeChildren(node));
+  });
+  return visit(nodes)&&String(resolveXamlValue(itemsPanelProperty('Orientation'),instance)??'Vertical').toLowerCase()==='vertical';
+});
 const itemsPanelBottom = computed(() => (
   String(resolveXamlValue(itemsPanelProperty('VerticalAlignment'), instance) ?? '').toLowerCase() === 'bottom'
 ));
@@ -284,7 +303,8 @@ const itemComponent = (item: any, index: number, group: any = undefined) => {
     provide(xamlNameScopeKey, shallowReactive({}));
     return () => {
       if (itemTemplateNodes.value.length) return h(Fragment, normalizeXamlNodes(materializeXamlVNode(itemTemplateNodes.value, item, templateInstance) as VNode[], templateInstance));
-      return h('span', String(item ?? ''));
+      if (isVNode(item)) return h(Fragment, normalizeXamlNodes([item], templateInstance));
+      return h('span', collectionPaths.displayOf(item));
     };
   }
   });
@@ -336,6 +356,7 @@ const groupHeaderComponent = (group: unknown) => {
     provide(xamlItemContextKey, group);
     provide(xamlNameScopeKey, shallowReactive({}));
     return () => {
+      const selected=group==null?undefined:groupStyles.template(group);if(selected)return h(ContentPresenter,{Content:group,ContentTemplate:selected})
       if (propertyTemplateNodes.value.groupHeaderTemplate.length) return h(Fragment, normalizeXamlNodes(materializeXamlVNode(propertyTemplateNodes.value.groupHeaderTemplate, group, templateInstance) as VNode[], templateInstance));
       return h('span', getGroupTitle(group));
     };
@@ -362,18 +383,29 @@ type ListViewItemStyle = {
 
 const props = withDefaults(defineProps<{
   UseLayoutRounding?: boolean | string;
-  ItemsSource?: unknown[] | string;
+  ItemsSource?: unknown[] | string | object;
+  IsSynchronizedWithCurrentItem?:boolean|string|null;
+  DataFetchSize?:number|string;IncrementalLoadingThreshold?:number|string;IncrementalLoadingTrigger?:number|string;
+  Header?: unknown; Footer?: unknown; HeaderTemplate?: unknown; FooterTemplate?: unknown; HeaderTransitions?: unknown; FooterTransitions?: unknown;
   IsGrouped?: boolean | string;
+  GroupStyleSelector?:unknown;
   IsItemClickEnabled?: boolean | string;
   CanDrag?: boolean | string;
   CanDragItems?: boolean | string;
   CanReorderItems?: boolean | string;
+  IsSwipeEnabled?: boolean | string;
+  ReorderMode?: string | number;
   AllowDrop?: boolean | string;
   AreStickyGroupHeadersEnabled?: boolean | string;
   SelectionMode?: ListViewSelectionMode | string;
+  SingleSelectionFollowsFocus?: boolean | string;
+  IsMultiSelectCheckBoxEnabled?: boolean | string;
   SelectedItems?: unknown[] | string;
   SelectedItem?: unknown | string;
   SelectedIndex?: number | string;
+  SelectedValue?: unknown;
+  SelectedValuePath?: string;
+  DisplayMemberPath?: string;
   ItemContainerStyle?: ListViewItemStyle | string;
   ItemTemplate?: unknown;
   HorizontalAlignment?: string;
@@ -393,17 +425,25 @@ const props = withDefaults(defineProps<{
   CornerRadius?: string | number;
 }>(), {
   UseLayoutRounding: true,
-  ItemsSource: () => [],
+  ItemsSource: undefined,DataFetchSize:1,IncrementalLoadingThreshold:0,IncrementalLoadingTrigger:'Edge',
+  IsSynchronizedWithCurrentItem:null,
   IsItemClickEnabled: false,
   CanDrag: false,
   CanDragItems: false,
   CanReorderItems: false,
+  IsSwipeEnabled: true,
+  ReorderMode: 'Disabled',
   AllowDrop: false,
   AreStickyGroupHeadersEnabled: false,
   SelectionMode: 'Single',
+  SingleSelectionFollowsFocus: true,
+  IsMultiSelectCheckBoxEnabled: true,
   SelectedItems: undefined,
   SelectedItem: undefined,
   SelectedIndex: undefined,
+  SelectedValue: undefined,
+  SelectedValuePath: '',
+  DisplayMemberPath: '',
   ItemContainerStyle: () => ({}),
   IsEnabled: true,
   Width: '',
@@ -422,7 +462,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits([
   'Loaded',
-  'ContainerContentChanging',
+  'ContainerContentChanging','ChoosingItemContainer','ChoosingGroupHeaderContainer',
+  'update:IsSwipeEnabled', 'update:ReorderMode',
   'ItemClick',
   'SelectionChanged',
   'DragItemsStarting',
@@ -432,21 +473,26 @@ const emit = defineEmits([
   'update:SelectedItems',
   'update:SelectedItem',
   'update:SelectedIndex',
-  'update:ItemsSource'
+  'update:SelectedValue',
+  'update:ItemsSource',
+  'update:SingleSelectionFollowsFocus'
 ]);
 
 const itemsSourceOverride = shallowRef<unknown[] | undefined>(undefined);
 const useLayoutRounding = computed(() => pixelRoundingEnabled(resolveXamlValue(props.UseLayoutRounding, instance)));
 watch(() => resolveXamlValue(props.ItemsSource, instance), () => { itemsSourceOverride.value = undefined; });
 const resolvedItemsSource = computed(() => itemsSourceOverride.value ?? resolveXamlValue(props.ItemsSource, instance));
+const containerRef = ref<HTMLElement>();
+const incremental=useIncrementalLoading(props,()=>resolvedItemsSource.value,containerRef,'.win-list-item',instance,()=>resolveXamlValue(props.IsEnabled,instance)!==false)
 const collectionViewGroups = computed(() => {
   const source = resolvedItemsSource.value as { CollectionGroups?: { Group: unknown; GroupItems: unknown[] }[] } | undefined;
   return Array.isArray(source?.CollectionGroups) ? source.CollectionGroups : [];
 });
 const items = computed(() => {
+  void incremental.revision.value
   if (collectionViewGroups.value.length) return collectionViewGroups.value.map(group => group.Group);
   const source = resolvedItemsSource.value;
-  return Array.isArray(source) ? source : [];
+  return incrementalCollectionItems(source) ?? collectionInlineNodes(slotNodes.value, node => !!(node.type as { __listViewHeader?: boolean; __xamlResourceProperty?: string })?.__listViewHeader || !!(node.type as { __xamlResourceProperty?: string })?.__xamlResourceProperty);
 });
 const isGrouped = computed(() => {
   const configured = resolveXamlValue(props.IsGrouped, instance);
@@ -460,21 +506,33 @@ const isGrouped = computed(() => {
   return collectionViewGroups.value.length > 0 || hasGroupItems;
 });
 const isItemClickEnabled = computed(() => resolveXamlValue(props.IsItemClickEnabled, instance) === true);
-const canDragItems = computed(() => (
-  (resolveXamlValue(props.CanDragItems, instance) === true
-    || resolveXamlValue(props.CanDrag, instance) === true)
-  && resolvedIsEnabled.value
-));
-const canReorderItems = computed(() => resolveXamlValue(props.CanReorderItems, instance) === true);
+const interaction = useListInteractionSettings(props,instance,(name,value)=>{if(name==='ReorderMode')emit('update:ReorderMode',value);else emit('update:IsSwipeEnabled',value);});
+const isSwipeEnabled=interaction.IsSwipeEnabled;
+const swipeSelection=createTouchSelectionSwipe();
+const externalDragEnabled = computed(() => resolveXamlValue(props.CanDragItems, instance) === true || resolveXamlValue(props.CanDrag, instance) === true);
+const canReorderItems = computed(() => resolvedIsEnabled.value && (resolveXamlValue(props.CanReorderItems, instance) === true || interaction.reorderEnabled.value));
+const canDragItems = computed(() => resolvedIsEnabled.value && (externalDragEnabled.value || canReorderItems.value));
 const allowDrop = computed(() => resolveXamlValue(props.AllowDrop, instance) === true);
 const stickyHeader = computed(() => {
   const panelValue = itemsPanelProperty('AreStickyGroupHeadersEnabled');
   return resolveXamlValue(panelValue === undefined ? props.AreStickyGroupHeadersEnabled : panelValue, instance) === true;
 });
 const selectionMode = computed(() => resolveXamlValue(props.SelectionMode, instance) ?? 'Single');
+const followsFocusOverride = ref<boolean|undefined>(undefined);
+const followsFocus = computed(() => followsFocusOverride.value ?? String(resolveXamlValue(props.SingleSelectionFollowsFocus, instance)).toLowerCase() !== 'false');
+watch(() => resolveXamlValue(props.SingleSelectionFollowsFocus, instance), () => { followsFocusOverride.value = undefined; });
+const setFollowsFocus = (next: boolean|string) => {
+  const value = String(next).toLowerCase() !== 'false';
+  followsFocusOverride.value = value;
+  updateXamlBinding(props.SingleSelectionFollowsFocus, value, instance);
+  emit('update:SingleSelectionFollowsFocus', value);
+};
+
+const showMultiSelectionCheckBox = computed(() => selectionMode.value === 'Multiple' && String(resolveXamlValue(props.IsMultiSelectCheckBoxEnabled, instance)).toLowerCase() !== 'false');
 const resolvedIsEnabled = computed(() => resolveXamlValue(props.IsEnabled, instance) !== false);
 const getGroupItems = (group: unknown) => collectionViewGroups.value.find(entry => entry.Group === group)?.GroupItems
   ?? (group as { Items?: unknown[] })?.Items ?? [];
+const groupStyles=useGroupStyles(()=>props.GroupStyleSelector,()=>slotNodes.value,()=>isGrouped.value?items.value:[],getGroupItems,instance);const visibleGroups=groupStyles.visibleGroups
 const getGroupKey = (group: unknown, index: number) => {
   const value = group as { Key?: string | number };
   return value?.Key ?? index;
@@ -511,15 +569,29 @@ const internalSelectedItems = ref<unknown[]>([]);
 const flatItems = computed(() => isGrouped.value
   ? items.value.flatMap((group) => getGroupItems(group))
   : internalItems.value);
+const collectionPaths = useCollectionPaths(props, instance);
+const {HeaderOutlet,FooterOutlet,hasHeader,hasFooter,api:adornmentApi}=useCollectionAdornments(props,()=>slotNodes.value,instance);
+// Literal XAML selection values are initial dependency-property values, not
+// permanent locks. A later external binding/prop update takes precedence.
+const selectionEditedLocally = ref(false);
+watch(() => { const items=resolveXamlValue(props.SelectedItems, instance);return [Array.isArray(items)?items.slice():items,resolveXamlValue(props.SelectedItem, instance),resolveXamlValue(props.SelectedIndex, instance)]; }, () => { selectionEditedLocally.value = false; });
 const configuredSelectedItems = computed(() => {
   const boundItems = resolveXamlValue(props.SelectedItems, instance);
   const boundItem = resolveXamlValue(props.SelectedItem, instance);
+  if(selectionEditedLocally.value && (Array.isArray(boundItems) || boundItem !== undefined || resolveXamlValue(props.SelectedIndex, instance) !== undefined)) return internalSelectedItems.value;
   if (Array.isArray(boundItems)) return boundItems;
   if (boundItem !== undefined) return boundItem === null ? [] : [boundItem];
   const selectedIndex = resolveXamlValue(props.SelectedIndex, instance);
   if (selectedIndex !== undefined && selectedIndex !== null && selectedIndex !== '') {
     return Number(selectedIndex) >= 0 && flatItems.value[Number(selectedIndex)] !== undefined
       ? [flatItems.value[Number(selectedIndex)]] : [];
+  }
+  if (collectionPaths.requestedValue.value !== undefined) {
+    // SelectedValue reflects the first selected item in multiple modes. Do not
+    // collapse an existing multi-selection just because it publishes that value.
+    if(internalSelectedItems.value.length&&collectionValueMatches(collectionPaths.valueOf(internalSelectedItems.value[0]),collectionPaths.requestedValue.value))return internalSelectedItems.value;
+    const match=collectionPaths.findValue(flatItems.value,collectionPaths.requestedValue.value);
+    return match>=0?[flatItems.value[match]]:[];
   }
   return internalSelectedItems.value;
 });
@@ -647,8 +719,7 @@ const messageLayout = computed(() => (
   && contentAlignment.value === 'Stretch'
 ));
 
-const containerRef = ref<HTMLElement>();
-const semanticView = createSemanticZoomView(containerRef, () => isGrouped.value ? items.value.flatMap(group => getGroupItems(group)) : internalItems.value, () => items.value, false);
+const semanticView = createSemanticZoomView(containerRef, () => isGrouped.value ? items.value.flatMap(group => getGroupItems(group)) : internalItems.value, () => isGrouped.value?visibleGroups.value:items.value, false);
 const focusedRowKey = ref<symbol>();
 const tabStopRowKey = computed(() => {
   const keys = isGrouped.value
@@ -662,7 +733,7 @@ const rowTabIndex = (key: symbol | undefined) => {
   if (!resolvedIsEnabled.value || (selectionMode.value === 'None' && !semanticView.SemanticZoomOwner.value)) return -1;
   return key && key === tabStopRowKey.value ? 0 : -1;
 };
-const onListKeyDown = (event: KeyboardEvent) => {
+const onListKeyDown = async (event: KeyboardEvent) => {
   if (!resolvedIsEnabled.value || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
   const semanticOwner = semanticView.SemanticZoomOwner.value;
   if (semanticOwner && !semanticView.IsActiveView.value) return;
@@ -674,7 +745,8 @@ const onListKeyDown = (event: KeyboardEvent) => {
   if (!root || !viewport) return;
   const rows = Array.from(root.querySelectorAll<HTMLElement>('.win-list-item'))
     .filter(row => row.closest('.win-list-view') === root && row.getClientRects().length > 0);
-  const index = rows.indexOf(current);
+  const index = virtualActive.value ? Number(current.dataset.virtualIndex) : rows.indexOf(current);
+  const rowCount = virtualActive.value ? internalItems.value.length : rows.length;
   if (index < 0) return;
   const pageSize = Math.max(1, Math.floor(viewport.clientHeight / (current.offsetHeight || 40)));
   let next: number;
@@ -682,7 +754,7 @@ const onListKeyDown = (event: KeyboardEvent) => {
     case 'ArrowUp': next = index - 1; break;
     case 'ArrowDown': next = index + 1; break;
     case 'Home': next = 0; break;
-    case 'End': next = rows.length - 1; break;
+    case 'End': next = rowCount - 1; break;
     case 'PageUp': next = index - pageSize; break;
     case 'PageDown': next = index + pageSize; break;
     case 'ArrowLeft':
@@ -692,14 +764,17 @@ const onListKeyDown = (event: KeyboardEvent) => {
   // Own the keys even at the ends; otherwise Chromium scrolls the outer page.
   event.preventDefault();
   event.stopPropagation();
-  const nextIndex = Math.max(0, Math.min(rows.length - 1, next));
+  const nextIndex = Math.max(0, Math.min(rowCount - 1, next));
   if (nextIndex === index) return;
-  const row = rows[nextIndex];
+  if (virtualActive.value) { virtualWindow.ensureVisible(nextIndex); await nextTick(); }
+  const row = virtualActive.value ? directVirtualRow(nextIndex) : rows[nextIndex];
+  if (!row) return;
   row.focus({ preventScroll: true });
   if (semanticOwner) {
     semanticView.MakeVisible({ Item: flatItems.value[nextIndex], Bounds: { X: 0, Y: 0, Width: 0, Height: 0 } });
     return;
   }
+  if (selectionMode.value === 'Single' && followsFocus.value && flatItems.value[nextIndex] !== undefined && !isSelected(flatItems.value[nextIndex])) emitSelection([flatItems.value[nextIndex]]);
   const port = viewport.getBoundingClientRect();
   const bounds = row.getBoundingClientRect();
   const scale = port.height / Math.max(1, viewport.clientHeight);
@@ -707,18 +782,58 @@ const onListKeyDown = (event: KeyboardEvent) => {
   else if (bounds.bottom > port.bottom) viewport.scrollTop += (bounds.bottom - port.bottom) / Math.max(.001, scale);
 };
 const listViewApi = {
-  ...semanticView,
+  ReorderMode: interaction.ReorderMode, IsSwipeEnabled: interaction.IsSwipeEnabled,
+  ...semanticView, ...adornmentApi,
+  MakeVisible(location: Parameters<typeof semanticView.MakeVisible>[0]) {
+    if (!virtualActive.value) return semanticView.MakeVisible(location);
+    const index = Math.max(0, internalItems.value.findIndex(item=>toRaw(item)===toRaw(location.Item)));
+    virtualWindow.ensureVisible(index,true);
+    void nextTick(()=>{
+      const row=directVirtualRow(index), viewport=listRef.value?.closest<HTMLElement>('.win-scroll-viewer-viewport');
+      if(!row || !viewport)return;
+      const visible=row.getBoundingClientRect(),port=viewport.getBoundingClientRect();
+      const scale=port.height / Math.max(1,viewport.clientHeight);
+      location.Bounds={X:(visible.left-port.left)/scale,Y:(visible.top-port.top)/scale,Width:visible.width/scale,Height:visible.height/scale};
+    });
+  },
+  get IsSynchronizedWithCurrentItem(){return currencySync.value},set IsSynchronizedWithCurrentItem(value:boolean|null){currencySync.value=value},
+  get SingleSelectionFollowsFocus(){return followsFocus.value;},set SingleSelectionFollowsFocus(value:boolean|string){setFollowsFocus(value);},
   get Element() { return containerRef.value; },
   get ItemsSource() { return items.value; },
   set ItemsSource(source: unknown[]) { itemsSourceOverride.value = source; updateXamlBinding(props.ItemsSource, source, instance); emit('update:ItemsSource', source); },
   get SelectedIndex() { return selectedItems.value.length ? flatItems.value.findIndex(item => toRaw(item) === toRaw(selectedItems.value[0])) : -1; },
   set SelectedIndex(index: number) { emitSelection(index >= 0 && flatItems.value[index] !== undefined ? [flatItems.value[index]] : []); },
+  get SelectedValue() {return selectedItems.value.length?collectionPaths.valueOf(selectedItems.value[0]):null;},
+  set SelectedValue(value:unknown) {const index=collectionPaths.findValue(flatItems.value,value);emitSelection(index>=0?[flatItems.value[index]]:[]);},
+  get SelectedValuePath() {return collectionPaths.valuePath.value;},set SelectedValuePath(value:unknown){collectionPaths.valuePath.value=value;},
+  get DataFetchSize(){return incremental.DataFetchSize.value},set DataFetchSize(v:unknown){incremental.DataFetchSize.value=v},
+  get IncrementalLoadingThreshold(){return incremental.IncrementalLoadingThreshold.value},set IncrementalLoadingThreshold(v:unknown){incremental.IncrementalLoadingThreshold.value=v},
+  get IncrementalLoadingTrigger(){return incremental.IncrementalLoadingTrigger.value},set IncrementalLoadingTrigger(v:unknown){incremental.IncrementalLoadingTrigger.value=v},LoadMoreItemsAsync:incremental.LoadMoreItemsAsync,
+  get GroupStyleSelector(){return groupStyles.Selector.value},set GroupStyleSelector(v:unknown){groupStyles.Selector.value=v},
+  get DisplayMemberPath(){return collectionPaths.displayPath.value;},set DisplayMemberPath(value:unknown){collectionPaths.displayPath.value=value;},
+  get SelectedItem(){return selectedItems.value[0]??null;},set SelectedItem(value:unknown){const index=flatItems.value.findIndex(item=>toRaw(item)===toRaw(value));emitSelection(index>=0?[flatItems.value[index]]:[]);},
+  get SelectedItems(){return selectedItems.value;},
   ItemTemplate: computed({ get: () => itemTemplateOverride.value ?? props.ItemTemplate, set: (value) => { itemTemplateOverride.value = value; } })
 };
 defineExpose(listViewApi);
 const listRef = ref<HTMLElement>();
 const internalItems = ref<unknown[]>([...items.value]);
 const itemKeys = computed(() => keysForItems(internalItems.value));
+const virtualWindow = useVirtualListWindow(listRef, () => internalItems.value,
+  () => (isBoundedListLength(resolveXamlValue(props.Height,instance)) || isBoundedListLength(resolveXamlValue(props.MaxHeight,instance)))
+    && ScrollSettings.HorizontalScrollMode==='Disabled' && ScrollSettings.ZoomMode==='Disabled' && ScrollSettings.VerticalScrollMode!=='Disabled'
+    && !isGrouped.value && !canDragItems.value && !canReorderItems.value && !allowDrop.value
+    && !itemsPanelBottom.value && !keepsLastItemInView.value && !hasHeader.value && !hasFooter.value
+    && !propertyTemplateNodes.value.groupHeaderTemplate.length && isVerticalVirtualPanel.value
+    && !semanticView.SemanticZoomOwner.value && listZeroThickness(contentPaddingStyle.value.padding)
+    && listZeroThickness(itemContainerStyle.value.margin)
+    && typeof (resolvedItemsSource.value as any)?.LoadMoreItemsAsync !== 'function',
+  () => Math.max(1, parseFloat(String(itemContainerStyle.value.height || itemContainerStyle.value.minHeight || 40)) || 40),
+  () => selectionMode.value==='None' ? -1 : itemKeys.value.indexOf(tabStopRowKey.value));
+const virtualActive=virtualWindow.active, renderedEntries=virtualWindow.entries;
+// A plain realized row needs no reactive container projection unless a lifecycle handler can observe or customize it.
+const needsVirtualContainers = computed(()=>Boolean(instance?.vnode.props?.onChoosingItemContainer || instance?.vnode.props?.onContainerContentChanging || attrs.ChoosingItemContainer || attrs.ContainerContentChanging));
+const directVirtualRow=(index:number)=>listRef.value?.querySelector<HTMLElement>(':scope > .win-list-item[data-virtual-index="'+index+'"]');
 const groupContainerKeys = new WeakMap<object, Map<symbol, symbol>>();
 const groupItemKeys = computed(() => new Map(items.value.map(group => {
   const identity = toRaw(group) as object;
@@ -733,21 +848,19 @@ const groupItemKeys = computed(() => new Map(items.value.map(group => {
     return containerKey;
   })] as const;
 })));
-type ItemContainer = {
-  Element: HTMLElement | null; Content: unknown; DataContext: unknown; ItemIndex: number; IsSelected: boolean;
-  ContextFlyout?: VNode | { ShowAt?: (target: unknown, options?: Record<string, unknown>) => unknown; Hide?: () => void };
-};
-const itemContainers = shallowReactive(new Map<symbol, ItemContainer>());
+const itemContainers = shallowReactive(new Map<symbol, WebCollectionContainer>());
 const contextFlyoutControllers = new Map<symbol, { ShowAt?: (target: unknown, options?: Record<string, unknown>) => unknown; Hide?: () => void }>();
 const itemContainerRefs = new Map<symbol, {
   Item: unknown; Index: number; Group?: unknown; Callback: (element: unknown) => void;
 }>();
 const itemContainerKey = (index: number, group?: unknown) => group ? groupItemKeys.value.get(group)?.[index] : itemKeys.value[index];
-const raiseContainerEvent = (name: 'Loaded' | 'ContainerContentChanging', args: Record<string, unknown>) => {
+const raiseContainerEvent = (name: 'Loaded' | CollectionContainerEventName, args: any) => {
   const listener = instance?.vnode.props?.[`on${name}`];
-  for (const callback of Array.isArray(listener) ? listener : [listener]) if (typeof callback === 'function') callback(listViewApi, args);
-  resolveXamlHandler(attrs[name], instance)?.(listViewApi, args);
+  for (const callback of Array.isArray(listener) ? listener : [listener]) if (typeof callback === 'function' && !args.Handled) callback(listViewApi, args);
+  if(!args.Handled)resolveXamlHandler(attrs[name], instance)?.(listViewApi, args);
 };
+const headerContainers=useGroupHeaderContainerLifecycle(raiseContainerEvent);
+const chosenItemComponent=(item:unknown,index:number,group?:unknown)=>{const key=itemContainerKey(index,group);const container=key?itemContainers.get(key):undefined;return container?.IsContainerPrepared?container._contentComponent():itemComponent(item,index,group);};
 const disposeContainerFlyout = (key: symbol) => {
   const flyout = itemContainers.get(key)?.ContextFlyout;
   const controller = contextFlyoutControllers.get(key) ?? (isVNode(flyout) ? undefined : flyout);
@@ -762,20 +875,23 @@ const selectContainerItem = (item: unknown, selected: boolean) => {
   if (previous.some(candidate => toRaw(candidate) === toRaw(item))) return;
   emitSelection(selectionMode.value === 'Single' ? [item] : [...previous, item]);
 };
-const prepareItemContainer = (key: symbol, element: unknown, item: unknown, index: number) => {
+const prepareItemContainer = (key: symbol, element: unknown, item: unknown, index: number, group?:unknown) => {
+  const existing=itemContainers.get(key);
   if (!(element instanceof HTMLElement)) {
-    disposeContainerFlyout(key); itemContainers.delete(key); itemContainerRefs.delete(key); return;
+    disposeContainerFlyout(key); existing?._detach();itemContainers.delete(key); itemContainerRefs.delete(key);
+    if (virtualActive.value) itemComponentCache.delete(item && typeof item === 'object' ? item : `primitive:${(group as any)?.Key ?? ''}:${index}:${String(item ?? '')}`);
+    return;
   }
-  const existing = itemContainers.get(key);
-  if (existing?.Element === element && existing.Content === item && existing.ItemIndex === index) return;
-  disposeContainerFlyout(key);
-  const container = shallowReactive({
-    Element: element, Content: item, DataContext: item, ItemIndex: index, ContextFlyout: undefined,
-    get IsSelected() { return isSelected(item); },
-    set IsSelected(value: boolean) { selectContainerItem(item, value); }
-  }) as ItemContainer;
-  itemContainers.set(key, container);
-  raiseContainerEvent('ContainerContentChanging', { Item: item, ItemIndex: index, ItemContainer: container, InRecycleQueue: false, Phase: 0, Handled: false });
+  if (virtualActive.value && !needsVirtualContainers.value) return;
+  const actualIndex=group?items.value.slice(0,items.value.indexOf(group)).reduce((total:number,g:unknown)=>total+getGroupItems(g).length,0)+index:index;
+  const selected=()=>isSelected(item),setSelected=(value:boolean)=>selectContainerItem(item,value);
+  if(existing?.Element===element&&toRaw(existing.DataContext)===toRaw(item)){existing._attach(element,item,actualIndex,selected,setSelected);return;}
+  disposeContainerFlyout(key);existing?._detach();
+  const enabled=supportsNativeContainerPanel(propertyTemplateNodes.value.itemsPanel);
+  const container=chooseWebItemContainer(item,actualIndex,raiseContainerEvent,enabled);
+  container._attach(element,item,actualIndex,selected,setSelected);
+  itemContainers.set(key,container);
+  if(enabled)dispatchContainerContentChanging(container,()=>listViewApi,raiseContainerEvent,()=>itemContainers.get(key)===container);
 };
 const itemContainerRef = (key: symbol | undefined, item: unknown, index: number, group?: unknown) => {
   if (!key) return undefined;
@@ -783,7 +899,7 @@ const itemContainerRef = (key: symbol | undefined, item: unknown, index: number,
   if (!reference) {
     const state = {
       Item: item, Index: index, Group: group,
-      Callback: (element: unknown) => prepareItemContainer(key, element, state.Item, state.Index)
+      Callback: (element: unknown) => prepareItemContainer(key, element, state.Item, state.Index, state.Group)
     };
     reference = state;
     itemContainerRefs.set(key, reference);
@@ -806,7 +922,7 @@ const onItemContextRequested = async (event: MouseEvent, item: unknown, index: n
   const controller = isVNode(container.ContextFlyout) ? contextFlyoutControllers.get(key) : container.ContextFlyout;
   await controller?.ShowAt?.(container.Element, { ContextPoint: contextRequestPoint(event, container.Element) });
 };
-onBeforeUnmount(() => itemContainers.forEach((_container, key) => disposeContainerFlyout(key)));
+onBeforeUnmount(() => itemContainers.forEach((container, key) => {disposeContainerFlyout(key);container._detach();}));
 // ListView's default transition collection uses AddDeleteThemeTransition:
 // affected containers first settle into their new slots (300ms), then the
 // newly materialized container fades in.  Keep this state at the collection
@@ -888,7 +1004,7 @@ watch(items, (val) => {
   // Capture old positions before Vue patches the list.  This is deliberately
   // done for every structural mutation, including pure deletes and moves, so
   // filtering/reloading gets the same affected-item animation as WinUI.
-  if (structureChanged && listRef.value) {
+  if (structureChanged && listRef.value && !virtualActive.value) {
     const viewport = containerRef.value?.querySelector<HTMLElement>('.win-scroll-viewer-viewport');
     const keepLastItemInView = keepsLastItemInView.value && (
       !viewport || viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop < 24
@@ -973,6 +1089,7 @@ const pointerDragLeaveEvent = 'winuionweb-listview-pointer-drag-leave';
 const pointerDropEvent = 'winuionweb-listview-pointer-drop';
 
 type PointerListDragDetail = {
+  reorderOnly?: boolean;
   owner: symbol;
   indices: number[];
   items: unknown[];
@@ -1018,6 +1135,7 @@ const isMessageItem = (item: unknown) => {
 };
 const pointerDrag = shallowRef<{
   pointerId: number;
+  pointerType: string;
   index: number;
   startX: number;
   startY: number;
@@ -1105,8 +1223,10 @@ const itemClasses = (item: unknown, index = -1) => ({
   'collection-enter': toRaw(item) !== null
     && toRaw(item) !== undefined
     && messageEnterItems.value.has(toRaw(item)),
-  'multi-select': selectionMode.value === 'Multiple',
+  'multi-select': showMultiSelectionCheckBox.value,
   'can-drag': canDragItems.value && !isGrouped.value,
+  'touch-drag-disabled': !isSwipeEnabled.value,
+  'swipe-deselect': isSwipeEnabled.value && isSelected(item) && selectionMode.value!=='None' && (!canDragItems.value || isGrouped.value),
   'content-stretch': contentAlignment.value === 'Stretch',
   // ReorderingTarget has its own .5 opacity/0.95 scale. Do not also apply
   // the affected-item .8 opacity to that same row, or the values compound.
@@ -1137,10 +1257,15 @@ const emitSelection = (newSel: unknown[], previous = selectedItems.value) => {
     ? -1
     : flatItems.value.findIndex(item => toRaw(item) === toRaw(selectedItem));
 
+  selectionEditedLocally.value = true;
   internalSelectedItems.value = [...newSel];
   emit('update:SelectedItems', newSel);
   emit('update:SelectedItem', selectedItem);
   emit('update:SelectedIndex', selectedIndex);
+  const selectedValue=newSel.length?collectionPaths.valueOf(newSel[0]):null;
+  if(props.SelectedValue!==undefined)collectionPaths.requestedValue.value=selectedValue;
+  else updateXamlBinding(props.SelectedValue,selectedValue,instance);
+  emit('update:SelectedValue',selectedValue);
   updateXamlBinding(props.SelectedItems, newSel, instance);
   updateXamlBinding(props.SelectedItem, selectedItem, instance);
   updateXamlBinding(props.SelectedIndex, selectedIndex, instance);
@@ -1163,7 +1288,7 @@ const selectionIndicatorPresses = new Map<number, {
 const itemElement = (item: unknown) => {
   if (!listRef.value) return undefined;
   const itemIndex = flatItems.value.findIndex(candidate => toRaw(candidate) === toRaw(item));
-  return listRef.value.querySelectorAll<HTMLElement>('.win-list-item')[itemIndex];
+  return virtualActive.value ? directVirtualRow(itemIndex) : listRef.value.querySelectorAll<HTMLElement>('.win-list-item')[itemIndex];
 };
 
 // Web Animations with fill: both can keep a deselected indicator painted even
@@ -1497,13 +1622,15 @@ const onItemPointerDown = (event: PointerEvent, item: unknown) => {
     pendingPointerSelection = null;
   }
   beginSelectionIndicatorPress(event, item, false);
-  if (canDragItems.value && !isGrouped.value) {
+  if (isSwipeEnabled.value && isSelected(item) && selectionMode.value!=='None' && (!canDragItems.value || isGrouped.value)) swipeSelection.begin(event,item);
+  if (canDragItems.value && !isGrouped.value && (event.pointerType!=='touch' || isSwipeEnabled.value)) {
     const target = event.currentTarget as HTMLElement | null;
     if (target) {
       const rect = target.getBoundingClientRect();
       const index = flatItems.value.findIndex(candidate => toRaw(candidate) === toRaw(item));
       pointerDrag.value = {
         pointerId: event.pointerId,
+        pointerType: event.pointerType,
         index,
         startX: event.clientX,
         startY: event.clientY,
@@ -1566,6 +1693,7 @@ const startPointerDrag = (event: PointerEvent, index: number) => {
   dragScrollViewport = containerRef.value?.querySelector<HTMLElement>('.win-scroll-viewer-viewport') ?? dragScrollViewport;
   pointerDragDetail = {
     owner: pointerDragOwner,
+    reorderOnly: interaction.reorderEnabled.value && !externalDragEnabled.value,
     indices: [...dragIndices.value],
     items: [...pointerDraggedItems],
     dragHeight: Math.max(1, draggedHeight || sourceRect.height),
@@ -1595,6 +1723,7 @@ const updatePointerDragPosition = (event: PointerEvent, index = pointerDrag.valu
 };
 
 const onItemPointerMove = (event: PointerEvent, index: number) => {
+  if(swipeSelection.move(event)){pendingPointerSelection=null;cancelSelectionIndicatorPresses();suppressClickUntil=Date.now()+250;return;}
   updatePointerDragPosition(event, index);
 };
 const releasePointerDragCapture = () => {
@@ -1610,6 +1739,8 @@ const releasePointerDragCapture = () => {
   }
 };
 const onItemPointerUp = (event?: PointerEvent) => {
+  const swipe=event?swipeSelection.finish(event):null;
+  if(swipe&&event){pendingPointerSelection=null;finishSelectionIndicatorPress(event.pointerId);selectContainerItem(swipe.item,false);suppressClickUntil=Date.now()+300;return;}
   if (event) {
     finishSelectionIndicatorPress(event.pointerId);
     if (!pointerDragActive.value && !commitPointerSelection(event)) {
@@ -1647,6 +1778,7 @@ const onItemPointerUp = (event?: PointerEvent) => {
 };
 
 const onItemPointerCancel = (event?: PointerEvent) => {
+  swipeSelection.cancel(event);
   if (event) finishSelectionIndicatorPress(event.pointerId);
   if (event && pendingPointerSelection?.pointerId === event.pointerId) {
     pendingPointerSelection = null;
@@ -1968,7 +2100,7 @@ const onPointerListDragOver = (event: Event) => {
   const detail = (event as CustomEvent<PointerListDragDetail>).detail;
   if (!detail || isGrouped.value || !resolvedIsEnabled.value) return;
   const ownsDrag = detail.owner === pointerDragOwner;
-  if (!ownsDrag && !allowDrop.value) return;
+  if (!ownsDrag && (!allowDrop.value || detail.reorderOnly)) return;
   if (ownsDrag && !canReorderItems.value) return;
 
   detail.accepted = true;
@@ -2005,7 +2137,7 @@ const onPointerListDrop = (event: Event) => {
   const detail = (event as CustomEvent<PointerListDragDetail>).detail;
   if (!detail || isGrouped.value || !resolvedIsEnabled.value) return;
   const ownsDrag = detail.owner === pointerDragOwner;
-  if (!ownsDrag && !allowDrop.value) return;
+  if (!ownsDrag && (!allowDrop.value || detail.reorderOnly)) return;
   if (ownsDrag) flushLiveReorder();
   if (ownsDrag && (!canReorderItems.value || insertBeforeIndex.value < 0)) {
     clearPointerDropVisual(detail);
@@ -2062,6 +2194,7 @@ const updatePointerDropTarget = (clientX: number, clientY: number) => {
 };
 
 const onGlobalPointerMove = (event: PointerEvent) => {
+  if(swipeSelection.has(event.pointerId)){if(swipeSelection.move(event)){pendingPointerSelection=null;cancelSelectionIndicatorPresses();suppressClickUntil=Date.now()+250;}return;}
   if (!pointerDrag.value || pointerDrag.value.pointerId !== event.pointerId) return;
   updatePointerDragPosition(event);
 };
@@ -2071,15 +2204,16 @@ const onGlobalPointerUp = (event: PointerEvent) => {
     onItemPointerUp(event);
     return;
   }
-  if (pendingPointerSelection?.pointerId === event.pointerId) onItemPointerUp(event);
+  if (pendingPointerSelection?.pointerId === event.pointerId || swipeSelection.has(event.pointerId)) onItemPointerUp(event);
 };
 
 const onGlobalPointerCancel = (event: PointerEvent) => {
-  if (pointerDrag.value?.pointerId === event.pointerId || pendingPointerSelection?.pointerId === event.pointerId) {
+  if (pointerDrag.value?.pointerId === event.pointerId || pendingPointerSelection?.pointerId === event.pointerId || swipeSelection.has(event.pointerId)) {
     onItemPointerCancel(event);
   }
 };
 
+watch(isSwipeEnabled,enabled=>{if(!enabled){swipeSelection.cancel();if(pointerDrag.value?.pointerType==='touch')onItemPointerCancel();}});
 const cancelActiveInteractions = () => {
   onItemPointerCancel();
   pendingPointerSelection = null;
@@ -2290,9 +2424,12 @@ onBeforeUnmount(() => {
   root?.removeEventListener(pointerDropEvent, onPointerListDrop);
   dragPreviewElement?.remove();
 });
+const currencySync=useSelectorCurrency(props,instance,()=>resolvedItemsSource.value,()=>flatItems.value,()=>selectedItems.value.length?flatItems.value.findIndex(item=>toRaw(item)===toRaw(selectedItems.value[0])):-1,index=>emitSelection(index>=0?[flatItems.value[index]]:[]),()=>selectionMode.value==='Single');
 </script>
 
 <style>
+.win-list-content.virtual-list-window { overflow-anchor:none; }
+.win-list-content > .win-list-window-gap { pointer-events:none; flex:none; min-height:0; width:1px; }
   .win-list-view {
     display: block;
     width: 100%;
@@ -2436,7 +2573,9 @@ onBeforeUnmount(() => {
     touch-action: none;
   }
 
-  .win-list-item.can-drag *,
+  .win-list-item.can-drag.touch-drag-disabled { touch-action:auto; }
+.win-list-item.swipe-deselect { touch-action:pan-y pinch-zoom; }
+.win-list-item.can-drag *,
   .win-list-item.win-list-drag-preview * {
     -webkit-user-drag: none;
   }

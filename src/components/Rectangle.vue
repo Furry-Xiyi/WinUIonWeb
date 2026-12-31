@@ -1,5 +1,6 @@
 <template>
-  <div ref="root" class="win-rectangle" v-acrylic-brush="rectangleStyle" :style="rectangleStyle" v-bind="forwardedAttrs">
+  <div ref="root" class="win-rectangle" :class="attrs.class" v-acrylic-brush="rectangleStyle" :style="rectangleStyle" v-bind="forwardedAttrs">
+    <PropertyOutlet />
     <OutlineVisual v-if="usesOutline" />
     <RadialGradientVisual v-else-if="radialFill" :Brush="radialFill" />
   </div>
@@ -16,13 +17,17 @@ import { useBrushProperty } from './brushProperties'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { resolveXamlValue, updateXamlBinding } from './xamlRuntime'
 import { resolveBrushStyle } from './AcrylicBrush'
+import { closedShapeStrokeProps, closedShapeStroke, rectangleStrokePath, triangleDashCaps } from './closedShapeStroke'
 import { alignment, xamlThickness } from './layout'
 import { useLayoutObserver } from './layout'
-import RadialGradientVisual, { isRadialGradientBrush, radialGradientPaint } from './RadialGradientVisual'
+import RadialGradientVisual, { isGradientBrush, gradientPaint } from './RadialGradientVisual'
+import { isImageBrush } from './ImageBrush'
+import { imageBrushPaint } from './imageBrushPaint'
 import { cssColor, isAcrylicBrush, isSolidColorBrush } from './brushCore'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
+  ...closedShapeStrokeProps,
   Fill: { type: [String, Object], default: '' },
   Stroke: { type: [String, Object], default: '' },
   StrokeThickness: { type: [String, Number], default: '' },
@@ -46,6 +51,8 @@ useLayoutObserver(root, () => {
   if (X !== actualSize.value.X || Y !== actualSize.value.Y) actualSize.value = { X, Y }
 })
 const slots = useSlots()
+// Leaf shapes still own XAML structural properties even with no visual slot.
+const PropertyOutlet=defineComponent({setup:()=>()=>{slots.default?.();return null}})
 const fillBrush = useBrushProperty('Fill', () => props.Fill, () => slots.default?.() ?? [], instance)
 const strokeBrush = useBrushProperty('Stroke', () => props.Stroke, () => slots.default?.() ?? [], instance)
 const emit = defineEmits(['update:Fill', 'update:Stroke'])
@@ -71,7 +78,7 @@ const Stroke = computed({
 })
 defineExpose({ Fill, Stroke, Element: root, ActualSize: actualSize,
   ActualWidth: computed(() => actualSize.value.X), ActualHeight: computed(() => actualSize.value.Y) })
-const radialFill = computed(() => isRadialGradientBrush(Fill.value) ? Fill.value : null)
+const radialFill = computed(() => isGradientBrush(Fill.value) ? Fill.value : null)
 const usesOutline = computed(() => Boolean(Stroke.value) || resolveXamlValue(props.Stretch, instance) !== 'Fill')
 const number = (value: unknown, fallback = 0) => {
   const resolved = resolveXamlValue(value, instance)
@@ -94,24 +101,26 @@ const outline = computed(() => {
 const OutlineVisual = defineComponent({ setup: () => () => {
   const defs: import('vue').VNode[] = []
   const paint = (brush: unknown, property: string) => {
-    if (isRadialGradientBrush(brush)) {
+    if (isGradientBrush(brush) || isImageBrush(brush)) {
       const geometry = outline.value
       const halfStroke = property === 'stroke' ? geometry.thickness / 2 : 0
-      const radial = radialGradientPaint(brush, `rectangle-${instance?.uid}-${property}`, {
-        X: geometry.x - halfStroke, Y: geometry.y - halfStroke,
-        Width: geometry.width + halfStroke * 2, Height: geometry.height + halfStroke * 2
-      })
-      defs.push(radial.definition)
-      return { color: radial.paint, opacity: radial.opacity }
+      const id=`rectangle-${instance?.uid}-${property}`
+      const bounds={X:geometry.x-halfStroke,Y:geometry.y-halfStroke,Width:geometry.width+halfStroke*2,Height:geometry.height+halfStroke*2}
+      const result=isImageBrush(brush)?imageBrushPaint(brush,id,bounds):gradientPaint(brush,id,bounds)
+      defs.push(result.definition)
+      return { color: result.paint, opacity: result.opacity }
     }
     if (isSolidColorBrush(brush)) return { color: cssColor(brush.Color), opacity: brush.Opacity }
     return { color: !brush || isAcrylicBrush(brush) ? 'none' : cssColor(brush), opacity: 1 }
   }
   const fill = paint(Fill.value, 'fill'), stroke = paint(Stroke.value, 'stroke')
   const { thickness, ...bounds } = outline.value
+  const line=closedShapeStroke(props,v=>resolveXamlValue(v,instance),thickness)
+  const triangles=line.cap==='Triangle'&&stroke.color!=='none'?triangleDashCaps(rectangleStrokePath(bounds.x,bounds.y,bounds.width,bounds.height,bounds.rx,bounds.ry),line.dash,line.offset,thickness):''
   return h('svg', { class: 'win-rectangle-outline', width: '100%', height: '100%', 'aria-hidden': 'true', focusable: 'false' }, [
     h('defs', defs), h('rect', { ...bounds, fill: fill.color, 'fill-opacity': fill.opacity,
-      stroke: stroke.color, 'stroke-opacity': stroke.opacity, 'stroke-width': thickness })
+      stroke: stroke.color, 'stroke-opacity': stroke.opacity, 'stroke-width': thickness,...line.attrs }),
+    triangles?h('path',{class:'win-shape-triangle-dash-caps',d:triangles,fill:stroke.color,'fill-opacity':stroke.opacity}):null
   ])
 } })
 const cssLength = (value: unknown) => {

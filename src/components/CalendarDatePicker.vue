@@ -57,6 +57,7 @@ export default { Header: property('Header'), HeaderTemplate: property('HeaderTem
 </script>
 
 <script setup lang="ts">
+import { getFocusOpeningInput } from './pointerInput'
 import { ElementSoundKind, focusWithoutSound, useInteractionSound } from './useInteractionSound'
 import { computed, getCurrentInstance, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, Teleport, unref, useAttrs, useSlots, watch, withDirectives, type VNode } from 'vue'
 import Border from './Border.vue'
@@ -115,7 +116,8 @@ const instance = getCurrentInstance()
 const sound = useInteractionSound()
 const attrs = useAttrs()
 const slots = useSlots()
-const { t, locale } = useI18n()
+const i18n = useI18n()
+const { t } = i18n
 const inheritedTheme = inject('winuiTheme', null)
 const resources = inject<Record<string, VNode> | null>(xamlResourceDictionaryKey, null)
 const rootRef = ref<HTMLElement | null>(null)
@@ -151,7 +153,7 @@ const coerceDate = (input: unknown) => {
   return new globalThis.Date(Math.min(maxDate.value.getTime(), Math.max(minDate.value.getTime(), date.getTime())))
 }
 const sameDate = (left: globalThis.Date | null, right: globalThis.Date | null) => left?.getTime() === right?.getTime()
-const language = computed(() => String(value(props.Language) || locale))
+const language = computed(() => String(value(props.Language) || i18n.locale))
 const dateText = computed(() => {
   if (!localDate.value) return String(value(props.PlaceholderText) || t('calendarDatePicker.placeholder'))
   const format = String(value(props.DateFormat))
@@ -167,7 +169,7 @@ const dateText = computed(() => {
     const serial = calendarDateSerial(localDate.value)
     return createCalendarModel(String(value(props.CalendarIdentifier)), language.value, serial, serial).formatSelectedDate(serial, options)
   }
-  catch { return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'numeric', day: 'numeric' }).format(localDate.value) }
+  catch { return new Intl.DateTimeFormat(i18n.locale, { year: 'numeric', month: 'numeric', day: 'numeric' }).format(localDate.value) }
 })
 const propertyNodes = (name: string): VNode[] => {
   const collect = (nodes: VNode[]): VNode[] => nodes.flatMap(node => {
@@ -280,6 +282,7 @@ const closeCalendar = async (restoreFocus = true) => {
 const showCalendar = async () => {
   if (!enabled.value || (open.value && !closing.value)) return
   window.dispatchEvent(new Event('winui-flyout-hide'))
+  const openingInput = getFocusOpeningInput()
   const version = ++transitionVersion
   cancelAnimation()
   closing.value = false
@@ -301,7 +304,7 @@ const showCalendar = async () => {
     animation.finished.then(() => { if (version === transitionVersion) animation = null }).catch(() => {})
   }
   raise('Opened')
-  calendarRef.value?.FocusDate?.(requestedDisplayDate.value ?? localDate.value ?? new globalThis.Date())
+  calendarRef.value?.FocusDate?.(requestedDisplayDate.value ?? localDate.value ?? new globalThis.Date(), openingInput, flyoutRef.value)
 }
 const onSelectedDatesChanged = (sender: { SelectionMode?: string }, args: { AddedDates: globalThis.Date[]; RemovedDates: globalThis.Date[] }) => {
   if (sender.SelectionMode && sender.SelectionMode !== 'Single') return
@@ -332,7 +335,7 @@ const Flyout = defineComponent({
     return () => visible.value ? h(Teleport, { to: 'body' }, [
       h('div', { class: ['calendar-picker-dismiss-layer', { 'overlay-on': value(props.LightDismissOverlayMode) === 'On' }], onPointerdown: () => { void closeCalendar() } }),
       withDirectives(h('div', {
-        ref: flyoutRef, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(header.value || t('calendarDatePicker.calendar')),
+        ref: flyoutRef, role: 'dialog', tabindex: -1, 'aria-modal': 'true', 'aria-label': String(header.value || t('calendarDatePicker.calendar')),
         class: ['calendar-picker-flyout', 'win-theme-scope', theme.value ? `theme-${theme.value}` : '', { 'is-closing': closing.value }],
         style: { top: `${flyoutPosition.value.top}px`, left: `${flyoutPosition.value.left}px`, visibility: positioned.value ? 'visible' : 'hidden' },
         onKeydown: onFlyoutKeyDown

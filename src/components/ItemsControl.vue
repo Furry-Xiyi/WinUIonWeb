@@ -5,11 +5,12 @@
 </template>
 
 <script lang="ts">
-import { CollectionItems, CollectionResources, CollectionItemTemplate, CollectionItemTemplateSelector, CollectionItemsPanel } from './CollectionProperties'
-export default { Items: CollectionItems, Resources: CollectionResources, ItemTemplate: CollectionItemTemplate, ItemTemplateSelector: CollectionItemTemplateSelector, ItemsPanel: CollectionItemsPanel }
+import { CollectionItems, CollectionResources, CollectionItemTemplate, CollectionItemTemplateSelector, CollectionItemsPanel,CollectionGroupStyle,CollectionGroupStyleSelector } from './CollectionProperties'
+export default { Items: CollectionItems, Resources: CollectionResources, ItemTemplate: CollectionItemTemplate, ItemTemplateSelector: CollectionItemTemplateSelector, ItemsPanel: CollectionItemsPanel,GroupStyle:CollectionGroupStyle,GroupStyleSelector:CollectionGroupStyleSelector }
 </script>
 
 <script setup lang="ts">
+import {useGroupStyles} from './groupStyles'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { cloneVNode, Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, onScopeDispose, provide, proxyRefs, ref, shallowRef, Text, useAttrs, useSlots, watch, type VNode } from 'vue'
 import ContentPresenter from './ContentPresenter.vue'
@@ -18,10 +19,13 @@ import { getCollectionProperty, getVNodeChildren } from './CollectionProperties'
 import { frameworkLayoutStyle } from './frameworkLayout'
 import { boolValue } from './layout'
 import { xamlResourceDictionaryKey } from './Page.vue'
+import { collectionPathValue } from './collectionValuePaths'
 import { normalizeXamlNodes, resolveXamlResourceObject, resolveXamlValue, updateXamlBinding, xamlItemContextKey, xamlTemplateComponent } from './xamlRuntime'
 
 defineOptions({ name: 'ItemsControl', inheritAttrs: false })
 const props = defineProps({
+  DisplayMemberPath:{type:String,default:''},
+  GroupStyleSelector:{type:null,default:undefined},
   ItemsSource: { type: [String, Array, Object], default: null }, ItemTemplate: { type: null, default: undefined }, ItemTemplateSelector: { type: null, default: undefined }, ItemsPanel: { type: null, default: undefined },
   IsEnabled: { type: [String, Boolean], default: true }, IsTabStop: { type: [String, Boolean], default: true },
   Width: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' }, MinWidth: { type: [String, Number], default: 0 }, MinHeight: { type: [String, Number], default: 0 }, MaxWidth: { type: [String, Number], default: '' }, MaxHeight: { type: [String, Number], default: '' },
@@ -70,6 +74,9 @@ const items = computed<unknown[]>(() => {
   const count = Number(collection.Count ?? collection.Size ?? collection.length ?? 0)
   return Array.from({ length: Number.isFinite(count) ? Math.max(0, count) : 0 }, (_, index) => collection.GetAt?.(index) ?? collection[index])
 })
+const collectionGroups=computed(()=>{void revision.value;const c=source.value as {CollectionGroups?:{Group:unknown;GroupItems:unknown[]}[]}|null;return Array.isArray(c?.CollectionGroups)?c!.CollectionGroups!:[]})
+const getGroupItems=(group:unknown)=>collectionGroups.value.find(entry=>entry.Group===group)?.GroupItems??[]
+const groupStyles=useGroupStyles(()=>props.GroupStyleSelector,()=>declarations.value,()=>collectionGroups.value.map(entry=>entry.Group),getGroupItems,instance)
 const disabledNodes = (node: VNode): VNode => {
   const type = node.type as { props?: Record<string, unknown> }
   const copy = cloneVNode(node, type?.props?.IsEnabled ? { IsEnabled: false } : {})
@@ -84,19 +91,31 @@ const ItemOutlet = defineComponent({ props: ['item', 'index'], setup: itemProps 
     const template = selector?.SelectTemplate?.(itemProps.item, api) ?? selector?.SelectTemplateCore?.(itemProps.item, api) ?? objectProperty('ItemTemplate', 'itemTemplate')
     if (!template && isVNode(itemProps.item)) return h(Fragment, normalizeXamlNodes([IsEnabled.value ? itemProps.item : disabledNodes(itemProps.item)], instance))
     const disabledTemplate = !IsEnabled.value && isVNode(template) ? (item: unknown) => disabledNodes(xamlTemplateComponent(getVNodeChildren(template), item, instance)) : template
-    return h(ContentPresenter, { Content: itemProps.item, ContentTemplate: disabledTemplate, HorizontalContentAlignment: 'Stretch', VerticalContentAlignment: 'Stretch', 'data-index': itemProps.index })
+    return h(ContentPresenter, { Content: disabledTemplate?itemProps.item:collectionPathValue(itemProps.item,value('DisplayMemberPath')), ContentTemplate: disabledTemplate, HorizontalContentAlignment: 'Stretch', VerticalContentAlignment: 'Stretch', 'data-index': itemProps.index })
   }
 } })
 const PanelOutlet = defineComponent({ setup: () => () => {
   const panelDefinition = objectProperty('ItemsPanel', 'itemsPanel')
   const panel = isVNode(panelDefinition) && nameOf(panelDefinition) === 'ItemsPanelTemplate' ? getVNodeChildren(panelDefinition)[0] : isVNode(panelDefinition) ? panelDefinition : undefined
-  const children = () => items.value.map((item, index) => h(ItemOutlet, { key: isVNode(item) ? item.key ?? index : index, item, index }))
-  return panel ? h(panel.type as any, panel.props, { default: children }) : h(StackPanel, { Orientation: 'Vertical' }, { default: children })
+  const makeItems=(source:unknown[],offset=0)=>source.map((item,index)=>h(ItemOutlet,{key:isVNode(item)?item.key??index:index,item,index:offset+index}))
+  const makePanel=(definition:unknown,children:()=>VNode[])=>{const p=isVNode(definition)&&nameOf(definition)==='ItemsPanelTemplate'?getVNodeChildren(definition)[0]:isVNode(definition)?definition:undefined
+   return p?h(p.type as any,p.props,{default:children}):h(StackPanel,{Orientation:'Vertical'},{default:children})}
+  const children=()=>collectionGroups.value.length?groupStyles.visibleGroups.value.map((group,index)=>{
+   const template=groupStyles.template(group),g=group as {Key?:unknown;Name?:unknown}
+   const data=template?group:g?.Key??g?.Name??String(group??'')
+   const entry=collectionGroups.value.findIndex(e=>e.Group===group)
+   const offset=collectionGroups.value.slice(0,entry).reduce((n,e)=>n+e.GroupItems.length,0)
+   return h('section',{key:g?.Key as string??index,class:'win-items-group'},[
+    h(ContentPresenter,{class:'win-items-group-header',Content:data,ContentTemplate:template}),
+    makePanel(groupStyles.panel(group),()=>makeItems(getGroupItems(group),offset))
+   ])
+  }):makeItems(items.value)
+  return panel ? h(panel.type as any,panel.props,{default:children}) : h(StackPanel,{Orientation:'Vertical'},{default:children})
 } })
 const IsEnabled = computed(() => boolValue(value('IsEnabled'))), IsTabStop = computed(() => boolValue(value('IsTabStop')))
 const hostStyle = computed(() => ({ ...frameworkLayoutStyle({ ...props, ...overrides.value }, instance), borderStyle: value('BorderThickness') === '' ? undefined : 'solid' }))
 const writable = (name: keyof typeof props) => computed({ get: () => value(name), set: next => { overrides.value = { ...overrides.value, [name]: next }; updateXamlBinding(props[name], next, instance) } })
-const api = proxyRefs({ Element: element, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? ''), Items: items, ItemsSource: writable('ItemsSource'), ItemTemplate: writable('ItemTemplate'), ItemTemplateSelector: writable('ItemTemplateSelector'), ItemsPanel: writable('ItemsPanel'), IsEnabled: writable('IsEnabled'), IsTabStop: writable('IsTabStop') })
+const api = proxyRefs({ Element: element, Name: computed(() => attrs['data-xaml-ref'] ?? attrs['x:Name'] ?? ''), Items: items, ItemsSource: writable('ItemsSource'), DisplayMemberPath:writable('DisplayMemberPath'), ItemTemplate: writable('ItemTemplate'), ItemTemplateSelector: writable('ItemTemplateSelector'), ItemsPanel: writable('ItemsPanel'), GroupStyleSelector:groupStyles.Selector, IsEnabled: writable('IsEnabled'), IsTabStop: writable('IsTabStop') })
 defineExpose(api)
 </script>
 

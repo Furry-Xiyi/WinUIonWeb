@@ -1,6 +1,7 @@
 import { Comment, computed, defineComponent, Fragment, onBeforeUnmount, shallowRef, Text, type ComponentInternalInstance, type VNode } from 'vue'
 import { resolveXamlValue, xamlNameScopeKey } from './xamlRuntime'
 import { useAcrylicBrushStyle } from './AcrylicBrush'
+import { isGradientBrush } from './RadialGradientVisual'
 import { xamlResourceNodesEqual } from './xamlBrushResources'
 
 export const brushProperty = (owner: string, property: string) => defineComponent({
@@ -9,7 +10,7 @@ export const brushProperty = (owner: string, property: string) => defineComponen
 const childrenOf = (node: VNode): VNode[] => Array.isArray(node.children) ? node.children as VNode[]
   : (node.children as { default?: () => VNode[] } | null)?.default?.() ?? []
 export const isBrushProperty = (node: VNode) => Boolean((node.type as { __xamlBrushProperty?: string })?.__xamlBrushProperty)
-export const useBrushProperty = (property: string, value: () => unknown, nodes: () => VNode[], instance: ComponentInternalInstance | null) => {
+export const useBrushProperty = (property: string, value: () => unknown, nodes: () => VNode[], instance: ComponentInternalInstance | null, ownGradientLayer = false) => {
   const source = shallowRef<VNode>()
   let factoryType: unknown
   let brush: unknown
@@ -50,5 +51,6 @@ export const useBrushProperty = (property: string, value: () => unknown, nodes: 
     }
     return brush
   })
-  return { value: resolved, style: useAcrylicBrushStyle(() => resolved.value, instance) }
+  const style = useAcrylicBrushStyle(() => resolved.value, instance)
+  return { value: resolved, style: computed(() => ownGradientLayer && isGradientBrush(resolved.value) ? { background: 'transparent' } : style.value) }
 }

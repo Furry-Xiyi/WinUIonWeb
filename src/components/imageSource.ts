@@ -4,6 +4,7 @@ import { resolveXamlResourceObject, resolveXamlValue } from './xamlRuntime'
 export type ImageSourceKind = 'BitmapImage' | 'SvgImageSource'
 export type ImageSourceModel = {
   UriSource: string
+  CreateOptions: 'None' | 'IgnoreImageCache'
   AutoPlay: boolean
   DecodePixelWidth: number
   DecodePixelHeight: number
@@ -23,10 +24,12 @@ export type ImageSourceModel = {
 }
 
 export type ImageEventArgs = { OriginalSource: unknown; PixelWidth?: number; PixelHeight?: number; ErrorMessage?: string; BrowserEvent?: Event }
+export type ImageDownloadProgressEventArgs={OriginalSource:unknown;Progress:number}
 export type ImageSourceRegistration = {
   model: ImageSourceModel
   opened: (args: ImageEventArgs) => void
   failed: (args: ImageEventArgs) => void
+  progress?: (args:ImageDownloadProgressEventArgs)=>void
 }
 export const imageSourceContextKey: InjectionKey<(registration: ImageSourceRegistration | null) => void> = Symbol('winui-image-source')
 
@@ -39,6 +42,8 @@ export const imageNumber = (value: unknown) => {
   const result = Number(value)
   return Number.isFinite(result) && result > 0 ? result : 0
 }
+export const imageCreateOptions=(value:unknown):ImageSourceModel['CreateOptions']=>value===8||value==='8'||value==='IgnoreImageCache'?'IgnoreImageCache':'None'
+
 export const imageBoolean = (value: unknown) => value === true || value === 'True'
 
 export const imageUri = (input: unknown, instance: ComponentInternalInstance | null, resources?: Record<string, VNode> | null): string => {
@@ -58,7 +63,7 @@ export const imageUri = (input: unknown, instance: ComponentInternalInstance | n
 export const createImageSourceModel = (kind: ImageSourceKind = 'BitmapImage'): ImageSourceModel => {
   const state = reactive({ pixelWidth: 0, pixelHeight: 0, animated: false, playing: false })
   const model: ImageSourceModel = reactive({
-    UriSource: '', AutoPlay: true, DecodePixelWidth: 0, DecodePixelHeight: 0,
+    UriSource: '', CreateOptions:'None', AutoPlay: true, DecodePixelWidth: 0, DecodePixelHeight: 0,
     DecodePixelType: 'Physical', RasterizePixelWidth: 0, RasterizePixelHeight: 0,
     get PixelWidth() { return state.pixelWidth },
     get PixelHeight() { return state.pixelHeight },

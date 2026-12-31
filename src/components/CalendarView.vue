@@ -26,10 +26,19 @@
   </div>
 </template>
 
+<script lang="ts">
+import {defineComponent} from 'vue'
+const CalendarViewDayItemStyleProperty=defineComponent({name:'CalendarView.CalendarViewDayItemStyle',__calendarDayStyleProperty:true,setup:()=>()=>null})
+export default {CalendarViewDayItemStyle:CalendarViewDayItemStyleProperty}
+</script>
 <script setup lang="ts">
+import {resolveFrameworkStyle} from './frameworkStyles'
+import {isSolidColorBrush,cssColor,clampOpacity} from './brushCore'
+import {getVNodeChildren} from './CollectionProperties' 
+import { focusInitialPopupControl, type InteractionInput } from './pointerInput'
 import { useInteractionSound } from './useInteractionSound'
 const soundFocus = useInteractionSound().focus
-import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type ButtonHTMLAttributes } from 'vue';
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, reactive, ref, useSlots, watch, type ButtonHTMLAttributes } from 'vue';
 import ScrollViewer from './ScrollViewer.vue';
 import { animateCalendarViewTransition } from './calendarViewTransition';
 import { useI18n } from './i18n/index';
@@ -55,11 +64,14 @@ const props = defineProps({
     IsGroupLabelVisible: { type: [Boolean, String], default: false }, IsEnabled: { type: [Boolean, String], default: true }, IsOutOfScopeEnabled: { type: [Boolean, String], default: true }, IsTodayHighlighted: { type: [Boolean, String], default: true },
     MaxDate: { type: [Date, String, Number], default: undefined }, MinDate: { type: [Date, String, Number], default: undefined }, NumberOfWeeksInView: { type: [Number, String], default: 6 }, SelectedDates: { type: [Array, String], default: undefined }, SelectionMode: { type: String, default: 'Single' }, Language: { type: String, default: '' }, RequestedTheme: { type: String, default: 'Default' }, SelectedDatesChanged: { type: [String, Function], default: undefined }, CalendarViewDayItemChanging: { type: [String, Function], default: undefined },
     Style: [Object, String], Width: [Number, String], Height: [Number, String], MinWidth: [Number, String], MinHeight: [Number, String], MaxWidth: [Number, String], MaxHeight: [Number, String], Margin: [Number, String], Padding: [Number, String], HorizontalAlignment: { type: String, default: 'Left' }, VerticalAlignment: { type: String, default: 'Center' }, CornerRadius: [Number, String], BorderThickness: [Number, String], CalendarItemBorderThickness: [Number, String], CalendarItemCornerRadius: [Number, String],
+    CalendarViewDayItemStyle: {type:[String,Object],default:undefined}, FocusBorderBrush:[String,Object], HorizontalDayItemAlignment:[String,Number], VerticalDayItemAlignment:[String,Number], HorizontalFirstOfMonthLabelAlignment:[String,Number], VerticalFirstOfMonthLabelAlignment:[String,Number], DayItemFontStyle:[String,Number], FirstOfMonthLabelFontStyle:[String,Number], FirstOfYearDecadeLabelFontStyle:[String,Number], MonthYearItemFontStyle:[String,Number],
     DayItemFontFamily: String, DayItemFontSize: [Number, String], DayItemFontWeight: [Number, String], DayItemMargin: [Number, String], FirstOfMonthLabelFontFamily: String, FirstOfMonthLabelFontSize: [Number, String], FirstOfMonthLabelFontWeight: [Number, String], FirstOfMonthLabelMargin: [Number, String], MonthYearItemFontFamily: String, MonthYearItemFontSize: [Number, String], MonthYearItemFontWeight: [Number, String], MonthYearItemMargin: [Number, String], FirstOfYearDecadeLabelFontFamily: String, FirstOfYearDecadeLabelFontSize: [Number, String], FirstOfYearDecadeLabelFontWeight: [Number, String], FirstOfYearDecadeLabelMargin: [Number, String], TodayFontWeight: [Number, String], Foreground: String, Background: String, BorderBrush: String, BlackoutStrikethroughBrush: String, SelectedHoverBorderBrush: String, SelectedPressedBorderBrush: String, SelectedDisabledBorderBrush: String, SelectedBorderBrush: String, HoverBorderBrush: String, PressedBorderBrush: String, CalendarItemBorderBrush: String, TodaySelectedInnerBorderBrush: String, TodayForeground: String, DisabledForeground: String, BlackoutForeground: String, SelectedForeground: String, SelectedHoverForeground: String, SelectedPressedForeground: String, SelectedDisabledForeground: String, PressedForeground: String, OutOfScopeForeground: String, OutOfScopeHoverForeground: String, OutOfScopePressedForeground: String, CalendarItemForeground: String, TodayBackground: String, TodayBlackoutBackground: String, TodayBlackoutForeground: String, TodayHoverBackground: String, TodayPressedBackground: String, TodayDisabledBackground: String, BlackoutBackground: String, OutOfScopeBackground: String, CalendarItemBackground: String, CalendarItemHoverBackground: String, CalendarItemPressedBackground: String, CalendarItemDisabledBackground: String
 });
 const emit = defineEmits(['SelectedDatesChanged', 'CalendarViewDayItemChanging', 'update:SelectedDates', 'update:DisplayMode']);
 const instance = getCurrentInstance();
-const { t, locale } = useI18n();
+const slots=useSlots();
+const i18n = useI18n();
+const { t } = i18n;
 const resolve = (value: unknown) => resolveXamlValue(value, instance);
 const text = (value: unknown, fallback: string) => String(resolve(value) ?? fallback);
 const number = (value: unknown, fallback: number) => { const n = Number(resolve(value)); return Number.isFinite(n) ? n : fallback; };
@@ -71,7 +83,7 @@ const todayHighlight = computed(() => bool(props.IsTodayHighlighted, true));
 const langOverride = ref<string>();
 const idOverride = ref<string>();
 const modeOverride = ref<string>();
-const language = computed(() => langOverride.value ?? (text(props.Language, '') || locale));
+const language = computed(() => langOverride.value ?? (text(props.Language, '') || i18n.locale));
 const identifier = computed(() => idOverride.value ?? text(props.CalendarIdentifier, 'GregorianCalendar'));
 const selectionMode = computed(() => modeOverride.value ?? text(props.SelectionMode, 'Single'));
 const today = calendarDateSerial(new Date());
@@ -149,7 +161,44 @@ const styleSetters = computed<Record<string, unknown>>(() => {
     };
     return Array.isArray(object.Setters) ? Object.fromEntries(object.Setters.map(setter => [setter.Property, setter.Value])) : style as Record<string, unknown>;
 });
-const styled = new Proxy(props as Record<string, unknown>, { get(target, key: string) { return target[key] ?? styleSetters.value[key]; } });
+const appearanceOverrides=reactive<Record<string,unknown>>({})
+const styled = new Proxy(props as Record<string, unknown>, { get(target, key: string) { return key in appearanceOverrides?appearanceOverrides[key]:target[key] ?? styleSetters.value[key]; } });
+const appearanceKeys=['CalendarViewDayItemStyle','FocusBorderBrush','HorizontalDayItemAlignment','VerticalDayItemAlignment','HorizontalFirstOfMonthLabelAlignment','VerticalFirstOfMonthLabelAlignment','DayItemFontStyle','FirstOfMonthLabelFontStyle','FirstOfYearDecadeLabelFontStyle','MonthYearItemFontStyle'] as const
+for(const key of appearanceKeys)watch(()=>resolve(props[key]),()=>{delete appearanceOverrides[key]})
+const setAppearance=(key:typeof appearanceKeys[number],next:unknown)=>{appearanceOverrides[key]=next;updateXamlBinding(props[key],next,instance)}
+const brushCss=(raw:unknown)=>{
+ if(isSolidColorBrush(raw)){const color=cssColor(raw.Color);return raw.Opacity==null||raw.Opacity===1?color:`color-mix(in srgb, ${color} ${clampOpacity(raw.Opacity)*100}%, transparent)`}
+ const color=xamlColor(raw);return typeof color==='string'?color:undefined
+}
+// The day-item style is distinct from the CalendarView's own Style. Apply
+// supported visual setters to actual generated day cells, not to month/year cells.
+const dayStyleSetters=computed(()=>{
+ const marker=(slots.default?.()??[]).find(node=>(node.type as {__calendarDayStyleProperty?:boolean})?.__calendarDayStyleProperty)
+ const source=marker?getVNodeChildren(marker)[0]:styled.CalendarViewDayItemStyle
+ return resolveFrameworkStyle(source,instance,'CalendarViewDayItem')?.setters??{}
+})
+const enumText=(value:unknown,names:string[],fallback:string)=>{
+ const raw=resolve(value);if(raw===undefined||raw===null||raw==='')return fallback
+ return names[Number(raw)]??names.find(name=>name.toLowerCase()===String(raw).toLowerCase())??fallback
+}
+const fontStyle=(value:unknown)=>enumText(value,['Normal','Oblique','Italic'],'Normal').toLowerCase()
+const horizontal=(value:unknown)=>({Left:'start',Center:'center',Right:'end',Stretch:'stretch'}[enumText(value,['Left','Center','Right','Stretch'],'Center')]??'center')
+const vertical=(value:unknown)=>({Top:'start',Center:'center',Bottom:'end',Stretch:'stretch'}[enumText(value,['Top','Center','Bottom','Stretch'],'Center')]??'center')
+const dayStyleVariables=computed(()=>{
+ const values=dayStyleSetters.value, result:Record<string,string>={}
+ const brushFields:Record<string,string>={Foreground:'--CalendarViewCalendarItemForeground',Background:'--CalendarViewCalendarItemBackground',BorderBrush:'--CalendarViewCalendarItemBorderBrush'}
+ for(const [name,variable] of Object.entries(brushFields)){const raw=resolve(values[name]);if(raw!=null){const color=brushCss(raw);if(color)result[variable]=color}}
+ if(values.BorderThickness!==undefined)result['--calendar-item-border-thickness']=thickness(values.BorderThickness,'1px')
+ if(values.CornerRadius!==undefined)result['--calendar-item-radius']=thickness(values.CornerRadius,'999px')
+ if(values.FontSize!==undefined)result['--calendar-DayItem-size']=number(values.FontSize,14)+'px'
+ if(values.FontFamily!==undefined)result['--calendar-DayItem-family']=text(values.FontFamily,'inherit')
+ if(values.FontWeight!==undefined)result['--calendar-DayItem-weight']=weight(values.FontWeight,'400')
+ if(values.FontStyle!==undefined)result['--calendar-DayItem-style']=fontStyle(values.FontStyle)
+ if(values.Padding!==undefined)result.padding=thickness(values.Padding,'0 0 4px')
+ if(values.HorizontalContentAlignment!==undefined)result['--calendar-day-h-align']=horizontal(values.HorizontalContentAlignment)
+ if(values.VerticalContentAlignment!==undefined)result['--calendar-day-v-align']=vertical(values.VerticalContentAlignment)
+ return result
+})
 const rootAttrs = computed(() => {
     const style: Record<string, string | number> = { width: number(styled.Width, 300) + 'px', minWidth: number(styled.MinWidth, 300) + 'px', maxWidth: styled.MaxWidth === undefined ? '100%' : number(styled.MaxWidth, 300) + 'px', height: styled.Height === undefined ? 'auto' : number(styled.Height, 347) + 'px', minHeight: number(styled.MinHeight, 0) + 'px', maxHeight: styled.MaxHeight === undefined ? 'none' : number(styled.MaxHeight, 347) + 'px', margin: thickness(styled.Margin, '0'), padding: thickness(styled.Padding, '0'), borderWidth: thickness(styled.BorderThickness, '1px'), borderRadius: thickness(styled.CornerRadius, 'var(--ControlCornerRadius, 4px)'), '--calendar-weeks': weeks.value, '--calendar-item-border-thickness': thickness(styled.CalendarItemBorderThickness, '1px'), '--calendar-item-radius': thickness(styled.CalendarItemCornerRadius, '999px'), '--calendar-today-font-weight': weight(styled.TodayFontWeight, '400') };
     for (const name of new Set([...Object.keys(props), ...Object.keys(styleSetters.value)])) {
@@ -164,13 +213,24 @@ const rootAttrs = computed(() => {
         style['--calendar-' + prefix + '-size'] = number(properties[prefix + 'FontSize'], Number(defaults[0])) + 'px';
         style['--calendar-' + prefix + '-family'] = text(properties[prefix + 'FontFamily'], 'inherit');
         style['--calendar-' + prefix + '-weight'] = weight(properties[prefix + 'FontWeight'], '400');
+        style['--calendar-' + prefix + '-style'] = fontStyle(properties[prefix + 'FontStyle']);
         style['--calendar-' + prefix + '-margin'] = thickness(properties[prefix + 'Margin'], defaults[1]!);
     }
+    style['--calendar-day-h-align']=horizontal(styled.HorizontalDayItemAlignment);
+    style['--calendar-day-v-align']=vertical(styled.VerticalDayItemAlignment);
+    const labelH=enumText(styled.HorizontalFirstOfMonthLabelAlignment,['Left','Center','Right','Stretch'],'Center');
+    const labelV=enumText(styled.VerticalFirstOfMonthLabelAlignment,['Top','Center','Bottom','Stretch'],'Top');
+    style['--calendar-month-label-text-align']=labelH==='Left'?'left':labelH==='Right'?'right':'center';
+    style['--calendar-month-label-top']=labelV==='Bottom'?'auto':labelV==='Center'?'50%':'0';
+    style['--calendar-month-label-bottom']=labelV==='Bottom'||labelV==='Stretch'?'0':'auto';
+    style['--calendar-month-label-transform']=labelV==='Center'?'translateY(-50%)':'none';
+    const focusBrush=resolve(styled.FocusBorderBrush);
+    const focusCss=brushCss(focusBrush);if(focusCss)style['--CalendarViewFocusBorderBrush']=focusCss;
     style.alignSelf = ({ Top: 'flex-start', Center: 'center', Bottom: 'flex-end', Stretch: 'stretch' } as Record<string, string>)[text(props.VerticalAlignment, 'Center')]!;
     style.justifySelf = ({ Left: 'start', Center: 'center', Right: 'end', Stretch: 'stretch' } as Record<string, string>)[text(props.HorizontalAlignment, 'Left')]!;
     return { style, class: { 'is-disabled': !enabled.value, 'has-explicit-height': styled.Height !== undefined, 'win-theme-scope': true, 'theme-dark': text(props.RequestedTheme, 'Default') === 'Dark', 'theme-light': text(props.RequestedTheme, 'Default') === 'Light' }, lang: language.value, 'aria-disabled': !enabled.value, 'data-display-mode': currentMode.value };
 });
-const dayAttrs = (cell: DayCell): ButtonHTMLAttributes & Record<string, unknown> => { const bounds = cell.serial < minimum.value || cell.serial > maximum.value; const visibility: 'hidden' | 'visible' = bounds ? 'hidden' : 'visible'; return { 'data-date': cell.serial, 'data-kind': 'day', disabled: !enabled.value, tabindex: !bounds && cell.serial === focusedDate.value ? 0 : -1, 'aria-label': model.value.fullDateText(cell.serial), 'aria-pressed': selectedSerials.value.has(cell.serial), 'aria-disabled': !enabled.value || cell.state.IsBlackout || bounds, class: { 'out-of-scope': cell.outOfScope && outOfScope.value, 'is-today': todayHighlight.value && cell.serial === today, 'is-selected': selectedSerials.value.has(cell.serial), 'is-blackout': cell.state.IsBlackout }, style: { visibility } }; };
+const dayAttrs = (cell: DayCell): ButtonHTMLAttributes & Record<string, unknown> => { const bounds = cell.serial < minimum.value || cell.serial > maximum.value; const visibility: 'hidden' | 'visible' = bounds ? 'hidden' : 'visible'; return { 'data-date': cell.serial, 'data-kind': 'day', disabled: !enabled.value, tabindex: !bounds && cell.serial === focusedDate.value ? 0 : -1, 'aria-label': model.value.fullDateText(cell.serial), 'aria-pressed': selectedSerials.value.has(cell.serial), 'aria-disabled': !enabled.value || cell.state.IsBlackout || bounds, class: { 'out-of-scope': cell.outOfScope && outOfScope.value, 'is-today': todayHighlight.value && cell.serial === today, 'is-selected': selectedSerials.value.has(cell.serial), 'is-blackout': cell.state.IsBlackout }, style: { ...dayStyleVariables.value, visibility } }; };
 const monthAttrs = (item: CalendarMonth) => ({ 'data-date': item.start, 'data-kind': 'month', disabled: !enabled.value, tabindex: model.value.monthAt(focusedDate.value).index === item.index ? 0 : -1, 'aria-label': model.value.headerText(item.start), class: { 'out-of-scope': outOfScope.value && item.yearIndex !== scopeYear.value.index, 'is-today': todayHighlight.value && today >= item.start && today <= item.end } });
 const yearAttrs = (item: CalendarYear) => ({ 'data-date': item.start, 'data-kind': 'year', disabled: !enabled.value, tabindex: model.value.yearAt(focusedDate.value).index === item.index ? 0 : -1, 'aria-label': item.text, class: { 'out-of-scope': outOfScope.value && (model.value.displayYear(item) < decade.value || model.value.displayYear(item) >= decade.value + 10), 'is-today': todayHighlight.value && today >= item.start && today <= item.end } });
 const viewport = (mode: Mode): HTMLElement | undefined => { const viewer = mode === 'Month' ? monthViewer.value : mode === 'Year' ? yearViewer.value : decadeViewer.value; return viewer?.scrollViewerRef?.value ?? viewer?.scrollViewerRef; };
@@ -289,6 +349,17 @@ const setMode = async (mode: Mode, target = displayDate.value, animate = true, f
         await focusDate(focusedDate.value);
 };
 const sender = {
+    get CalendarViewDayItemStyle() {return styled.CalendarViewDayItemStyle}, set CalendarViewDayItemStyle(value:unknown) {setAppearance('CalendarViewDayItemStyle',value)},
+    get FocusBorderBrush() {return styled.FocusBorderBrush}, set FocusBorderBrush(value:unknown) {setAppearance('FocusBorderBrush',value)},
+    get HorizontalDayItemAlignment() {return styled.HorizontalDayItemAlignment}, set HorizontalDayItemAlignment(value:unknown) {setAppearance('HorizontalDayItemAlignment',value)},
+    get VerticalDayItemAlignment() {return styled.VerticalDayItemAlignment}, set VerticalDayItemAlignment(value:unknown) {setAppearance('VerticalDayItemAlignment',value)},
+    get HorizontalFirstOfMonthLabelAlignment() {return styled.HorizontalFirstOfMonthLabelAlignment}, set HorizontalFirstOfMonthLabelAlignment(value:unknown) {setAppearance('HorizontalFirstOfMonthLabelAlignment',value)},
+    get VerticalFirstOfMonthLabelAlignment() {return styled.VerticalFirstOfMonthLabelAlignment}, set VerticalFirstOfMonthLabelAlignment(value:unknown) {setAppearance('VerticalFirstOfMonthLabelAlignment',value)},
+    get DayItemFontStyle() {return styled.DayItemFontStyle}, set DayItemFontStyle(value:unknown) {setAppearance('DayItemFontStyle',value)},
+    get FirstOfMonthLabelFontStyle() {return styled.FirstOfMonthLabelFontStyle}, set FirstOfMonthLabelFontStyle(value:unknown) {setAppearance('FirstOfMonthLabelFontStyle',value)},
+    get FirstOfYearDecadeLabelFontStyle() {return styled.FirstOfYearDecadeLabelFontStyle}, set FirstOfYearDecadeLabelFontStyle(value:unknown) {setAppearance('FirstOfYearDecadeLabelFontStyle',value)},
+    get MonthYearItemFontStyle() {return styled.MonthYearItemFontStyle}, set MonthYearItemFontStyle(value:unknown) {setAppearance('MonthYearItemFontStyle',value)},
+
     get SelectedDates() { return selectedCollection; },
     set SelectedDates(value: Date[]) { changeSelection(value); },
     get SelectionMode() { return selectionMode.value; },
@@ -313,7 +384,7 @@ const sender = {
     },
     Focus: () => focusDate(localSelected.value[0] ?? calendarDateFromSerial(focusedDate.value)),
     FocusFirst: () => focusDate(localSelected.value[0] ?? calendarDateFromSerial(clamp(today))),
-    FocusDate: (date: Date | number) => focusDate(date)
+    FocusDate: (date: Date | number, openingInput?: InteractionInput, presenter?: HTMLElement) => focusDate(date, openingInput, presenter)
 };
 const normalizeDates = (v: unknown): Date[] => Array.isArray(v) ? v.map(parseCalendarDate).filter((date): date is Date => date !== null) : [];
 const changeSelection = (dates: Date[]) => {
@@ -363,7 +434,7 @@ const onClick = (event: Event) => { const button = (event.target as HTMLElement)
     selectDay(serial);
 else
     void setMode(button.dataset.kind === 'month' ? 'Month' : 'Year', serial, true, true); };
-const focusDate = async (date: Date | number = focusedDate.value) => { focusedDate.value = clamp(date instanceof Date ? calendarDateSerial(date) : date); scrollToDate(focusedDate.value, currentMode.value, false, true); await nextTick(); const serial = currentMode.value === 'Month' ? focusedDate.value : currentMode.value === 'Year' ? model.value.monthAt(focusedDate.value).start : model.value.yearAt(focusedDate.value).start; root.value?.querySelector<HTMLButtonElement>(`[data-panel="${currentMode.value}"] [data-date="${serial}"]`)?.focus({ preventScroll: true }); return !!root.value?.contains(document.activeElement); };
+const focusDate = async (date: Date | number = focusedDate.value, openingInput?: InteractionInput, presenter?: HTMLElement) => { focusedDate.value = clamp(date instanceof Date ? calendarDateSerial(date) : date); scrollToDate(focusedDate.value, currentMode.value, false, true); await nextTick(); const serial = currentMode.value === 'Month' ? focusedDate.value : currentMode.value === 'Year' ? model.value.monthAt(focusedDate.value).start : model.value.yearAt(focusedDate.value).start; const button = root.value?.querySelector<HTMLButtonElement>(`[data-panel="${currentMode.value}"] [data-date="${serial}"]`); if (openingInput) focusInitialPopupControl(button, presenter, openingInput); else button?.focus({ preventScroll: true }); return !!root.value?.contains(document.activeElement); };
 const onFocus = (event: FocusEvent) => { const button = event.target as HTMLElement; if (button.dataset.date)
     focusedDate.value = clamp(Number(button.dataset.date)); };
 const onKeydown = (event: KeyboardEvent) => {
@@ -515,14 +586,14 @@ defineExpose(sender);
 .calendar-slot { box-sizing: border-box; display: grid; min-width: 0; min-height: 0; padding: 1px; scroll-snap-align: start; }
 .calendar-item { position: relative; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; display: grid; place-content: center; padding: 0 0 4px; border: 0; border-radius: var(--calendar-item-radius, 999px); background: var(--CalendarViewCalendarItemBackground, transparent); color: var(--CalendarViewCalendarItemForeground); outline: none; cursor: default; overflow: hidden; }
 .calendar-item::before { content: ''; position: absolute; inset: 0; border-radius: inherit; border: var(--calendar-item-border-thickness) solid var(--CalendarViewCalendarItemBorderBrush, transparent); box-sizing: border-box; pointer-events: none; }
-.calendar-day-item { font-weight: var(--calendar-DayItem-weight); font-size: var(--calendar-DayItem-size); line-height: 20px; font-family: var(--calendar-DayItem-family); }
+.calendar-day-item { justify-content:var(--calendar-day-h-align,center);align-content:var(--calendar-day-v-align,center);font-style:var(--calendar-DayItem-style,normal);font-weight: var(--calendar-DayItem-weight); font-size: var(--calendar-DayItem-size); line-height: 20px; font-family: var(--calendar-DayItem-family); }
 .calendar-day-item .calendar-text { margin: var(--calendar-DayItem-margin); }
-.calendar-large-item { font-weight: var(--calendar-MonthYearItem-weight); font-size: var(--calendar-MonthYearItem-size); line-height: 20px; font-family: var(--calendar-MonthYearItem-family); padding: 0; }
+.calendar-large-item { font-style:var(--calendar-MonthYearItem-style,normal);font-weight: var(--calendar-MonthYearItem-weight); font-size: var(--calendar-MonthYearItem-size); line-height: 20px; font-family: var(--calendar-MonthYearItem-family); padding: 0; }
 .calendar-large-item .calendar-text { margin: var(--calendar-MonthYearItem-margin); }
 .calendar-text { z-index: 1; max-width: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .calendar-label { position: absolute; left: 2px; right: 2px; top: 0; line-height: 10px; text-align: center; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; color: inherit; pointer-events: none; }
-.month-label { margin: var(--calendar-FirstOfMonthLabel-margin); font-weight: var(--calendar-FirstOfMonthLabel-weight); font-size: var(--calendar-FirstOfMonthLabel-size); line-height: 10px; font-family: var(--calendar-FirstOfMonthLabel-family); }
-.year-label { margin: var(--calendar-FirstOfYearDecadeLabel-margin); font-weight: var(--calendar-FirstOfYearDecadeLabel-weight); font-size: var(--calendar-FirstOfYearDecadeLabel-size); line-height: 10px; font-family: var(--calendar-FirstOfYearDecadeLabel-family); }
+.month-label { top:var(--calendar-month-label-top,0);bottom:var(--calendar-month-label-bottom,auto);transform:var(--calendar-month-label-transform,none);text-align:var(--calendar-month-label-text-align,center);font-style:var(--calendar-FirstOfMonthLabel-style,normal);margin: var(--calendar-FirstOfMonthLabel-margin); font-weight: var(--calendar-FirstOfMonthLabel-weight); font-size: var(--calendar-FirstOfMonthLabel-size); line-height: 10px; font-family: var(--calendar-FirstOfMonthLabel-family); }
+.year-label { font-style:var(--calendar-FirstOfYearDecadeLabel-style,normal);margin: var(--calendar-FirstOfYearDecadeLabel-margin); font-weight: var(--calendar-FirstOfYearDecadeLabel-weight); font-size: var(--calendar-FirstOfYearDecadeLabel-size); line-height: 10px; font-family: var(--calendar-FirstOfYearDecadeLabel-family); }
 .calendar-item.out-of-scope { background: var(--CalendarViewOutOfScopeBackground, transparent); color: var(--CalendarViewOutOfScopeForeground); }
 .calendar-item:hover:enabled { background: var(--CalendarViewCalendarItemHoverBackground); }
 .calendar-item:hover:enabled::before { border-color: var(--CalendarViewHoverBorderBrush); }
@@ -553,7 +624,7 @@ defineExpose(sender);
 .calendar-item.is-today:disabled::before { border-color: var(--CalendarViewSelectedDisabledBorderBrush); }
 .calendar-item.is-blackout:disabled .calendar-text::after { background: var(--CalendarViewDisabledForeground); }
 .calendar-item.is-today.is-blackout .calendar-text::after { background: var(--CalendarViewTodayForeground, white); }
-.calendar-item:focus-visible { outline: 2px solid var(--CalendarViewFocusVisualPrimaryBrush); outline-offset: -2px; box-shadow: inset 0 0 0 3px var(--CalendarViewFocusVisualSecondaryBrush, white); }
+.calendar-item:focus-visible { outline: 2px solid var(--CalendarViewFocusBorderBrush,var(--CalendarViewFocusVisualPrimaryBrush)); outline-offset: -2px; box-shadow: inset 0 0 0 3px var(--CalendarViewFocusVisualSecondaryBrush, white); }
 .calendar-density { position: absolute; inset: auto 0 0; display: flex; flex-direction: column-reverse; gap: 1px; opacity: .35; pointer-events: none; }
 .calendar-density span { display: block; height: 3px; }
 .out-of-scope .calendar-density { opacity: .1; }

@@ -4,12 +4,15 @@
     class="win-grid"
     v-acrylic-brush="resolveRootStyle()"
     v-radial-gradient-brush="backgroundBrush.value.value"
+    v-pixel-snap="isRevealBrush(borderProperty.value.value) && pixelRoundingEnabled(resolveXamlValue($attrs.UseLayoutRounding, instance)) ? 'outline' : false"
+    v-reveal="{ background: backgroundBrush.value.value, border: borderProperty.value.value, state: resolveXamlValue($attrs['RevealBrush.State'] ?? $attrs['media:RevealBrush.State'] ?? $attrs['muxm:RevealBrush.State'], instance) }"
     v-theme-shadow="{ Shadow, Translation }"
     :data-horizontal-alignment="resolveProp(props.HorizontalAlignment) || undefined"
     :style="resolveRootStyle()"
     @contextmenu="onContextMenu">
     <ChildrenOutlet />
     <ContextFlyoutOutlet />
+    <RevealOutline v-if="isRevealBrush(borderProperty.value.value)" />
   </div>
 </template>
 
@@ -37,13 +40,17 @@ export default {
   ColumnDefinitions: GridColumnDefinitions,
   RowDefinitions: GridRowDefinitions,
   Resources: GridResources,
-  Background: brushProperty('Grid', 'Background'),
+  Background: brushProperty('Grid', 'Background'), BackgroundTransition: brushProperty('Grid', 'BackgroundTransition'), BorderBrush: brushProperty('Grid', 'BorderBrush'),
   Shadow: brushProperty('Grid', 'Shadow'),
   ContextFlyout: GridContextFlyout
 }
 </script>
 
 <script setup lang="ts">
+import { vReveal } from './revealVisual'
+import { isRevealBrush } from './RevealBrush'
+import { pixelRoundingEnabled, vPixelSnap } from './pixelRounding'
+import RevealOutline from './RevealOutline.vue'
 import { contextRequestPoint } from './pointerInput'
 import { cloneVNode, computed, getCurrentInstance, inject, onBeforeUnmount, provide, ref, shallowRef, useSlots, watch, type VNode } from 'vue'
 import { alignment, applyGridChildren, attachedValue, cssLength, useLayoutObserver, xamlThickness } from './layout'
@@ -51,9 +58,11 @@ import { gridDefinitionContextKey } from './layout'
 
 import { normalizeXamlNodes, resolveXamlHandler, resolveXamlValue, updateXamlBinding, xamlItemContextKey } from './xamlRuntime'
 import { constrainedStarSizes, gridTrackCss, parseGridTracks } from './gridTracks'
+import { mapPanelLeaves } from './panelFragments'
 import { layoutResourceChildren } from './layoutResources'
 import { primitiveResourceScope, xamlPrimitiveResourceKey } from './xamlPrimitives'
 import { resolveBrushStyle } from './AcrylicBrush'
+import { useBrushTransition } from './BrushTransition'
 import { isBrushProperty, useBrushProperty } from './brushProperties'
 import { vAcrylicBrush } from './acrylicBrushVisual'
 import { collectXamlResources, useXamlBrushResources } from './xamlBrushResources'
@@ -65,8 +74,8 @@ const props = defineProps({
   Width: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' },
   MinWidth: { type: [String, Number], default: '' }, MinHeight: { type: [String, Number], default: '' },
   MaxWidth: { type: [String, Number], default: '' }, MaxHeight: { type: [String, Number], default: '' },
-  Background: { type: [String, Object], default: '' }, BackgroundSizing: { type: String, default: '' },
-  BorderBrush: { type: String, default: '' }, BorderThickness: { type: [String, Number], default: 0 },
+  Background: { type: [String, Object], default: '' }, BackgroundTransition: { type: [Object,String], default: null }, BackgroundSizing: { type: String, default: '' },
+  BorderBrush: { type: [String, Object], default: '' }, BorderThickness: { type: [String, Number], default: 0 },
   CornerRadius: { type: [String, Number], default: '' }, Padding: { type: [String, Number], default: '' },
   Margin: { type: [String, Number], default: '' },
   ColumnDefinitions: { type: [String, Array, Object], default: '' }, RowDefinitions: { type: [String, Array, Object], default: '' },
@@ -97,7 +106,10 @@ const syncBrushResources = () => {
   visit(slots.default?.() ?? [])
   brushResources.sync(declarations)
 }
-const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance)
+const backgroundBrush = useBrushProperty('Background', () => props.Background, () => slots.default?.() ?? [], instance, true)
+const backgroundTransition=useBrushProperty('BackgroundTransition',()=>props.BackgroundTransition,()=>slots.default?.()??[],instance)
+useBrushTransition(root,()=>backgroundBrush.value.value,()=>backgroundTransition.value.value)
+const borderProperty = useBrushProperty('BorderBrush', () => props.BorderBrush, () => slots.default?.() ?? [], instance)
 const shadowProperty = useBrushProperty('Shadow', () => props.Shadow, () => slots.default?.() ?? [], instance)
 const localShadow = shallowRef<unknown>()
 const Shadow = computed({
@@ -140,7 +152,7 @@ const normalizeChild = (node: VNode): VNode => {
 const ChildrenOutlet = defineComponent({
   name: 'GridChildrenOutlet',
   setup() {
-    return () => h(Fragment, layoutResourceChildren(normalizeXamlNodes(slots.default?.() ?? [], instance), '__gridResourcesProperty').filter(node => !(node.type as any)?.__contextFlyoutProperty && !isBrushProperty(node)).map(normalizeChild))
+    return () => h(Fragment, mapPanelLeaves(layoutResourceChildren(normalizeXamlNodes(slots.default?.() ?? [], instance), '__gridResourcesProperty'), node => (node.type as any)?.__contextFlyoutProperty || isBrushProperty(node) ? null : normalizeChild(node)))
   }
 })
 const contextFlyoutRef = ref<any>(null)
@@ -226,17 +238,19 @@ const arrangeChildren = () => {
     if (child.classList.contains('win-acrylic-visual') || child.classList.contains('win-radial-gradient-background') || child.classList.contains('win-theme-shadow-visual')) continue
     const row = index(child, 'Grid.Row', rows.value.length)
     const column = index(child, 'Grid.Column', columns.value.length)
-    child.style.gridRow = `${row + 1} / span ${span(child, 'Grid.RowSpan', rows.value.length - row)}`
-    child.style.gridColumn = `${column + 1} / span ${span(child, 'Grid.ColumnSpan', columns.value.length - column)}`
+    const gridRow = `${row + 1} / span ${span(child, 'Grid.RowSpan', rows.value.length - row)}`
+    const gridColumn = `${column + 1} / span ${span(child, 'Grid.ColumnSpan', columns.value.length - column)}`
+    if (child.style.gridRow !== gridRow) child.style.gridRow = gridRow
+    if (child.style.gridColumn !== gridColumn) child.style.gridColumn = gridColumn
   }
-  const style = getComputedStyle(element)
   for (const axis of ['columns', 'rows'] as const) {
     const tracks = axis === 'columns' ? columns.value : rows.value
     if (!tracks.some((track) => track.unit !== 'pixel' && Number.isFinite(track.max))) continue
     const horizontal = axis === 'columns'
     const property = horizontal ? 'gridTemplateColumns' : 'gridTemplateRows'
     element.style[property] = tracks.map(gridTrackCss).join(' ')
-    const measured = getComputedStyle(element)[property].split(' ').map((value) => Number.parseFloat(value))
+    const style = getComputedStyle(element)
+    const measured = style[property].split(' ').map((value) => Number.parseFloat(value))
     const padding = horizontal ? Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight) : Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
     const available = (horizontal ? element.clientWidth : element.clientHeight) - padding - (tracks.length - 1) * spacing(horizontal ? props.ColumnSpacing : props.RowSpacing)
     element.style[property] = constrainedStarSizes(tracks, available, measured).map((size) => `${size}px`).join(' ')

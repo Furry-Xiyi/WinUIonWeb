@@ -101,6 +101,7 @@ interface VisualSource {
   size: { width: number; height: number }
   markers: Record<string, number>
   render: (progress: number, foreground?: string) => string
+  Framerate?: () => number
 }
 interface FallbackSource { kind: string; props: Record<string, unknown> }
 const declaration = shallowRef<{ sourceName: string; fallback: FallbackSource | null }>({ sourceName: '', fallback: null })
@@ -219,10 +220,22 @@ const playSegment = (from: number | null, to: number) => {
   }
   isPlaying.value = true
   const generation = playbackGeneration
-  const started = performance.now()
+  // Progress follows actually presented frames, not elapsed wall time after a
+  // long main-thread stall. Navigation (or a hidden tab) must not consume the
+  // remaining authored segment without showing it.
+  const nominalFrame = 1000 / Math.max(1, visualSource.value?.Framerate?.() ?? 60)
+  let lastFrame: number | undefined
+  let elapsed = 0
   const tick = (time: number) => {
     if (disposed || generation !== playbackGeneration) return
-    const fraction = Math.min(1, Math.max(0, (time - started) / duration))
+    if (lastFrame !== undefined && !rootElement.value?.ownerDocument.hidden) {
+      const delta = Math.max(0, time - lastFrame)
+      // Preserve ordinary 30/60/120Hz timing, but after a blocked frame advance
+      // just one source frame. The next paint resumes the remaining motion.
+      elapsed += delta > Math.max(50, nominalFrame * 2.5) ? nominalFrame : delta
+    }
+    lastFrame = time
+    const fraction = Math.min(1, elapsed / duration)
     progress.value = start + (end - start) * fraction
     if (fraction < 1) playbackFrame = requestAnimationFrame(tick)
     else completePlayback()
@@ -250,6 +263,15 @@ function transitionTo(toState: string) {
   if (start !== undefined) { jumpTo(start); return }
   if (markers[transition] !== undefined) { jumpTo(markers[transition]); return }
   if (markers[toState] !== undefined) { jumpTo(markers[toState]); return }
+  // Directional assets omit the cancelled-press (same on/off state) marker.
+  // Return through the authored press segment instead of jumping to an unrelated end.
+  if (/^Pressed(?:On|Off)$/.test(fromState) && /^(Normal|PointerOver)(?:On|Off)$/.test(toState) &&
+      fromState.replace('Pressed', '') === toState.replace(/^(Normal|PointerOver)/, '')) {
+    const reverse = `${toState}To${fromState}`
+    const reverseStart = markers[`${reverse}_Start`]
+    const reverseEnd = markers[`${reverse}_End`]
+    if (reverseStart !== undefined && reverseEnd !== undefined) { playSegment(reverseEnd, reverseStart); return }
+  }
   const compatibleEnd = Object.keys(markers).sort().find(key => key.includes(`To${toState}_End`))
   if (compatibleEnd) { jumpTo(markers[compatibleEnd]); return }
   const numeric = toState.trim()
@@ -264,6 +286,7 @@ const requestState = (state: string) => {
     const next = pendingState
     pendingState = null
     if (next === null || disposed) return
+    if (isPlaying.value && next === (queuedStates.at(-1) ?? currentState.value)) return
     if (isPlaying.value) {
       if (queuedStates.length >= 4) {
         const first = queuedStates.shift()
@@ -303,10 +326,11 @@ const iconStyle = computed<CSSProperties>(() => {
   }
 })
 const visualStyle = computed(() => {
+  const mirrored = propertyValue('MirroredWhenRightToLeft')
+  if (mirrored !== true && String(mirrored).toLowerCase() !== 'true') return { transform: undefined }
   directionRevision.value
   const direction = propertyValue('FlowDirection') || (rootElement.value && getComputedStyle(rootElement.value).direction === 'rtl' ? 'RightToLeft' : 'LeftToRight')
-  const mirrored = propertyValue('MirroredWhenRightToLeft')
-  return { transform: direction === 'RightToLeft' && mirrored !== true && mirrored !== 'True' ? 'scaleX(-1)' : undefined }
+  return { transform: direction === 'RightToLeft' ? 'scaleX(-1)' : undefined }
 })
 watch(() => resolve(attrs['AnimatedIcon.State']), state => {
   if (state !== undefined && rootElement.value) SetState(rootElement.value, state)
@@ -379,5 +403,6 @@ defineExpose({
 .win-animated-icon-grid { display: grid; position: relative; min-width: 0; min-height: 0; width: 100%; height: 100%; align-items: center; justify-items: center; }
 .win-animated-icon-grid.has-animated-visual { position: absolute; inset: 0; }
 .win-animated-icon-collapsed-path { display: none; }
-.win-animated-icon-visual { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: hidden; fill: currentColor; transform-origin: center; }
+/* Keep the contact on the stable grid while animation frames replace SVG paths. */
+.win-animated-icon-visual { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: hidden; fill: currentColor; transform-origin: center; pointer-events: none; }
 </style>

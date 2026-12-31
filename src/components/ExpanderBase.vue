@@ -24,6 +24,8 @@
       @keyup="AnimatedGlyphInput.KeyUp"
       @blur="AnimatedGlyphInput.LostFocus"
       :aria-expanded="isExpandedState"
+      :aria-controls="contentId"
+      :aria-label="resolvedAutomationName || undefined"
       :aria-disabled="!isEnabled"
       role="button"
       :tabindex="isEnabled ? 0 : -1">
@@ -66,7 +68,7 @@
         </AnimatedIcon>
       </span>
     </div>
-    <div class="win-expander-grid" :style="{ display: contentVisible ? '' : 'none' }" :aria-hidden="!isExpandedState" :inert="!isExpandedState">
+    <div class="win-expander-grid" :id="contentId" :style="{ display: contentVisible ? '' : 'none' }" :aria-hidden="!isExpandedState" :inert="!isExpandedState">
       <div class="win-expander-inner">
         <div ref="contentRef" class="win-expander-content" :style="contentStyle" v-acrylic-brush="contentStyle"><slot>{{ resolvedContent }}</slot></div>
       </div>
@@ -76,7 +78,7 @@
 
 <script setup>
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
-import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue';
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, useId, useSlots, watch } from 'vue';
 import AnimatedIcon from './AnimatedIcon.vue';
 import { useAnimatedIconInput } from './animatedIconInput';
 import TextBlock from './TextBlock.vue';
@@ -87,6 +89,7 @@ import { cssColor, isSolidColorBrush } from './brushCore';
 
 const props = defineProps({
   Header: { type: [String, Number], default: '' },
+  HeaderAutomationName: { type: String, default: '' },
   Content: { type: [String, Number], default: '' },
   Description: { type: [String, Number], default: '' },
   HeaderIcon: { type: String, default: '' },
@@ -113,6 +116,7 @@ const props = defineProps({
 const emit = defineEmits(['update:IsExpanded', 'Expanding', 'Collapsed']);
 
 const slots = useSlots();
+const contentId = useId();
 const sound = useInteractionSound()
 const instance = getCurrentInstance();
 const xamlBoolean = value => value === true || String(value).toLowerCase() === 'true';
@@ -162,6 +166,7 @@ const AnimatedGlyphInput = useAnimatedIconInput(false, state => {
 onMounted(() => AnimatedGlyphInput.Attach(headerRef.value));
 watch([isExpandedState, resolvedExpandDirection, isEnabled], AnimatedGlyphInput.Refresh, { flush: 'post' });
 watch(isEnabled, enabled => { if (!enabled) AnimatedGlyphInput.Reset(); });
+const resolvedAutomationName = computed(() => resolveXamlValue(props.HeaderAutomationName, instance));
 const resolvedHeader = computed(() => resolveXamlValue(props.Header, instance));
 const resolvedContent = computed(() => resolveXamlValue(props.Content, instance));
 const resolvedDescription = computed(() => resolveXamlValue(props.Description, instance));
@@ -452,7 +457,7 @@ defineExpose({
   margin-top: 0;
 }
 
-.win-expander.is-expanded .win-expander-header {
+.win-expander.is-expanded > .win-expander-header {
   border-radius: var(--win-expander-top-corner-radius, 4px 4px 0 0);
 }
 
@@ -461,7 +466,7 @@ defineExpose({
   flex-direction: column-reverse;
 }
 
-.win-expander.expand-up.is-expanded .win-expander-header {
+.win-expander.expand-up.is-expanded > .win-expander-header {
   border-radius: var(--win-expander-bottom-corner-radius, 0 0 4px 4px);
 }
 
@@ -478,34 +483,34 @@ defineExpose({
   flex-shrink: 0;
 }
 
-.win-expander:not(.is-disabled) .win-expander-header:hover {
+.win-expander:not(.is-disabled) > .win-expander-header:hover {
   border-color: var(--ExpanderHeaderBorderPointerOverBrush, var(--CardStrokeColorDefaultBrush));
   color: var(--ExpanderHeaderForegroundPointerOver, var(--TextFillColorPrimaryBrush));
   --ExpanderChevronForeground: var(--ExpanderChevronPointerOverForeground, var(--TextFillColorPrimaryBrush));
 }
 
-.win-expander:not(.is-disabled) .win-expander-header:hover .win-expander-chevron {
+.win-expander:not(.is-disabled) > .win-expander-header:hover .win-expander-chevron {
   background: var(--ExpanderChevronPointerOverBackground, var(--SubtleFillColorSecondaryBrush));
 }
 
-.win-expander:not(.is-disabled) .win-expander-header:active {
+.win-expander:not(.is-disabled) > .win-expander-header:active {
   border-color: var(--ExpanderHeaderBorderPressedBrush, var(--CardStrokeColorDefaultBrush));
   color: var(--ExpanderHeaderForegroundPressed, var(--TextFillColorPrimaryBrush));
   --ExpanderChevronForeground: var(--ExpanderChevronPressedForeground, var(--TextFillColorPrimaryBrush));
 }
 
-.win-expander:not(.is-disabled) .win-expander-header:active .win-expander-chevron {
+.win-expander:not(.is-disabled) > .win-expander-header:active .win-expander-chevron {
   background: var(--ExpanderChevronPressedBackground, var(--SubtleFillColorTertiaryBrush));
 }
 
-.win-expander.is-disabled .win-expander-header {
+.win-expander.is-disabled > .win-expander-header {
   cursor: default;
   border-color: var(--ExpanderHeaderDisabledBorderBrush, var(--CardStrokeColorDefaultBrush));
   color: var(--ExpanderHeaderDisabledForeground, var(--TextFillColorDisabledBrush));
   --ExpanderChevronForeground: var(--ExpanderHeaderDisabledForeground, var(--TextFillColorDisabledBrush));
 }
 
-.win-expander.is-disabled .win-expander-header :deep(.win-text-block) {
+.win-expander.is-disabled > .win-expander-header :deep(.win-text-block) {
   color: var(--ExpanderHeaderDisabledForeground, var(--TextFillColorDisabledBrush));
 }
 
@@ -542,14 +547,14 @@ defineExpose({
   border-radius: var(--win-expander-bottom-corner-radius, 0 0 4px 4px);
 }
 
-.win-expander.expand-up .win-expander-content {
+.win-expander.expand-up > .win-expander-grid > .win-expander-inner > .win-expander-content {
   border-top-width: 1px;
   border-bottom-width: 0;
   border-radius: var(--win-expander-top-corner-radius, 4px 4px 0 0);
 }
 
 @media (max-width: 640px) {
-  .win-expander.has-header-content.has-header-controls .win-expander-header {
+  .win-expander.has-header-content.has-header-controls > .win-expander-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 16px;
@@ -561,20 +566,20 @@ defineExpose({
     align-items: center;
   }
 
-  .win-expander.has-header-content.has-header-controls .win-expander-header-main {
+  .win-expander.has-header-content.has-header-controls > .win-expander-header > .win-expander-header-main {
     grid-column: 1;
     grid-row: 1;
     align-items: flex-start;
   }
 
-  .win-expander.has-header-controls .win-expander-header-controls {
+  .win-expander.has-header-controls > .win-expander-header > .win-expander-header-controls {
     grid-column: 1;
     grid-row: 2;
     justify-content: flex-start;
     flex-wrap: wrap;
   }
 
-  .win-expander.has-header-content.has-header-controls .win-expander-chevron {
+  .win-expander.has-header-content.has-header-controls > .win-expander-header > .win-expander-chevron {
     grid-column: 2;
     grid-row: 1;
     align-self: center;

@@ -13,7 +13,9 @@ import { xamlScopeKey } from './xamlRuntime'
 import { isInToolTipSafeZone, registeredToolTip, toolTipOwnerContextKey, type ToolTipController, type ToolTipInputMode, type ToolTipPoint } from './toolTipRuntime'
 
 const TOOLTIP = 'tooltipservice.tooltip', PLACEMENT = 'tooltipservice.placement', TARGET = 'tooltipservice.placementtarget'
-const SELECTOR = '[tooltipservice\\.tooltip]'
+const ACCELERATOR='data-win-accelerator-text',HIDDEN='data-win-accelerator-hidden'
+const SELECTOR = '[tooltipservice\\.tooltip],['+ACCELERATOR+']'
+const tipContent=(el:HTMLElement)=>el.getAttribute(TOOLTIP)??(!el.hasAttribute(HIDDEN)?el.getAttribute(ACCELERATOR):null)
 // ToolTipService_Partial.h/.cpp defaults: hover 400; normal 2x; mouse
 // reshow 1.5x; touch 1x; between-show 200; message duration 5 seconds.
 const HOVER = 400, BETWEEN = 200, CLOSE = 167, DURATION = 5000
@@ -43,19 +45,19 @@ const canOpen = (element: HTMLElement) => {
   if (element.matches(':disabled') || Boolean(element.querySelector(':disabled'))) return false
   const explicit = registeredToolTip(element)
   if (explicit) return explicit.IsEnabled()
-  const content = element.getAttribute(TOOLTIP)
+  const content = tipContent(element)
   return Boolean(content) && !/\{(?:x:Bind|Binding)\s|\[object Object\]/.test(content!)
 }
 const findOwner = (target: EventTarget | null) => {
   let current = !isNode(target) ? null : isHTMLElement(target) ? target : target.parentElement
-  while (current) { if (current.hasAttribute(TOOLTIP)) return current; current = current.parentElement }
+  while (current) { if (current.matches(SELECTOR)) return current; current = current.parentElement }
   return null
 }
 function syncTitle(element: HTMLElement) {
-  if (!element.hasAttribute(TOOLTIP)) { if (active === element) closeActive(); restoreTitle(element); return }
+  if (!element.matches(SELECTOR)) { if (active === element) closeActive(); restoreTitle(element); return }
   if (!attached.has(element)) { originalTitles.set(element, element.getAttribute('title')); attached.add(element) }
   element.removeAttribute('title')
-  if (active === element && owner.value === element) ServiceContent.value = element.getAttribute(TOOLTIP) ?? ''
+  if (active === element && owner.value === element) ServiceContent.value = tipContent(element) ?? ''
 }
 function restoreTitle(element: HTMLElement) {
   if (!attached.has(element)) return
@@ -92,7 +94,7 @@ async function openActive(element: HTMLElement, input: ToolTipInputMode, at?: To
   if (!current) {
     const sequence = openSequence
     owner.value = element; mode.value = input; point.value = at ?? null
-    ServiceContent.value = element.getAttribute(TOOLTIP) ?? ''; syncTheme(element)
+    ServiceContent.value = tipContent(element) ?? ''; syncTheme(element)
     await nextTick()
     if (sequence !== openSequence || active !== element || !element.isConnected) return
     current = fallbackRef.value?.Controller
@@ -133,13 +135,13 @@ function queueClose(element: HTMLElement, force = false) {
 function scan(node: Node) {
   if (node.nodeType !== 1) return
   const element = node as Element
-  if (isHTMLElement(node) && element.hasAttribute(TOOLTIP)) syncTitle(node)
+  if (isHTMLElement(node) && element.matches(SELECTOR)) syncTitle(node)
   element.querySelectorAll<HTMLElement>(SELECTOR).forEach(syncTitle)
 }
 function release(node: Node) {
   if (node.nodeType !== 1) return
   const element = node as Element
-  const nodes = isHTMLElement(node) && element.hasAttribute(TOOLTIP) ? [node, ...element.querySelectorAll<HTMLElement>(SELECTOR)] : [...element.querySelectorAll<HTMLElement>(SELECTOR)]
+  const nodes = isHTMLElement(node) && element.matches(SELECTOR) ? [node, ...element.querySelectorAll<HTMLElement>(SELECTOR)] : [...element.querySelectorAll<HTMLElement>(SELECTOR)]
   nodes.forEach(element => { if (active === element) closeActive(); if (pending === element) clearOpen(); if (suppressed === element) suppressed = null; restoreTitle(element) })
 }
 function onPointerOver(event: PointerEvent) {
@@ -208,7 +210,7 @@ onMounted(() => {
   doc.querySelectorAll<HTMLElement>(SELECTOR).forEach(syncTitle)
   observer = new view.MutationObserver(records => records.forEach(record => {
     if (record.type === 'attributes' && isHTMLElement(record.target)) {
-      if (record.attributeName === TOOLTIP) syncTitle(record.target)
+      if ([TOOLTIP,ACCELERATOR,HIDDEN].includes(record.attributeName??'')) syncTitle(record.target)
       if (active && (record.target === active || record.target.contains(active))) {
         if (!canOpen(active)) closeActive()
         else { syncTheme(active); void controller(active)?.UpdatePosition() }
@@ -216,7 +218,7 @@ onMounted(() => {
     }
     record.addedNodes.forEach(scan); record.removedNodes.forEach(release)
   }))
-  observer.observe(doc.body, { attributes: true, attributeFilter: [TOOLTIP, PLACEMENT, TARGET, 'class', 'disabled', 'aria-disabled'], childList: true, subtree: true })
+  observer.observe(doc.body, { attributes: true, attributeFilter: [TOOLTIP, ACCELERATOR, HIDDEN, PLACEMENT, TARGET, 'class', 'disabled', 'aria-disabled'], childList: true, subtree: true })
   for (const [event, handler] of Object.entries(listeners)) doc.addEventListener(event, handler as EventListener, true)
   view.addEventListener('blur', onBlur); doc.addEventListener('visibilitychange', onVisibilityChanged)
 })
