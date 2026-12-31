@@ -4,6 +4,8 @@
 
 WinUI on Web 是一个 Vue 3 控件库，在浏览器中复现 WinUI 的外观与常见交互。可以直接使用控件，也可以使用主题资源和库所支持的 XAML 语法来编写示例。
 
+<img width="1920" height="1220" alt="image" src="https://github.com/user-attachments/assets/f4a36152-e371-41b7-97e0-5de85e22e4a4" />
+
 [在线示例库](https://furry-xiyi.github.io/WinUIonWeb-Gallery/) · [示例库源码](https://github.com/Furry-Xiyi/WinUIonWeb-Gallery) · [npm](https://www.npmjs.com/package/winuionweb)
 
 ## 安装与使用
