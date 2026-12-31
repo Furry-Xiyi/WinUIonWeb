@@ -1,4 +1,4 @@
-import { BadgeNotificationManager, ShowAppNotificationAsync, type AppNotificationOptions, type AppNotificationResult } from './shellNotifications'
+import { BadgeNotificationManager, ShowAppNotificationAsync, GetWebNotificationFeatures, TakeWebNotificationActionAsync, SubscribeWebNotificationAction, type AppNotificationOptions, type AppNotificationResult, type AppNotificationActionResult } from './shellNotifications'
 
 export const BadgeNotificationGlyph = Object.freeze({
   None: 'None', Activity: 'Activity', Alarm: 'Alarm', Alert: 'Alert', Attention: 'Attention',
@@ -11,7 +11,13 @@ export interface NativeNotificationFeatures {
   HeroImage: boolean
   Sound: boolean
   Progress: boolean
+  IndeterminateProgress?: boolean
   Controls: boolean
+  Actions?: boolean
+  TextInput?: boolean
+  SelectionInput?: boolean
+  ContextMenu?: boolean
+  MaxActions?: number
 }
 
 export interface NativeNotificationSurvey {
@@ -19,12 +25,18 @@ export interface NativeNotificationSurvey {
   Comment: string
 }
 
+export type NativeNotificationInput =
+  | { Id: string; Type: 'Text'; Title?: string; Placeholder?: string; DefaultValue?: string }
+  | { Id: string; Type: 'Selection'; Title?: string; Items: { Id: string; Text: string }[]; DefaultValue?: string }
+export type NativeNotificationActionResult = AppNotificationActionResult
+
 export interface NativeAppNotificationOptions extends AppNotificationOptions {
+  Inputs?: NativeNotificationInput[]
   Sound?: 'Default' | 'IM' | 'Reminder' | 'SMS' | 'Alarm' | 'Call'
   CircularLogo?: boolean
   Attribution?: string
   Survey?: { Placeholder: string; Submit: string; Ratings: string[] }
-  Progress?: { Title: string; Status: string; Value: number; ValueText?: string }
+  Progress?: { Title: string; Status: string; Value: number | 'Indeterminate'; ValueText?: string }
 }
 
 export interface ShellJumpListItem {
@@ -48,6 +60,8 @@ export interface ShellCapabilities {
 export interface NativeShellHost {
   GetCapabilities(): Promise<ShellCapabilities>
   ShowNotification?(options: NativeAppNotificationOptions): Promise<boolean>
+  TakeNotificationAction?(): Promise<NativeNotificationActionResult | null>
+  SubscribeNotificationAction?(listener: () => void): () => void
   TakeNotificationSurvey?(): Promise<NativeNotificationSurvey | null>
   SubscribeNotificationSurvey?(listener: () => void): () => void
   SetBadge?(count?: number): Promise<boolean>
@@ -70,6 +84,7 @@ export function createShellApi(host?: NativeShellHost) {
       return {
         Notifications: typeof Notification !== 'undefined' && Boolean(globalThis.isSecureContext) &&
           typeof globalThis.navigator?.serviceWorker?.register === 'function',
+        NotificationFeatures: GetWebNotificationFeatures(),
         Badges: badges, BadgeDot: badges, BadgeGlyphs: false, JumpList: false,
       }
     }
@@ -96,14 +111,29 @@ export function createShellApi(host?: NativeShellHost) {
       options: NativeAppNotificationOptions,
       getRegistration?: () => Promise<ServiceWorkerRegistration>,
     ): Promise<ShellAppNotificationResult> {
-      if (!host) return getRegistration ? ShowAppNotificationAsync(options, getRegistration) : 'Unsupported'
+      if (!host) {
+        if (options.Inputs?.length || options.Progress || options.Survey || options.Sound) return 'Unsupported'
+        return getRegistration ? ShowAppNotificationAsync(options, getRegistration) : 'Unsupported'
+      }
       const caps = await GetCapabilitiesAsync()
+      const features = caps.NotificationFeatures
       if (!caps.Notifications ||
-        (options.Image && !caps.NotificationFeatures?.HeroImage) ||
-        (options.Sound && !caps.NotificationFeatures?.Sound) ||
-        (options.Progress && !caps.NotificationFeatures?.Progress) ||
-        (options.Survey && !caps.NotificationFeatures?.Controls)) return 'DesktopUnsupported'
+        (options.Image && !features?.HeroImage) ||
+        (options.Sound && !features?.Sound) ||
+        (options.Progress && (!features?.Progress ||
+          (options.Progress.Value === 'Indeterminate' && !features.IndeterminateProgress))) ||
+        (options.Survey && !features?.Controls) ||
+        (options.Actions?.length && (!features?.Actions ||
+          (features.MaxActions !== undefined && options.Actions.length > features.MaxActions) ||
+          options.Actions.some(action => action.Placement === 'ContextMenu' && !features.ContextMenu))) ||
+        (options.Inputs?.some(input => input.Type === 'Text' ? !features?.TextInput : !features?.SelectionInput))) return 'DesktopUnsupported'
       return await host.ShowNotification!(options) ? 'Shown' : 'DesktopFailed'
+    },
+    async TakeNotificationActionAsync(): Promise<NativeNotificationActionResult | null> {
+      return host ? await host.TakeNotificationAction?.() ?? null : await TakeWebNotificationActionAsync()
+    },
+    SubscribeNotificationAction(listener: () => void): () => void {
+      return host ? host.SubscribeNotificationAction?.(listener) ?? (() => {}) : SubscribeWebNotificationAction(listener)
     },
     async TakeNotificationSurveyAsync(): Promise<NativeNotificationSurvey | null> {
       return await host?.TakeNotificationSurvey?.() ?? null

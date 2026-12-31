@@ -24,7 +24,7 @@ try {
  const reference=await capture();await forced.evaluate(e=>e.remove())
  const metrics=[]
  for(let i=0;i<items.length;i++){
- const n=items[i],r=n.rect,icon=Math.floor(10*dpr+1e-5)/dpr,buttonWidth=Math.round((i<3?46:48)*dpr)/dpr,height=i<3?32:48
+ const n=items[i],r=n.rect,icon=Math.floor(10*dpr+1e-5)/dpr,buttonWidth=Math.round((i<3?46:48)*dpr)/dpr,height=i<3?32:47
  near(r.width,icon);near(r.height,icon);near(n.button.width,buttonWidth);near(n.button.height,height)
  near(r.x-n.button.x,(buttonWidth-icon)/2-1/dpr,.05);near(r.y-n.button.y,(height-icon)/2-1/dpr,.05)
  assert.equal(n.overflow,'visible');assert.equal(n.stroke,'1')

@@ -52,7 +52,7 @@ export interface TitleBarWindowControls {
   /** Route a native click only when it was not also delivered to the Web control. */
   SubscribeCaptionButtonAction?(listener: (button: TitleBarCaptionButton) => void): (() => void) | Promise<() => void>
   /** Select Web hit testing or native Snap Layout hit testing for the buttons. */
-  SetCaptionButtonHitTestMode?(mode: TitleBarCaptionHitTestMode): void | Promise<void>
+  SetCaptionButtonHitTestMode?(mode: TitleBarCaptionHitTestMode): boolean | void | Promise<boolean | void>
   UsesNativeCaptionHitTest?: boolean
   SubscribeCaptionButtonState?(listener: (state: TitleBarCaptionButtonState) => void): (() => void) | Promise<() => void>
   GetTitleBarInsets?(): TitleBarInsets | null
@@ -80,7 +80,7 @@ export interface TitleBarWindowHost {
   ShowSystemMenu?(icon: TitleBarRegion): boolean | Promise<boolean>
   SubscribeStateChanged?(listener: () => void): (() => void) | Promise<() => void>
   SubscribeCaptionButtonAction?(listener: (button: TitleBarCaptionButton) => void): (() => void) | Promise<() => void>
-  SetCaptionButtonHitTestMode?(mode: TitleBarCaptionHitTestMode): void | Promise<void>
+  SetCaptionButtonHitTestMode?(mode: TitleBarCaptionHitTestMode): boolean | void | Promise<boolean | void>
   UsesNativeCaptionHitTest?: boolean
   SubscribeCaptionButtonState?(listener: (state: TitleBarCaptionButtonState) => void): (() => void) | Promise<() => void>
 }

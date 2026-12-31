@@ -82,9 +82,9 @@ const props = defineProps({
   ItemsHeader: { type: null, default: null }, ItemsFooter: { type: null, default: null },
   ItemTemplate: { type: null, default: null }, ItemContainerStyle: { type: null, default: null }, ItemContainerStyleSelector: { type: null, default: null },
   IsExpanded: { type: [String, Boolean], default: false }, IsEnabled: { type: [String, Boolean], default: true },
-  // Toolkit SettingsExpander's ExpanderContent Border does not bind Background.
-  // Keep its default transparent so nested cards and header share a single card brush.
-  Padding: { type: [String, Number], default: '0' }, Background: { type: [String, Object], default: 'Transparent' },
+  // Use the ordinary body brush unless nested card surfaces own the fill.
+  // Explicit Background remains an inline override.
+  Padding: { type: [String, Number], default: '0' }, Background: { type: [String, Object], default: null },
   BorderBrush: { type: [String, Object], default: '{ThemeResource ExpanderContentBorderBrush}' }, BorderThickness: { type: [String, Number], default: '' },
   CornerRadius: { type: [String, Number], default: '{ThemeResource ControlCornerRadius}' },
   Width: { type: [String, Number], default: '' }, MinWidth: { type: [String, Number], default: '' }, MaxWidth: { type: [String, Number], default: '' }, Height: { type: [String, Number], default: '' },
@@ -294,6 +294,13 @@ defineExpose(api)
 <style>
 /* The Items presenter owns its card style; explicit inline XAML properties
    still win over these defaults, including in optimized production builds. */
+/* Plain Items use the native body brush; nested cards own their translucent surface. */
+.win-settings-expander > .win-expander-grid > .win-expander-inner > .win-expander-content {
+  background: var(--ExpanderContentBackground);
+}
+.win-settings-expander > .win-expander-grid > .win-expander-inner > .win-expander-content:has(> .win-settings-expander-items > .win-settings-expander-item > :is(.win-settings-card, .win-expander)) {
+  background: transparent;
+}
 .win-settings-expander-item > .win-settings-card {
   margin: 0;
   border-width: 1px 0 0;

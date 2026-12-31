@@ -422,7 +422,7 @@ function isolateBackground() {
     // Portaled caption buttons are window chrome rather than dialog content.
     // Leave only that small body-level host outside the inert subtree; the
     // title bar and all other application content remain isolated.
-    if (element.matches('.win-titlebar-caption-host.is-portal')) return
+    if (element.matches('.win-titlebar-caption-host.is-portal, [data-winui-window-chrome]')) return
     if (!backgroundInert.has(element)) backgroundInert.set(element, element.inert)
     element.inert = true
   }

@@ -48,6 +48,68 @@ Gallery 的页面、示例组件、导航目录、示例资源和应用状态不
 - [网页通知](https://notifications.spec.whatwg.org/)：`ShowAppNotificationAsync(notification, getRegistration)` 从点击手势调用，先检查权限，再让调用方的 Service Worker 发送通知。返回 `Shown`、`Denied`、`PermissionRequired` 或 `Unsupported`。图片呈现由浏览器决定，不提供原生 Windows 通知控件、自定义声音和进度条。
 - [应用徽章](https://developer.chrome.com/docs/capabilities/web-apis/badging-api)：`BadgeNotificationManager.Current` 支持 `SetBadgeAsCount`、`ClearBadge`，另有 Web 扩展 `SetBadgeAsDot`，不支持 Windows 自定义符号。返回值表示 API 调用已完成，不保证系统图标显示；建议从已安装的 PWA 验证。
 
+### Web/PWA notification actions / 网页通知操作
+
+The standard [Notifications API](https://notifications.spec.whatwg.org/) exposes
+native service-worker action buttons rather than arbitrarily embedded controls.
+Check `GetWebNotificationFeatures().Actions` and `MaxActions` (the browser's
+`Notification.maxActions`, capped at five to preserve the WinUI contract). The
+feature is false when the secure notification API is unavailable or permission
+is denied; `ShowAppNotificationAsync` itself still requests permission directly
+from a user gesture when needed. Use only the supported number of simple
+`{ Id, Text, Icon? }` actions with unique ASCII IDs (1–40 letters, digits, `_` or `-`; reserved object keys are rejected). The OS/browser can choose whether and how the
+buttons and notification images are rendered; web input fields, selection
+controls, context-menu placement, semantic button styles, custom audio and
+progress bars are not standard Web Notifications capabilities.
+
+```ts
+import {
+  GetWebNotificationFeatures, ShowAppNotificationAsync,
+  SubscribeWebNotificationAction, TakeWebNotificationActionAsync,
+} from 'winuionweb/system'
+
+const unsubscribe = SubscribeWebNotificationAction(async () => {
+  let result
+  while ((result = await TakeWebNotificationActionAsync())) {
+    // result.ActionId is the selected native notification action.
+    // result.Inputs is empty for web notifications; optional Tag is preserved.
+    console.log(result.ActionId)
+  }
+})
+// Also call TakeWebNotificationActionAsync() on route mount to handle cold start.
+async function notifyFromUserGesture(registration: ServiceWorkerRegistration) {
+  if (!GetWebNotificationFeatures().Actions) return
+  await ShowAppNotificationAsync({
+    Title: 'Saved', Actions: [{ Id: 'open', Text: 'Open' }],
+    LaunchUrl: location.href,
+  }, async () => registration)
+}
+// Call unsubscribe() when the listening UI is disposed.
+```
+
+The application owns its worker; this package does not register/intercept a
+service worker on its own. For the optional action-result bridge, a worker's
+`notificationclick` handler validates `event.action` against the
+`event.notification.data.WinUIActionIds` array and resolves `LaunchUrl` to an
+allowed route in its own origin/scope. Store `{ ActionId, Inputs: {}, Tag? }` for
+that route, focus/open the intended client, and notify that client with
+`{ Type: 'WinUI.NotificationActionReady' }`. Respond to
+`{ Type: 'WinUI.TakeNotificationAction', ClientUrl }` on the transferred
+`MessagePort` with the oldest validated result for that client route (or null),
+removing a result when it is taken. Validate the sender's origin/scope and do
+not allow a notification to navigate or pass data outside the application.
+The Gallery worker provides a bounded, expiring IndexedDB implementation; if a
+host omits this optional protocol, the notification still works but the
+take-result API returns null.
+
+Android and iOS can offer richer **native application** notification controls
+(Android `RemoteInput`/progress; iOS text reply and Notification Content
+Extensions), but neither native APIs nor app extensions are exposed to an
+ordinary webpage/PWA. The existing repositories ship Web/PWA and desktop
+hosts, not Android/iOS-native wrappers. An application embedding WinUI on Web
+in a native mobile wrapper can implement `NativeShellHost` and report its true
+supported capabilities instead; merely installing the PWA does not enable
+these native controls.
 ### Desktop Shell host adapter / 桌面 Shell 宿主
 
 `winuionweb/system` exports `createShellApi`, `NativeShellHost`, and the
@@ -80,6 +142,37 @@ export async function updateShell(host: NativeShellHost) {
   support separately. Use `TakeNotificationSurveyAsync` and
   `SubscribeNotificationSurvey` for survey responses; dispose of the subscription
   on unmount. Unsupported native features are not simulated.
+- Native notification capabilities are independently reported through
+  `Actions`, `MaxActions`, `TextInput`, `SelectionInput`, `ContextMenu`,
+  `Progress`, and `IndeterminateProgress`. Generic `Actions` and
+  `Inputs` are separate from the legacy pair of survey fields. Use the
+  `TakeNotificationActionAsync` and `SubscribeNotificationAction` result
+  bridge to consume a selected action and its input ID/value pairs. Check the
+  host's capabilities before building a payload; Windows supports the native
+  text and selection fields, macOS supports a native reply field and buttons,
+  and Linux support is detected for the active notification daemon. The
+  browser does not acquire native mobile controls merely by being installed
+  as a PWA. `Progress.Value` is a fraction from 0 to 1 or
+  `'Indeterminate'` when explicitly supported by the host. Submitting a new
+  notification with the same tag replaces the preview; it is not a WinRT
+  data-binding progress update.
+
+  ```ts
+  const shell = createShellApi(host)
+  const features = (await shell.GetCapabilitiesAsync()).NotificationFeatures
+  if (features?.Actions && features.TextInput) {
+    await shell.ShowAppNotificationAsync({
+      Title: 'Reply',
+      Inputs: [{ Id: 'comment', Type: 'Text', Placeholder: 'Write a comment' }],
+      Actions: [{ Id: 'send', Text: 'Send', InputId: 'comment' }],
+    })
+  }
+  const unsubscribe = shell.SubscribeNotificationAction(async () => {
+    const result = await shell.TakeNotificationActionAsync()
+    if (result?.ActionId === 'send') console.log(result.Inputs.comment)
+  })
+  // Dispose of the subscription once the receiving application view closes.
+  ```
 - Badge names and casing follow [Windows App SDK badge notifications](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/badges).
   `None` and numeric zero clear a badge. A generic dot is separate, and is not a
   Windows status glyph. The Gallery's Windows adapter requires package identity

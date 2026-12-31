@@ -142,7 +142,7 @@ when the host can also route native caption-button actions back through
 `SubscribeCaptionButtonAction`. A Windows host should hit-test the maximize
 rectangle as `HTMAXBUTTON` and preserve Windows' non-client hover processing so
 the Snap Layout flyout appears. It should route button activation to the
-control's window actions, while leaving all button glyphs, fills, tooltips, and
+control's window actions. A host can return false to reject unsupported Snap mode; in that case normal maximize/restore tooltips remain. When native Snap is accepted, the maximize/restore tooltip is suppressed so it cannot cover the system panel. Other button glyphs, fills, tooltips, and
 focus/deactivation visuals to `TitleBar`. Return to `Web` mode when the control
 is removed.
 

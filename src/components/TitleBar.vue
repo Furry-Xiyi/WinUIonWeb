@@ -135,7 +135,7 @@
     <div v-if="captionControlsVisible" Grid.Column="14" class="win-titlebar-right-padding" aria-hidden="true"></div>
     <div v-else Grid.Column="11" class="win-titlebar-right-padding" aria-hidden="true"></div>
     <ToolTip v-if="captionControlsVisible" :IsOpen="tooltipButton === 'minimize'" :PlacementTarget="minimizeCaptionButton" Placement="Bottom" :Content="captionLabels.minimize" />
-    <ToolTip v-if="captionControlsVisible" :IsOpen="tooltipButton === 'maximize'" :PlacementTarget="maximizeCaptionButton" Placement="Bottom" :Content="captionLabels.maximize" />
+    <ToolTip v-if="captionControlsVisible && !nativeCaptionHitTestEnabled" :IsOpen="tooltipButton === 'maximize'" :PlacementTarget="maximizeCaptionButton" Placement="Bottom" :Content="captionLabels.maximize" />
     <ToolTip v-if="captionControlsVisible" :IsOpen="tooltipButton === 'close'" :PlacementTarget="closeCaptionButton" Placement="Bottom" :Content="captionLabels.close" />
   </Grid>
 </template>
@@ -351,7 +351,7 @@ const closeCaptionButton = ref<HTMLElement | null>(null);
 const tooltipButton = ref<TitleBarCaptionButton | null>(null);
 const captionButtonsPortaled = ref(false);
 const captionButtonHostStyle = shallowRef<CSSProperties>({});
-// Native AppWindow standard captions are 46x32 DIP, tall captions 48x48 DIP.
+// Native AppWindow standard captions are 46x32 DIP; Tall keeps 48 DIP width, with the 1 DIP frame edge excluded from height.
 // AppWindow rounds each button to the nearest monitor pixel (58x40/60x60
 // measured at 125%); use the same band width for layout, hit-testing and portals.
 const captionScale = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
@@ -392,7 +392,7 @@ const updateCaptionButtonHost = () => {
   const computedStyle = ownerWindow.getComputedStyle(root);
   for (const name of [
     '--TitleBarCaptionButtonForeground', '--TitleBarCaptionButtonPressedForeground', '--TitleBarCaptionButtonInactiveForeground',
-    '--SubtleFillColorSecondaryBrush', '--SubtleFillColorTertiaryBrush', '--subtle-secondary', '--subtle-tertiary'
+    '--SubtleFillColorSecondaryBrush', '--SubtleFillColorTertiaryBrush', '--subtle-secondary', '--subtle-tertiary', '--TitleBarNativeClosePressedBackground'
   ] as const) {
     const value = computedStyle.getPropertyValue(name).trim();
     if (value) hostStyle[name] = value;
@@ -442,7 +442,7 @@ const explicitHeight = computed<number | null>(() => {
 // The component selects the caption variant. A native host may read this from
 // the exposed property or the root attribute when it configures its window.
 const resolvedCaptionHeightOption = computed<'Standard' | 'Tall'>(() => explicitHeight.value === 32
-  ? 'Standard' : explicitHeight.value === 48 ? 'Tall' : props.PreferredHeightOption === 'Tall' ? 'Tall' : 'Standard');
+  ? 'Standard' : (explicitHeight.value === 48 || explicitHeight.value === 47) ? 'Tall' : props.PreferredHeightOption === 'Tall' ? 'Tall' : 'Standard');
 // Compact matches the official DisplayModeGroup: title and subtitle collapse.
 // Keep these nodes mounted so compact mode can measure the expanded layout.
 const showTitle = computed(() => props.Title !== '');
@@ -516,7 +516,7 @@ const rootStyle = computed(() => {
   for (const name of ['TitleBarIconMaxWidth', 'TitleBarIconMaxHeight', 'TitleBarTitleMinWidth', 'TitleBarSubtitleMinWidth']) style[`--${name}`] = cssLength(resource(name));
   for (const name of ['TitleBarIconMargin', 'TitleBarTitleMargin', 'TitleBarSubtitleMargin', 'TitleBarCompactContentMargin']) style[`--${name}`] = xamlThickness(resource(name));
   style['--TitleBarDeactivatedOpacity'] = String(resource('TitleBarDeactivatedOpacity'));
-  // Standard is 32 DIP and Tall is 48 DIP, matching the AppWindow caption band.
+  // Standard is 32 DIP; Tall is 47 DIP excluding the one-DIP native frame edge.
   // Content/header presence does not select the variant.
   style.height = cssLength(props.Height !== '' && props.Height !== undefined && props.Height !== null
     ? props.Height : resource(resolvedCaptionHeightOption.value === 'Tall' ? 'TitleBarExpandedHeight' : 'TitleBarCompactHeight'));
@@ -812,8 +812,8 @@ const syncCaptionActionHost = () => {
   }
   if (nextHost.SetCaptionButtonHitTestMode) {
     const nativeSnapEnabled = Boolean(nextHost.SubscribeCaptionButtonAction);
-    void Promise.resolve(nextHost.SetCaptionButtonHitTestMode(nativeSnapEnabled ? 'NativeSnap' : 'Web')).then(() => {
-      if (!disposed && revision === captionHostRevision) nativeCaptionHitTestEnabled.value = nativeSnapEnabled;
+    void Promise.resolve(nextHost.SetCaptionButtonHitTestMode(nativeSnapEnabled ? 'NativeSnap' : 'Web')).then(accepted => {
+      if (!disposed && revision === captionHostRevision) nativeCaptionHitTestEnabled.value = nativeSnapEnabled && accepted !== false;
     }).catch(error => ownerWindow?.console.error('Unable to enable title bar Snap Layout hit testing:', error));
   }
 };
@@ -864,11 +864,11 @@ const activateCaptionButton = async (button: TitleBarCaptionButton) => {
   }
 };
 
-watch(hoveredCaptionButton, button => {
+watch([hoveredCaptionButton, nativeCaptionHitTestEnabled], ([button, nativeSnap]) => {
   if (tooltipTimer !== undefined) ownerWindow?.clearTimeout(tooltipTimer);
   tooltipTimer = undefined;
   tooltipButton.value = null;
-  if (button) tooltipTimer = (ownerWindow ?? window).setTimeout(() => {
+  if (button && !(button === 'maximize' && nativeSnap)) tooltipTimer = (ownerWindow ?? window).setTimeout(() => {
     tooltipButton.value = hoveredCaptionButton.value === button ? button : null;
     tooltipTimer = undefined;
   }, 600);
@@ -1016,10 +1016,14 @@ const publicApi = proxyRefs({
 defineExpose(publicApi);
 </script>
 
+<style>
+:root, .theme-light, [data-theme="light"], [RequestedTheme="Light" i] { --TitleBarNativeClosePressedBackground: #c84031; }
+.theme-dark, [data-theme="dark"], [RequestedTheme="Dark" i] { --TitleBarNativeClosePressedBackground: #b3271d; }
+</style>
 <style scoped>
   .win-titlebar {
     --TitleBarCompactHeight: 32px;
-    --TitleBarExpandedHeight: 48px;
+    --TitleBarExpandedHeight: 47px;
     --TitleBarCaptionButtonWidth: 48px;
     --TitleBarBackButtonWidth: 40px;
     --TitleBarPaneToggleButtonWidth: 40px;
@@ -1182,7 +1186,7 @@ defineExpose(publicApi);
     grid-template-rows: minmax(0, 1fr);
     width: calc(var(--TitleBarCaptionButtonWidth, 48px) * 3);
     min-width: calc(var(--TitleBarCaptionButtonWidth, 48px) * 3);
-    height: 48px;
+    height: 47px;
     min-height: 0;
     pointer-events: none;
     direction: ltr;
@@ -1239,8 +1243,8 @@ defineExpose(publicApi);
 
   .win-titlebar-caption-button-close[data-state="pressed"] {
     color: #fff;
-    /* Native Win32 pressed material blends the hover red into the titlebar. */
-    background: rgba(196, 43, 28, .9);
+    /* Match measured native caption colors rather than compositing over Mica. */
+    background: var(--TitleBarNativeClosePressedBackground, #c84031);
   }
 
   .win-titlebar.is-deactivated .win-titlebar-caption-button {
