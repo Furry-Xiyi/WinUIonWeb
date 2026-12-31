@@ -143,8 +143,8 @@ const yearCells = computed(() => model.value.years.slice(yearStartRow.value * co
 const headerText = computed(() => currentMode.value === 'Month' ? model.value.headerText(displayDate.value) : currentMode.value === 'Year' ? scopeYear.value.text : `${model.value.formatNumber(decade.value)} - ${model.value.formatNumber(decade.value + 9)}`);
 const canNavigate = (direction: number) => currentMode.value === 'Month' ? scopeMonth.value.index + direction >= 0 && scopeMonth.value.index + direction < model.value.months.length : currentMode.value === 'Year' ? scopeYear.value.index + direction >= 0 && scopeYear.value.index + direction < model.value.years.length : !!(direction > 0 ? model.value.years.find(year => model.value.displayYear(year) >= decade.value + 10) : [...model.value.years].reverse().find(year => model.value.displayYear(year) <= decade.value - 10));
 const headerAttrs = computed(() => ({ disabled: !enabled.value || currentMode.value === 'Decade', 'aria-label': headerText.value }));
-const previousAttrs = computed(() => ({ disabled: !enabled.value || !canNavigate(-1), 'aria-label': t('text.previous'), 'ToolTipService.ToolTip': t('text.previous') }));
-const nextAttrs = computed(() => ({ disabled: !enabled.value || !canNavigate(1), 'aria-label': t('text.next'), 'ToolTipService.ToolTip': t('text.next') }));
+const previousAttrs = computed(() => ({ disabled: !enabled.value || !canNavigate(-1), 'aria-label': t('Text_Previous'), 'ToolTipService.ToolTip': t('Text_Previous') }));
+const nextAttrs = computed(() => ({ disabled: !enabled.value || !canNavigate(1), 'aria-label': t('Text_Next'), 'ToolTipService.ToolTip': t('Text_Next') }));
 const thickness = (value: unknown, fallback: string) => { const v = resolve(value); if (v === undefined || v === '')
     return fallback; if (typeof v === 'string' && v.startsWith('var('))
     return v; const parts = String(v).split(/[,\s]+/).map(Number); return parts.some(Number.isNaN) ? fallback : (parts.length === 4 ? [parts[1], parts[2], parts[3], parts[0]] : parts.length === 2 ? [parts[1], parts[0]] : parts).map(part => part + 'px').join(' '); };

@@ -324,7 +324,7 @@ const onKeyDown = (event: KeyboardEvent) => {
   if ((zoomIn || zoomOut) && changeView(zoomIn)) { event.preventDefault(); event.stopPropagation() }
 }
 provide(xamlScopeKey, {
-  ZoomOutButton_Click: () => changeView(false), get templateIsEnabled() { return isEnabled.value }, get zoomOutLabel() { return t('text.zoom-out') },
+  ZoomOutButton_Click: () => changeView(false), get templateIsEnabled() { return isEnabled.value }, get zoomOutLabel() { return t('Text_ZoomOut') },
   get templateHorizontalScrollMode() { return value('ScrollViewer.HorizontalScrollMode') }, get templateVerticalScrollMode() { return value('ScrollViewer.VerticalScrollMode') },
   get templateHorizontalRailEnabled() { return value('ScrollViewer.IsHorizontalRailEnabled') }, get templateVerticalRailEnabled() { return value('ScrollViewer.IsVerticalRailEnabled') }
 })

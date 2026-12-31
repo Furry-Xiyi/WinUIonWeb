@@ -1,0 +1,822 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="InkToolbarFountainPenName" xml:space="preserve">
+    <value>Fountain pen</value>
+  </data>
+  <data name="TabViewAddButtonName" xml:space="preserve">
+    <value>Add New Tab</value>
+  </data>
+  <data name="TabViewAddButtonTooltip" xml:space="preserve">
+    <value>Add new tab</value>
+  </data>
+  <data name="TabViewCloseButtonName" xml:space="preserve">
+    <value>Close Tab</value>
+  </data>
+  <data name="TabViewCloseButtonTooltip" xml:space="preserve">
+    <value>Close tab</value>
+  </data>
+  <data name="TabViewCloseButtonTooltipWithKA" xml:space="preserve">
+    <value>Close tab (Ctrl+F4)</value>
+  </data>
+  <data name="TabViewScrollDecreaseButtonTooltip" xml:space="preserve">
+    <value>Scroll tab list backward</value>
+  </data>
+  <data name="TabViewScrollIncreaseButtonTooltip" xml:space="preserve">
+    <value>Scroll tab list forward</value>
+  </data>
+  <data name="TabViewNewTabAddedNotification" xml:space="preserve">
+    <value>New tab added.</value>
+  </data>
+  <data name="MenuBarItemDefaultTitle" xml:space="preserve">
+    <value>Item</value>
+  </data>
+  <data name="PipsPagerNameText" xml:space="preserve">
+    <value>Pager</value>
+  </data>
+  <data name="PipsPagerPreviousPageButtonText" xml:space="preserve">
+    <value>Previous page</value>
+  </data>
+  <data name="PipsPagerNextPageButtonText" xml:space="preserve">
+    <value>Next page</value>
+  </data>
+  <data name="PipsPagerPageText" xml:space="preserve">
+    <value>Page {page}</value>
+  </data>
+  <data name="Media_Stop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Media_SkipBackward" xml:space="preserve">
+    <value>Skip back 10 seconds</value>
+  </data>
+  <data name="Media_SkipForward" xml:space="preserve">
+    <value>Skip forward 30 seconds</value>
+  </data>
+  <data name="Media_PreviousTrack" xml:space="preserve">
+    <value>Previous track</value>
+  </data>
+  <data name="Media_NextTrack" xml:space="preserve">
+    <value>Next track</value>
+  </data>
+  <data name="Media_Rewind" xml:space="preserve">
+    <value>Rewind</value>
+  </data>
+  <data name="Media_FastForward" xml:space="preserve">
+    <value>Fast forward</value>
+  </data>
+  <data name="Media_RewindRate" xml:space="preserve">
+    <value>Rewind {rate}x</value>
+  </data>
+  <data name="Media_FastForwardRate" xml:space="preserve">
+    <value>Fast forward {rate}x</value>
+  </data>
+  <data name="Media_PlaybackRate" xml:space="preserve">
+    <value>Playback speed</value>
+  </data>
+  <data name="Media_PlaybackRateValue" xml:space="preserve">
+    <value>{rate}x</value>
+  </data>
+  <data name="Media_PlaybackRateNormal" xml:space="preserve">
+    <value>1x</value>
+  </data>
+  <data name="Media_RepeatNone" xml:space="preserve">
+    <value>Repeat off</value>
+  </data>
+  <data name="Media_RepeatOne" xml:space="preserve">
+    <value>Repeat one</value>
+  </data>
+  <data name="Media_RepeatAll" xml:space="preserve">
+    <value>Repeat all</value>
+  </data>
+  <data name="DatePicker_Name" xml:space="preserve">
+    <value>Date picker</value>
+  </data>
+  <data name="DatePicker_Month" xml:space="preserve">
+    <value>Month</value>
+  </data>
+  <data name="DatePicker_Day" xml:space="preserve">
+    <value>Day</value>
+  </data>
+  <data name="DatePicker_Year" xml:space="preserve">
+    <value>Year</value>
+  </data>
+  <data name="TimePicker_Name" xml:space="preserve">
+    <value>Time picker</value>
+  </data>
+  <data name="TimePicker_Hour" xml:space="preserve">
+    <value>Hour</value>
+  </data>
+  <data name="TimePicker_Minute" xml:space="preserve">
+    <value>Minute</value>
+  </data>
+  <data name="TimePicker_Period" xml:space="preserve">
+    <value>AM/PM</value>
+  </data>
+  <data name="TimePicker_Am" xml:space="preserve">
+    <value>AM</value>
+  </data>
+  <data name="TimePicker_Pm" xml:space="preserve">
+    <value>PM</value>
+  </data>
+  <data name="Control_Loopingselector_Previous" xml:space="preserve">
+    <value>Previous value</value>
+  </data>
+  <data name="Control_Loopingselector_Next" xml:space="preserve">
+    <value>Next value</value>
+  </data>
+  <data name="CalendarDatePicker_Placeholder" xml:space="preserve">
+    <value>Select a date</value>
+  </data>
+  <data name="CalendarDatePicker_Calendar" xml:space="preserve">
+    <value>Calendar</value>
+  </data>
+  <data name="Command_Standard_Backward" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Command_Standard_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Command_Standard_Copy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="Command_Standard_Cut" xml:space="preserve">
+    <value>Cut</value>
+  </data>
+  <data name="Command_Standard_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Command_Standard_Forward" xml:space="preserve">
+    <value>Forward</value>
+  </data>
+  <data name="Command_Standard_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Command_Standard_Paste" xml:space="preserve">
+    <value>Paste</value>
+  </data>
+  <data name="Command_Standard_Pause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Command_Standard_Play" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Command_Standard_Redo" xml:space="preserve">
+    <value>Redo</value>
+  </data>
+  <data name="Command_Standard_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Command_Standard_SelectAll" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="Command_Standard_Share" xml:space="preserve">
+    <value>Share</value>
+  </data>
+  <data name="Command_Standard_Stop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Command_Standard_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Command_Standard_Backward_Description" xml:space="preserve">
+    <value>Go to the previous item</value>
+  </data>
+  <data name="Command_Standard_Close_Description" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Command_Standard_Copy_Description" xml:space="preserve">
+    <value>Copy the selected content to the clipboard</value>
+  </data>
+  <data name="Command_Standard_Cut_Description" xml:space="preserve">
+    <value>Remove the selected content and put it on the clipboard</value>
+  </data>
+  <data name="Command_Standard_Delete_Description" xml:space="preserve">
+    <value>Delete the selected content</value>
+  </data>
+  <data name="Command_Standard_Forward_Description" xml:space="preserve">
+    <value>Go to the next item</value>
+  </data>
+  <data name="Command_Standard_Open_Description" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Command_Standard_Paste_Description" xml:space="preserve">
+    <value>Insert the contents of the clipboard at the current location</value>
+  </data>
+  <data name="Command_Standard_Pause_Description" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Command_Standard_Play_Description" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Command_Standard_Redo_Description" xml:space="preserve">
+    <value>Repeat the most recently undone action</value>
+  </data>
+  <data name="Command_Standard_Save_Description" xml:space="preserve">
+    <value>Save your changes</value>
+  </data>
+  <data name="Command_Standard_SelectAll_Description" xml:space="preserve">
+    <value>Select all content</value>
+  </data>
+  <data name="Command_Standard_Share_Description" xml:space="preserve">
+    <value>Share the selected content</value>
+  </data>
+  <data name="Command_Standard_Stop_Description" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Command_Standard_Undo_Description" xml:space="preserve">
+    <value>Reverse the most recent action</value>
+  </data>
+  <data name="Text_Accept" xml:space="preserve">
+    <value>Accept</value>
+  </data>
+  <data name="Text_AspectRatio" xml:space="preserve">
+    <value>Aspect ratio</value>
+  </data>
+  <data name="Text_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Text_B" xml:space="preserve">
+    <value>B</value>
+  </data>
+  <data name="Text_Bold" xml:space="preserve">
+    <value>Bold</value>
+  </data>
+  <data name="Text_Breadcrumb" xml:space="preserve">
+    <value>Breadcrumb</value>
+  </data>
+  <data name="Text_Bullets" xml:space="preserve">
+    <value>Bullets</value>
+  </data>
+  <data name="Text_C" xml:space="preserve">
+    <value>C#</value>
+  </data>
+  <data name="Text_CameraApiIsNotAvailableInThisBrowser" xml:space="preserve">
+    <value>Camera API is not available in this browser.</value>
+  </data>
+  <data name="Text_CameraPermissionWasDenied" xml:space="preserve">
+    <value>Camera permission was denied.</value>
+  </data>
+  <data name="Text_Captured" xml:space="preserve">
+    <value>Captured:</value>
+  </data>
+  <data name="Text_Cast" xml:space="preserve">
+    <value>Cast</value>
+  </data>
+  <data name="Text_ClearFormatting" xml:space="preserve">
+    <value>Clear formatting</value>
+  </data>
+  <data name="Text_ClearText" xml:space="preserve">
+    <value>Clear text</value>
+  </data>
+  <data name="Text_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Text_SystemMenu" xml:space="preserve">
+    <value>System menu</value>
+  </data>
+  <data name="Text_Minimize" xml:space="preserve">
+    <value>Minimize</value>
+  </data>
+  <data name="Text_Maximize" xml:space="preserve">
+    <value>Maximize</value>
+  </data>
+  <data name="Text_Restore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="Text_CloseOverflowMenu" xml:space="preserve">
+    <value>Close overflow menu</value>
+  </data>
+  <data name="Text_CommandBar" xml:space="preserve">
+    <value>Command bar</value>
+  </data>
+  <data name="Context_CopyLink" xml:space="preserve">
+    <value>Copy link</value>
+  </data>
+  <data name="Context_CopyImageLink" xml:space="preserve">
+    <value>Copy image link</value>
+  </data>
+  <data name="Text_Copy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="Text_Cut" xml:space="preserve">
+    <value>Cut</value>
+  </data>
+  <data name="Text_G" xml:space="preserve">
+    <value>G</value>
+  </data>
+  <data name="Text_Hue" xml:space="preserve">
+    <value>Hue</value>
+  </data>
+  <data name="Text_IntegratedCamera" xml:space="preserve">
+    <value>Integrated camera</value>
+  </data>
+  <data name="Text_Italic" xml:space="preserve">
+    <value>Italic</value>
+  </data>
+  <data name="Text_More" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="Text_MoreOptions" xml:space="preserve">
+    <value>More options</value>
+  </data>
+  <data name="Text_LessAppBar" xml:space="preserve">
+    <value>Less app bar</value>
+  </data>
+  <data name="Text_SeeMore" xml:space="preserve">
+    <value>See more</value>
+  </data>
+  <data name="Text_SeeLess" xml:space="preserve">
+    <value>See less</value>
+  </data>
+  <data name="Text_Mute" xml:space="preserve">
+    <value>Mute</value>
+  </data>
+  <data name="Text_MediaFailed" xml:space="preserve">
+    <value>Media failed to load.</value>
+  </data>
+  <data name="Text_MediaTransportControls" xml:space="preserve">
+    <value>Media transport controls</value>
+  </data>
+  <data name="Text_NavigationMenu" xml:space="preserve">
+    <value>Navigation menu</value>
+  </data>
+  <data name="Text_OpenNavigation" xml:space="preserve">
+    <value>Open navigation</value>
+  </data>
+  <data name="Text_CloseNavigation" xml:space="preserve">
+    <value>Close navigation</value>
+  </data>
+  <data name="Text_Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="Text_Navigationview" xml:space="preserve">
+    <value>NavigationView</value>
+  </data>
+  <data name="Text_NavigationviewDescription" xml:space="preserve">
+    <value>The NavigationView control provides a common vertical layout for top-level areas of your app via a collapsible navigation menu.</value>
+  </data>
+  <data name="Sample_Navigationview_DefaultHeader" xml:space="preserve">
+    <value>NavigationView with default PaneDisplayMode</value>
+  </data>
+  <data name="Sample_Navigationview_TopHeader" xml:space="preserve">
+    <value>NavigationView with PaneDisplayMode set to Top</value>
+  </data>
+  <data name="Sample_Navigationview_AdaptiveHeader" xml:space="preserve">
+    <value>NavigationView that switches pane orientation based on window width</value>
+  </data>
+  <data name="Sample_Navigationview_TabsHeader" xml:space="preserve">
+    <value>Tying selection and focus - Tabs</value>
+  </data>
+  <data name="Sample_Navigationview_DataBindingHeader" xml:space="preserve">
+    <value>Data binding</value>
+  </data>
+  <data name="Sample_Navigationview_FooterHeader" xml:space="preserve">
+    <value>NavigationView with Footer Menu Items</value>
+  </data>
+  <data name="Sample_Navigationview_HierarchicalHeader" xml:space="preserve">
+    <value>Hierarchical NavigationView</value>
+  </data>
+  <data name="Sample_Navigationview_ApiHeader" xml:space="preserve">
+    <value>API in action</value>
+  </data>
+  <data name="Sample_Navigationview_DefaultDescription" xml:space="preserve">
+    <value>If you have five or more equally important navigation categories that should prominently appear on larger window widths, consider using a left navigation pane.</value>
+  </data>
+  <data name="Sample_Navigationview_TopDescription" xml:space="preserve">
+    <value>If you have equally important navigation categories that should be de-emphasized relative to the content of your app, consider using a top navigation pane.</value>
+  </data>
+  <data name="Sample_Navigationview_AdaptiveDescription" xml:space="preserve">
+    <value>If you have equally important navigation categories and limited app content space, consider using a top navigation pane on larger window widths and a minimal left navigation pane on smaller window widths.</value>
+  </data>
+  <data name="Sample_Navigationview_TabsDescription" xml:space="preserve">
+    <value>For the tabs pattern, ensure that you unify selection and focus by setting the SelectionFollowsFocus property to Enabled. If using a Frame to swap out content, then navigating between items shouldn't be recorded into the Frame's navigation stack. Please see the C# in the sample below to understand how to do this.</value>
+  </data>
+  <data name="Sample_Navigationview_DataBindingDescription" xml:space="preserve">
+    <value>When data binding, use the MenuItemsSource property to bind to an observable collection of items, and do not set the MenuItems property. In addition, set the MenuItemTemplate property and use a NavigationViewItem as the data template. If you wish to bind to the header content as well, use data template selectors via the MenuItemTemplateSelector property.</value>
+  </data>
+  <data name="Sample_Navigationview_FooterDescription" xml:space="preserve">
+    <value>You can add clickable menu items to the footer of your NavigationView that participate in the same selection model as items in the main menu. In Top PaneDisplayMode, these items will appear aligned to the right of the NavigationView. In Left PaneDisplayMode, these items will appear aligned to the bottom of the NavigationView.</value>
+  </data>
+  <data name="Sample_Navigationview_HierarchyDescription1" xml:space="preserve">
+    <value>NavigationView supports hierarchy in Left, LeftCompact, and Top display modes.</value>
+  </data>
+  <data name="Sample_Navigationview_HierarchyDescription2" xml:space="preserve">
+    <value>In the example below, the &quot;Account&quot; tab navigates to its own page while &quot;Document options&quot; only opens its subtree of items. This is done by setting the SelectsOnInvoked property to false on the Document options NavigationView item.</value>
+  </data>
+  <data name="Sample_Navigationview_HierarchyDescription3" xml:space="preserve">
+    <value>In both Top and Left modes, clicking the arrows on NavigationViewItems will expand or collapse the subtree. Clicking or tapping elsewhere on the NavigationViewItem will also collapse or expand the subtree.</value>
+  </data>
+  <data name="Sample_Navigationview_HierarchyDescription4" xml:space="preserve">
+    <value>Switch between the three pane display modes on the right.</value>
+  </data>
+  <data name="Sample_Navigationview_HeaderText" xml:space="preserve">
+    <value>This is Header Text</value>
+  </data>
+  <data name="Sample_Navigationview_MenuItem1" xml:space="preserve">
+    <value>Menu Item1</value>
+  </data>
+  <data name="Sample_Navigationview_MenuItem2" xml:space="preserve">
+    <value>Menu Item2</value>
+  </data>
+  <data name="Sample_Navigationview_MenuItem3" xml:space="preserve">
+    <value>Menu Item3</value>
+  </data>
+  <data name="Sample_Navigationview_MenuItem4" xml:space="preserve">
+    <value>Menu Item4</value>
+  </data>
+  <data name="Sample_Navigationview_Item1" xml:space="preserve">
+    <value>Item1</value>
+  </data>
+  <data name="Sample_Navigationview_Item2" xml:space="preserve">
+    <value>Item2</value>
+  </data>
+  <data name="Sample_Navigationview_Item3" xml:space="preserve">
+    <value>Item3</value>
+  </data>
+  <data name="Sample_Navigationview_Item4" xml:space="preserve">
+    <value>Item4</value>
+  </data>
+  <data name="Sample_Navigationview_SamplePage" xml:space="preserve">
+    <value>Sample Page {number}</value>
+  </data>
+  <data name="Sample_Navigationview_SettingsPage" xml:space="preserve">
+    <value>Sample Settings Page</value>
+  </data>
+  <data name="Sample_Navigationview_LoremTitle" xml:space="preserve">
+    <value>Lorem ipsum dolor sit amet, consectetur adipiscing elit</value>
+  </data>
+  <data name="Sample_Navigationview_LoremBody" xml:space="preserve">
+    <value>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</value>
+  </data>
+  <data name="Sample_Navigationview_Category" xml:space="preserve">
+    <value>Category {number}</value>
+  </data>
+  <data name="Sample_Navigationview_CategoryTooltip" xml:space="preserve">
+    <value>This is category {number}</value>
+  </data>
+  <data name="Sample_Navigationview_Browse" xml:space="preserve">
+    <value>Browse</value>
+  </data>
+  <data name="Sample_Navigationview_TrackOrder" xml:space="preserve">
+    <value>Track an Order</value>
+  </data>
+  <data name="Sample_Navigationview_OrderHistory" xml:space="preserve">
+    <value>Order History</value>
+  </data>
+  <data name="Sample_Navigationview_Account" xml:space="preserve">
+    <value>Account</value>
+  </data>
+  <data name="Sample_Navigationview_YourCart" xml:space="preserve">
+    <value>Your Cart</value>
+  </data>
+  <data name="Sample_Navigationview_Help" xml:space="preserve">
+    <value>Help</value>
+  </data>
+  <data name="Sample_Navigationview_PanePosition" xml:space="preserve">
+    <value>Pane position:</value>
+  </data>
+  <data name="Sample_Navigationview_PanePositionProperty" xml:space="preserve">
+    <value>PanePosition:</value>
+  </data>
+  <data name="Sample_Navigationview_LeftMode" xml:space="preserve">
+    <value>Left mode</value>
+  </data>
+  <data name="Sample_Navigationview_TopMode" xml:space="preserve">
+    <value>Top mode</value>
+  </data>
+  <data name="Sample_Navigationview_LeftCompactMode" xml:space="preserve">
+    <value>LeftCompact mode</value>
+  </data>
+  <data name="Sample_Navigationview_Home" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="Sample_Navigationview_Mail" xml:space="preserve">
+    <value>Mail</value>
+  </data>
+  <data name="Sample_Navigationview_Calendar" xml:space="preserve">
+    <value>Calendar</value>
+  </data>
+  <data name="Sample_Navigationview_DocumentOptions" xml:space="preserve">
+    <value>Document options</value>
+  </data>
+  <data name="Sample_Navigationview_CreateNew" xml:space="preserve">
+    <value>Create new</value>
+  </data>
+  <data name="Sample_Navigationview_UploadFile" xml:space="preserve">
+    <value>Upload file</value>
+  </data>
+  <data name="Sample_Navigationview_SettingsVisible" xml:space="preserve">
+    <value>Settings item visible</value>
+  </data>
+  <data name="Sample_Navigationview_BackVisible" xml:space="preserve">
+    <value>Back button visible</value>
+  </data>
+  <data name="Sample_Navigationview_BackEnabled" xml:space="preserve">
+    <value>Back button enabled</value>
+  </data>
+  <data name="Sample_Navigationview_AutosuggestVisible" xml:space="preserve">
+    <value>AutoSuggestBox visible</value>
+  </data>
+  <data name="Sample_Navigationview_HeaderLabel" xml:space="preserve">
+    <value>Header:</value>
+  </data>
+  <data name="Sample_Navigationview_HeaderValue" xml:space="preserve">
+    <value>Header</value>
+  </data>
+  <data name="Sample_Navigationview_AlwaysShowHeader" xml:space="preserve">
+    <value>Always show header</value>
+  </data>
+  <data name="Sample_Navigationview_PaneTitleLabel" xml:space="preserve">
+    <value>PaneTitle:</value>
+  </data>
+  <data name="Sample_Navigationview_PaneTitleValue" xml:space="preserve">
+    <value>Pane Title</value>
+  </data>
+  <data name="Sample_Navigationview_PaneCustomVisible" xml:space="preserve">
+    <value>PaneCustomContent visible</value>
+  </data>
+  <data name="Sample_Navigationview_PaneFooterVisible" xml:space="preserve">
+    <value>PaneFooter visible</value>
+  </data>
+  <data name="Sample_Navigationview_Left" xml:space="preserve">
+    <value>Left</value>
+  </data>
+  <data name="Sample_Navigationview_Top" xml:space="preserve">
+    <value>Top</value>
+  </data>
+  <data name="Sample_Navigationview_KeyboardSelectionFollowsFocus" xml:space="preserve">
+    <value>Keyboard SelectionFollowsFocus</value>
+  </data>
+  <data name="Sample_Navigationview_SuppressMenuItem2" xml:space="preserve">
+    <value>Selection of Menu Item2 suppressed</value>
+  </data>
+  <data name="Sample_Navigationview_Actions" xml:space="preserve">
+    <value>Actions</value>
+  </data>
+  <data name="Sample_Navigationview_MoreInfo" xml:space="preserve">
+    <value>More info</value>
+  </data>
+  <data name="Sample_Navigationview_Search" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="Sample_Navigationview_Download" xml:space="preserve">
+    <value>Download</value>
+  </data>
+  <data name="Sample_Navigationview_Favorite" xml:space="preserve">
+    <value>Favorite</value>
+  </data>
+  <data name="Sample_Navigationview_ChangeTheme" xml:space="preserve">
+    <value>Change theme</value>
+  </data>
+  <data name="Sample_Navigationview_AddFavorite" xml:space="preserve">
+    <value>Add to favorites</value>
+  </data>
+  <data name="Sample_Navigationview_RemoveFavorite" xml:space="preserve">
+    <value>Remove from favorites</value>
+  </data>
+  <data name="Text_Numbering" xml:space="preserve">
+    <value>Numbering</value>
+  </data>
+  <data name="Text_Off" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="Text_On" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="Sample_Opacity" xml:space="preserve">
+    <value>Opacity</value>
+  </data>
+  <data name="Text_Paste" xml:space="preserve">
+    <value>Paste</value>
+  </data>
+  <data name="Text_Pause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Text_Play" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Text_Previous" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="Text_R" xml:space="preserve">
+    <value>R</value>
+  </data>
+  <data name="Text_Redo" xml:space="preserve">
+    <value>Redo</value>
+  </data>
+  <data name="Text_RequestingCameraPermission" xml:space="preserve">
+    <value>Requesting camera permission...</value>
+  </data>
+  <data name="Text_RevealPassword" xml:space="preserve">
+    <value>Reveal password</value>
+  </data>
+  <data name="Text_ScrollLeft" xml:space="preserve">
+    <value>Scroll left</value>
+  </data>
+  <data name="Text_ScrollRight" xml:space="preserve">
+    <value>Scroll right</value>
+  </data>
+  <data name="Text_Search" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="Text_Select" xml:space="preserve">
+    <value>Select...</value>
+  </data>
+  <data name="Text_SelectAll" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="Text_FullScreen" xml:space="preserve">
+    <value>Full screen</value>
+  </data>
+  <data name="Text_ExitFullScreen" xml:space="preserve">
+    <value>Exit full screen</value>
+  </data>
+  <data name="Text_BrowserDoesNotSupportCasting" xml:space="preserve">
+    <value>This browser does not support casting.</value>
+  </data>
+  <data name="Text_CastingIsNotAvailable" xml:space="preserve">
+    <value>Casting is not available.</value>
+  </data>
+  <data name="Text_NoCastingDevicesFound" xml:space="preserve">
+    <value>No casting devices were found.
+
+Make sure the casting device is turned on and connected to the same network.</value>
+  </data>
+  <data name="Text_CastingPermissionDenied" xml:space="preserve">
+    <value>Casting permission was denied.</value>
+  </data>
+  <data name="Text_CastingCancelled" xml:space="preserve">
+    <value>Casting was cancelled.</value>
+  </data>
+  <data name="Text_CastingRequestNotApproved" xml:space="preserve">
+    <value>The casting request was cancelled or not approved.</value>
+  </data>
+  <data name="Text_CastingUserActivationRequired" xml:space="preserve">
+    <value>Casting requires an active user interaction.</value>
+  </data>
+  <data name="Text_Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Text_SourceCode" xml:space="preserve">
+    <value>Source code</value>
+  </data>
+  <data name="Text_Saturation" xml:space="preserve">
+    <value>Saturation</value>
+  </data>
+  <data name="Text_SubmitQuery" xml:space="preserve">
+    <value>Submit query</value>
+  </data>
+  <data name="Text_SwitchToZoomedOutView" xml:space="preserve">
+    <value>Switch to zoomed out view</value>
+  </data>
+  <data name="Text_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Text_UnableToStartTheCamera" xml:space="preserve">
+    <value>Unable to start the camera.</value>
+  </data>
+  <data name="Text_Underline" xml:space="preserve">
+    <value>Underline</value>
+  </data>
+  <data name="Text_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Text_Unmute" xml:space="preserve">
+    <value>Unmute</value>
+  </data>
+  <data name="Text_Value" xml:space="preserve">
+    <value>Value</value>
+  </data>
+  <data name="Text_Volume" xml:space="preserve">
+    <value>Volume</value>
+  </data>
+  <data name="Text_Vue" xml:space="preserve">
+    <value>Vue</value>
+  </data>
+  <data name="Text_Xaml" xml:space="preserve">
+    <value>XAML</value>
+  </data>
+  <data name="Control_Infobadge_Value" xml:space="preserve">
+    <value>{value} notifications</value>
+  </data>
+  <data name="Control_Infobadge_Icon" xml:space="preserve">
+    <value>Notification</value>
+  </data>
+  <data name="Control_Infobadge_Dot" xml:space="preserve">
+    <value>New notification</value>
+  </data>
+  <data name="InfoBarCloseButtonName" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="InfoBarCloseButtonTooltip" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="InfoBarCustomLandmarkName" xml:space="preserve">
+    <value>InfoBar</value>
+  </data>
+  <data name="InfoBarSeverityInformationalName" xml:space="preserve">
+    <value>Informational</value>
+  </data>
+  <data name="InfoBarSeveritySuccessName" xml:space="preserve">
+    <value>Success</value>
+  </data>
+  <data name="InfoBarSeverityWarningName" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="InfoBarSeverityErrorName" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="PersonName" xml:space="preserve">
+    <value>Person</value>
+  </data>
+  <data name="GroupName" xml:space="preserve">
+    <value>Group</value>
+  </data>
+  <data name="BadgeItemSingular" xml:space="preserve">
+    <value>{name}, {count} item</value>
+  </data>
+  <data name="BadgeItemPlural1" xml:space="preserve">
+    <value>{name}, {count} items</value>
+  </data>
+  <data name="BadgeItemTextOverride" xml:space="preserve">
+    <value>{name}, {count} {text}</value>
+  </data>
+  <data name="BadgeIcon" xml:space="preserve">
+    <value>{name}, icon</value>
+  </data>
+  <data name="BadgeIconTextOverride" xml:space="preserve">
+    <value>{name}, {text}</value>
+  </data>
+  <data name="TeachingTipAlternateCloseButtonName" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="ContentRGBComboBoxItem" xml:space="preserve">
+    <value>RGB</value>
+  </data>
+  <data name="ContentHSVComboBoxItem" xml:space="preserve">
+    <value>HSV</value>
+  </data>
+  <data name="NumberBoxUpSpinButtonName" xml:space="preserve">
+    <value>Increase value</value>
+  </data>
+  <data name="NumberBoxDownSpinButtonName" xml:space="preserve">
+    <value>Decrease value</value>
+  </data>
+  <data name="Scrollbar_Here" xml:space="preserve">
+    <value>Scroll Here</value>
+  </data>
+  <data name="Scrollbar_Vertical_First" xml:space="preserve">
+    <value>Top</value>
+  </data>
+  <data name="Scrollbar_Vertical_Last" xml:space="preserve">
+    <value>Bottom</value>
+  </data>
+  <data name="Scrollbar_Vertical_PageBack" xml:space="preserve">
+    <value>Page Up</value>
+  </data>
+  <data name="Scrollbar_Vertical_PageForward" xml:space="preserve">
+    <value>Page Down</value>
+  </data>
+  <data name="Scrollbar_Vertical_LineBack" xml:space="preserve">
+    <value>Scroll Up</value>
+  </data>
+  <data name="Scrollbar_Vertical_LineForward" xml:space="preserve">
+    <value>Scroll Down</value>
+  </data>
+  <data name="Scrollbar_Horizontal_First" xml:space="preserve">
+    <value>Left Edge</value>
+  </data>
+  <data name="Scrollbar_Horizontal_Last" xml:space="preserve">
+    <value>Right Edge</value>
+  </data>
+  <data name="Scrollbar_Horizontal_PageBack" xml:space="preserve">
+    <value>Page Left</value>
+  </data>
+  <data name="Scrollbar_Horizontal_PageForward" xml:space="preserve">
+    <value>Page Right</value>
+  </data>
+  <data name="Scrollbar_Horizontal_LineBack" xml:space="preserve">
+    <value>Scroll Left</value>
+  </data>
+  <data name="Scrollbar_Horizontal_LineForward" xml:space="preserve">
+    <value>Scroll Right</value>
+  </data>
+  <data name="Text_Blue" xml:space="preserve">
+    <value>Blue</value>
+  </data>
+  <data name="Text_Green" xml:space="preserve">
+    <value>Green</value>
+  </data>
+  <data name="Text_Red" xml:space="preserve">
+    <value>Red</value>
+  </data>
+  <data name="Text_NoResultsFound" xml:space="preserve">
+    <value>No results found</value>
+  </data>
+  <data name="Text_ZoomOut" xml:space="preserve">
+    <value>Zoom out</value>
+  </data>
+</root>

@@ -83,14 +83,16 @@
   ],
   "scripts": {
     "build": "npm run build:lib",
-    "build:lib": "vite build --config vite.lib.config.ts && vue-tsc -p tsconfig.lib.json --declaration --emitDeclarationOnly && node scripts/finalize-library-types.mjs && npm run verify:lib",
+    "build:lib": "npm run compile:resources && vite build --config vite.lib.config.ts && vue-tsc -p tsconfig.lib.json --declaration --emitDeclarationOnly && node scripts/finalize-library-types.mjs && npm run verify:lib",
     "verify:lib": "node scripts/check-library-package.mjs && npm run verify:consumer",
     "verify:consumer": "tsc -p scripts/tsconfig.strict-consumer.json",
     "prepack": "node scripts/check-ink-controls.mjs && npm run build:lib",
-    "type-check": "vue-tsc --noEmit -p tsconfig.app.json",
+    "type-check": "npm run compile:resources && vue-tsc --noEmit -p tsconfig.app.json",
     "lint": "npm run lint:oxlint && npm run lint:eslint",
     "lint:oxlint": "oxlint . --fix",
-    "lint:eslint": "eslint . --fix --cache"
+    "lint:eslint": "eslint . --fix --cache",
+    "compile:resources": "node scripts/compile-resw.mjs",
+    "verify:resources": "node scripts/compile-resw.mjs --check"
   },
   "dependencies": {
     "mathlive": "^0.111.0",

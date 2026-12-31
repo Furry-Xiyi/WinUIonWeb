@@ -107,8 +107,8 @@ const copySelection = () => { const text = selectionText(); if(text) void naviga
 const onCopy = (event: ClipboardEvent) => { const text = selectionText(); if(text) { event.clipboardData?.setData('text/plain',text); event.preventDefault(); } };
 const contextMenuRef = ref<any>(null);
 const contextMenuItems = computed(() => [
-  ...(selectedText.value ? [{ Text: t('text.copy'), Icon: 'Copy', Value: 'copy' }] : []),
-  { Text: t('text.select-all'), Icon: 'SelectAll', Value: 'selectAll' }
+  ...(selectedText.value ? [{ Text: t('Text_Copy'), Icon: 'Copy', Value: 'copy' }] : []),
+  { Text: t('Text_SelectAll'), Icon: 'SelectAll', Value: 'selectAll' }
 ]);
 const ContextMenu = textCommandFlyout(contextMenuRef, () => contextMenuItems.value, item => {
   if(item.Value === 'copy') copySelection(); if(item.Value === 'selectAll') selectAll(); contextMenuRef.value?.Hide?.();

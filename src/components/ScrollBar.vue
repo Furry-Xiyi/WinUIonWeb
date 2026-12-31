@@ -141,11 +141,11 @@ const releaseContextMenu = () => {
   owner.onHover?.(orientation.value, over.value && enabled.value)
 }
 const contextItems = computed(() => {
-  const suffix = vertical.value ? 'vertical.' : 'horizontal.'
-  const item = (command: ContextCommand, key: string) => ({ command, text: t('scrollbar.'+key) })
-  return [item('here','here'), null, item('first',suffix+'first'), item('last',suffix+'last'), null,
-    item('pageBack',suffix+'pageBack'), item('pageForward',suffix+'pageForward'), null,
-    item('lineBack',suffix+'lineBack'), item('lineForward',suffix+'lineForward')]
+  const resources=vertical.value?{first:'Scrollbar_Vertical_First',last:'Scrollbar_Vertical_Last',pageBack:'Scrollbar_Vertical_PageBack',pageForward:'Scrollbar_Vertical_PageForward',lineBack:'Scrollbar_Vertical_LineBack',lineForward:'Scrollbar_Vertical_LineForward'}:{first:'Scrollbar_Horizontal_First',last:'Scrollbar_Horizontal_Last',pageBack:'Scrollbar_Horizontal_PageBack',pageForward:'Scrollbar_Horizontal_PageForward',lineBack:'Scrollbar_Horizontal_LineBack',lineForward:'Scrollbar_Horizontal_LineForward'}
+  const item = (command: ContextCommand, key: string) => ({ command, text: t(key) })
+  return [item('here','Scrollbar_Here'), null, item('first',resources.first), item('last',resources.last), null,
+    item('pageBack',resources.pageBack), item('pageForward',resources.pageForward), null,
+    item('lineBack',resources.lineBack), item('lineForward',resources.lineForward)]
 })
 const invokeContextCommand = (command: ContextCommand) => {
   if (!enabled.value || !hasThumb.value) return

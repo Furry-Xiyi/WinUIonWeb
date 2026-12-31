@@ -243,10 +243,10 @@ const SeverityIconBackground = computed(() => `var(--InfoBar${Severity.value}Sev
 const SeverityIconForeground = computed(() => `var(--InfoBar${Severity.value}SeverityIconBackground)`)
 const severityGlyphKeys = { Informational: 'InfoBarInformationalIconGlyph', Success: 'InfoBarSuccessIconGlyph', Warning: 'InfoBarWarningIconGlyph', Error: 'InfoBarErrorIconGlyph' } as const
 const SeverityIconGlyph = computed(() => informationControlResources[severityGlyphKeys[Severity.value as keyof typeof severityGlyphKeys]])
-const SeverityLabel = computed(() => t(`control.infobar.severity-${String(Severity.value).toLowerCase()}`))
-const LandmarkLabel = computed(() => String(resolve(attrs['AutomationProperties.Name']) || t('control.infobar.landmark-name')))
-const CloseLabel = computed(() => t('control.infobar.close-button-name'))
-const CloseTooltip = computed(() => t('control.infobar.close-button-tooltip'))
+const SeverityLabel = computed(() => t(({informational:'InfoBarSeverityInformationalName',success:'InfoBarSeveritySuccessName',warning:'InfoBarSeverityWarningName',error:'InfoBarSeverityErrorName'} as Record<string,string>)[String(Severity.value).toLowerCase()] ?? 'InfoBarSeverityInformationalName'))
+const LandmarkLabel = computed(() => String(resolve(attrs['AutomationProperties.Name']) || t('InfoBarCustomLandmarkName')))
+const CloseLabel = computed(() => t('InfoBarCloseButtonName'))
+const CloseTooltip = computed(() => t('InfoBarCloseButtonTooltip'))
 const TitleForeground = computed(() => Foreground.value || 'var(--InfoBarTitleForeground)')
 const MessageForeground = computed(() => Foreground.value || 'var(--InfoBarMessageForeground)')
 const InfoBarTitle = Title

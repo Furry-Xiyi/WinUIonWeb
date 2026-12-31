@@ -155,7 +155,7 @@ const coerceDate = (input: unknown) => {
 const sameDate = (left: globalThis.Date | null, right: globalThis.Date | null) => left?.getTime() === right?.getTime()
 const language = computed(() => String(value(props.Language) || i18n.locale))
 const dateText = computed(() => {
-  if (!localDate.value) return String(value(props.PlaceholderText) || t('calendarDatePicker.placeholder'))
+  if (!localDate.value) return String(value(props.PlaceholderText) || t('CalendarDatePicker_Placeholder'))
   const format = String(value(props.DateFormat))
   const options: Intl.DateTimeFormatOptions = format === 'longdate' ? { dateStyle: 'long' } : { year: 'numeric', month: 'numeric', day: 'numeric' }
   if (format !== 'shortdate' && format !== 'longdate') {
@@ -335,7 +335,7 @@ const Flyout = defineComponent({
     return () => visible.value ? h(Teleport, { to: 'body' }, [
       h('div', { class: ['calendar-picker-dismiss-layer', { 'overlay-on': value(props.LightDismissOverlayMode) === 'On' }], onPointerdown: () => { void closeCalendar() } }),
       withDirectives(h('div', {
-        ref: flyoutRef, role: 'dialog', tabindex: -1, 'aria-modal': 'true', 'aria-label': String(header.value || t('calendarDatePicker.calendar')),
+        ref: flyoutRef, role: 'dialog', tabindex: -1, 'aria-modal': 'true', 'aria-label': String(header.value || t('CalendarDatePicker_Calendar')),
         class: ['calendar-picker-flyout', 'win-theme-scope', theme.value ? `theme-${theme.value}` : '', { 'is-closing': closing.value }],
         style: { top: `${flyoutPosition.value.top}px`, left: `${flyoutPosition.value.left}px`, visibility: positioned.value ? 'visible' : 'hidden' },
         onKeydown: onFlyoutKeyDown

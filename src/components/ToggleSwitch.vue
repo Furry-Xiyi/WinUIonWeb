@@ -87,8 +87,8 @@ watch([resolvedIsOn.bindingState, resolvedModelValue], ([state, modelValue]) => 
 });
 watch(sourceIsEnabled, () => { localIsEnabled.value = undefined; });
 const resolvedHeader = useXamlTargetValue(() => props.Header, instance);
-const resolvedOnContent = useXamlTargetValue(() => props.OnContent || props.onContent || t('text.on'), instance);
-const resolvedOffContent = useXamlTargetValue(() => props.OffContent || props.offContent || t('text.off'), instance);
+const resolvedOnContent = useXamlTargetValue(() => props.OnContent || props.onContent || t('Text_On'), instance);
+const resolvedOffContent = useXamlTargetValue(() => props.OffContent || props.offContent || t('Text_Off'), instance);
 const ToggleSwitchHeader = computed(() => resolvedHeader.value);
 const ToggleSwitchContent = computed(() => isOnValue.value ? resolvedOnContent.value : resolvedOffContent.value);
 const slots = useSlots();

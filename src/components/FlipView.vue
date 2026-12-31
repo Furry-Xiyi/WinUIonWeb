@@ -738,8 +738,8 @@ function onKeyDown(event) {
 
 const previousButtonVisible = computed(() => showButtons.value && selectedIndex.value > 0)
 const nextButtonVisible = computed(() => showButtons.value && selectedIndex.value < items.value.length - 1)
-const previousLabel = computed(() => t('text.previous'))
-const nextLabel = computed(() => t('text.next'))
+const previousLabel = computed(() => t('Text_Previous'))
+const nextLabel = computed(() => t('Text_Next'))
 const automationName = computed(() => {
   const value = attrs['AutomationProperties.Name'] ?? attrs['automationproperties.name']
   return value ? String(resolveXamlValue(value, instance)) : undefined

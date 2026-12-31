@@ -230,7 +230,7 @@ const Title = dependencyProperty('Title')
 const Subtitle = dependencyProperty('Subtitle')
 const TeachingTipTitleValue = Title
 const TeachingTipSubtitleValue = Subtitle
-const AlternateCloseButtonLabel = computed(() => t('control.teachingtip.close'))
+const AlternateCloseButtonLabel = computed(() => t('TeachingTipAlternateCloseButtonName'))
 const automationName = computed(() => String(resolve(attrs['AutomationProperties.Name']) ?? ''))
 const theme = useScopedPopupTheme(() => targetElement() ?? hostRef.value, () => propertyValue('RequestedTheme'))
 provide(xamlThemeKey, theme)

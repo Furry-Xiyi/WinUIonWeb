@@ -52,14 +52,14 @@ const selectedTextAtTarget = (event: MouseEvent, target: Element) => {
 const getActions = (event: MouseEvent, target: Element): Action[] => {
   const items: Action[] = []
   const selectedText = selectedTextAtTarget(event, target)
-  if (selectedText) items.push({ key: 'text.copy', value: selectedText })
+  if (selectedText) items.push({ key: 'Text_Copy', value: selectedText })
   const link = target.closest<HTMLAnchorElement>('a[href]')
-  if (link) items.push({ key: 'context.copy-link', value: link.href })
+  if (link) items.push({ key: 'Context_CopyLink', value: link.href })
   const image = target.closest<HTMLImageElement>('img')
   // Decorative assets in a control are not standalone context targets.
   if (image && !image.closest('button, [role="button"], [aria-hidden="true"], [role="presentation"], [role="none"]') && image.getAttribute('alt') !== '') {
     const imageUrl = image.currentSrc || image.src
-    if (imageUrl) items.push({ key: 'context.copy-image-link', value: imageUrl })
+    if (imageUrl) items.push({ key: 'Context_CopyImageLink', value: imageUrl })
   }
   return items
 }

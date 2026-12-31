@@ -122,7 +122,7 @@ const fieldStyle = (index: number) => ({ '--picker-item-justify': columns.value[
 const firstStyle = computed(() => fieldStyle(0))
 const secondStyle = computed(() => fieldStyle(1))
 const thirdStyle = computed(() => fieldStyle(2))
-const dialogLabel = computed(() => t(kind.value === 'DatePicker' ? 'datePicker.name' : 'timePicker.name'))
+const dialogLabel = computed(() => t(kind.value === 'DatePicker' ? 'DatePicker_Name' : 'TimePicker_Name'))
 const raise = (name: 'Closed' | 'SelectionChanged', args: unknown) => {
   emit(name, publicApi, args)
   resolveXamlHandler(instance?.attrs[name], instance)?.(publicApi, args)
@@ -263,7 +263,7 @@ const ShowAt = async (target: HTMLElement) => {
   window.visualViewport?.addEventListener('resize', reposition)
   window.visualViewport?.addEventListener('scroll', reposition)
 }
-const scope: Record<string, unknown> = { OnAccept, OnDismiss, OnFirstSelectionChanged, OnSecondSelectionChanged, OnThirdSelectionChanged, SpacerFill: computed(() => `var(--${kind.value}FlyoutPresenterSpacerFill)`), AcceptLabel: t('text.accept'), DismissLabel: t('text.cancel') }
+const scope: Record<string, unknown> = { OnAccept, OnDismiss, OnFirstSelectionChanged, OnSecondSelectionChanged, OnThirdSelectionChanged, SpacerFill: computed(() => `var(--${kind.value}FlyoutPresenterSpacerFill)`), AcceptLabel: t('Text_Accept'), DismissLabel: t('Text_Cancel') }
 for (const [prefix, index] of [['First', 0], ['Second', 1], ['Third', 2]] as const) {
   for (const [suffix, key, fallback] of [['Items', 'items', []], ['Index', 'index', 0], ['Loop', 'loop', true], ['Label', 'label', '']] as const) {
     scope[prefix + suffix] = computed(() => columns.value[index]?.[key] ?? fallback)

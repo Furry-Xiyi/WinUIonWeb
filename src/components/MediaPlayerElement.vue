@@ -466,18 +466,18 @@ const isEnabled = computed(() => {
 const hasVideoFrame = ref(false);
 const seekMaximum = computed(() => duration.value || 1);
 const transportLoading = computed(() => isBuffering.value || isMediaLoading.value);
-const volumeLabel = computed(() => t('text.volume'));
-const muteLabel = computed(() => muted.value ? t('text.unmute') : t('text.mute'));
-const playLabel = computed(() => isPlaying.value ? t('text.pause') : t('text.play'));
-const zoomLabel = computed(() => t('text.aspect-ratio'));
-const castLabel = computed(() => t('text.cast'));
+const volumeLabel = computed(() => t('Text_Volume'));
+const muteLabel = computed(() => muted.value ? t('Text_Unmute') : t('Text_Mute'));
+const playLabel = computed(() => isPlaying.value ? t('Text_Pause') : t('Text_Play'));
+const zoomLabel = computed(() => t('Text_AspectRatio'));
+const castLabel = computed(() => t('Text_Cast'));
 const castFeedbackText = computed(() => castFeedbackKey.value ? t(castFeedbackKey.value) : '');
-const fullWindowLabel = computed(() => t(fullWindowState.value ? 'text.exit-full-screen' : 'text.full-screen'));
+const fullWindowLabel = computed(() => t(fullWindowState.value ? 'Text_ExitFullScreen' : 'Text_FullScreen'));
 const fullWindowSymbol = computed(() => fullWindowState.value ? 'BackToWindow' : 'FullScreen');
-const mediaErrorText = computed(() => t('text.media-failed'));
+const mediaErrorText = computed(() => t('Text_MediaFailed'));
 const elapsedTimeText = computed(() => formatTime(currentTime.value));
 const remainingTimeText = computed(() => duration.value > 0 ? formatTime(Math.floor(duration.value) - Math.floor(currentTime.value)) : '');
-const transportControlsLabel = computed(() => t('text.media-transport-controls'));
+const transportControlsLabel = computed(() => t('Text_MediaTransportControls'));
 const TransportControls = defineComponent({
   name: 'MediaPlayerTransportControls',
   setup(_, { slots }) {
@@ -739,21 +739,21 @@ type AttachedFlyout = { ShowAt: (target?: unknown) => void; Hide: () => void };
 const rateFlyoutRef = ref<AttachedFlyout | null>(null);
 const volumeFlyoutRef = ref<AttachedFlyout | null>(null);
 const castFeedbackFlyoutRef = ref<AttachedFlyout | null>(null);
-const stopLabel = computed(() => t('media.stop'));
-const skipBackwardLabel = computed(() => t('media.skip-backward'));
-const skipForwardLabel = computed(() => t('media.skip-forward'));
-const previousTrackLabel = computed(() => t('media.previous-track'));
-const nextTrackLabel = computed(() => t('media.next-track'));
-const fastRewindLabel = computed(() => trickPlaybackRate.value < 0 ? t('media.rewind-rate', { rate: Math.abs(trickPlaybackRate.value) }) : t('media.rewind'));
-const fastForwardLabel = computed(() => trickPlaybackRate.value > 0 ? t('media.fast-forward-rate', { rate: trickPlaybackRate.value }) : t('media.fast-forward'));
-const repeatLabel = computed(() => t(`media.repeat-${repeatMode.value.toLowerCase()}`));
-const playbackRateLabel = computed(() => t('media.playback-rate'));
-const playbackRateText = computed(() => t('media.playback-rate-value', { rate: playbackRate.value }));
-const quarterSpeedLabel = computed(() => t('media.playback-rate-value', { rate: 0.25 }));
-const halfSpeedLabel = computed(() => t('media.playback-rate-value', { rate: 0.5 }));
-const normalSpeedLabel = computed(() => t('media.playback-rate-normal'));
-const oneAndHalfSpeedLabel = computed(() => t('media.playback-rate-value', { rate: 1.5 }));
-const doubleSpeedLabel = computed(() => t('media.playback-rate-value', { rate: 2 }));
+const stopLabel = computed(() => t('Media_Stop'));
+const skipBackwardLabel = computed(() => t('Media_SkipBackward'));
+const skipForwardLabel = computed(() => t('Media_SkipForward'));
+const previousTrackLabel = computed(() => t('Media_PreviousTrack'));
+const nextTrackLabel = computed(() => t('Media_NextTrack'));
+const fastRewindLabel = computed(() => trickPlaybackRate.value < 0 ? t('Media_RewindRate', { rate: Math.abs(trickPlaybackRate.value) }) : t('Media_Rewind'));
+const fastForwardLabel = computed(() => trickPlaybackRate.value > 0 ? t('Media_FastForwardRate', { rate: trickPlaybackRate.value }) : t('Media_FastForward'));
+const repeatLabel = computed(() => t(repeatMode.value === 'One' ? 'Media_RepeatOne' : repeatMode.value === 'All' ? 'Media_RepeatAll' : 'Media_RepeatNone'));
+const playbackRateLabel = computed(() => t('Media_PlaybackRate'));
+const playbackRateText = computed(() => t('Media_PlaybackRateValue', { rate: playbackRate.value }));
+const quarterSpeedLabel = computed(() => t('Media_PlaybackRateValue', { rate: 0.25 }));
+const halfSpeedLabel = computed(() => t('Media_PlaybackRateValue', { rate: 0.5 }));
+const normalSpeedLabel = computed(() => t('Media_PlaybackRateNormal'));
+const oneAndHalfSpeedLabel = computed(() => t('Media_PlaybackRateValue', { rate: 1.5 }));
+const doubleSpeedLabel = computed(() => t('Media_PlaybackRateValue', { rate: 2 }));
 const isQuarterSpeed = computed(() => playbackRate.value === 0.25);
 const isHalfSpeed = computed(() => playbackRate.value === 0.5);
 const isNormalSpeed = computed(() => playbackRate.value === 1);
@@ -1066,7 +1066,7 @@ const onCastRequested = async () => {
   const requestVersion = ++castRequestVersion;
   castRequestPending.value = true;
   castFeedbackKey.value = '';
-  let failureKey = 'text.browser-does-not-support-casting';
+  let failureKey = 'Text_BrowserDoesNotSupportCasting';
   try {
     const policyDocument = document as Document & {
       permissionsPolicy?: { features?: () => string[]; allowsFeature: (feature: string) => boolean };
@@ -1074,9 +1074,9 @@ const onCastRequested = async () => {
     };
     const policy = policyDocument.permissionsPolicy || policyDocument.featurePolicy;
     if (policy?.features?.().includes('remote-playback') && policy.allowsFeature('remote-playback') === false) {
-      failureKey = 'text.casting-permission-denied';
+      failureKey = 'Text_CastingPermissionDenied';
     } else if (navigator.userActivation && !navigator.userActivation.isActive) {
-      failureKey = 'text.casting-user-activation-required';
+      failureKey = 'Text_CastingUserActivationRequired';
     } else {
       const remote = video.remote;
       if (remote?.prompt) {
@@ -1089,15 +1089,15 @@ const onCastRequested = async () => {
           // User cancellation must not start another casting request in a host.
           if (name === 'AbortError') return;
           if (name === 'SecurityError') {
-            failureKey = 'text.casting-permission-denied';
+            failureKey = 'Text_CastingPermissionDenied';
           } else if (name === 'NotAllowedError') {
             // RemotePlayback also reports dismissing the native picker as
             // NotAllowedError; it does not identify a missing permission grant.
-            failureKey = 'text.casting-request-not-approved';
+            failureKey = 'Text_CastingRequestNotApproved';
           } else if (name === 'InvalidAccessError') {
-            failureKey = 'text.casting-user-activation-required';
+            failureKey = 'Text_CastingUserActivationRequired';
           } else {
-            failureKey = name === 'NotFoundError' ? 'text.no-casting-devices-found' : 'text.casting-is-not-available';
+            failureKey = name === 'NotFoundError' ? 'Text_NoCastingDevicesFound' : 'Text_CastingIsNotAvailable';
             if (postCastRequestToWebView()) return;
           }
         }
@@ -1111,7 +1111,7 @@ const onCastRequested = async () => {
       }
     }
   } catch {
-    failureKey = 'text.casting-is-not-available';
+    failureKey = 'Text_CastingIsNotAvailable';
   } finally {
     if (requestVersion === castRequestVersion) castRequestPending.value = false;
   }

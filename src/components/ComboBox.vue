@@ -33,7 +33,7 @@
         role="combobox"
         :aria-controls="listBoxId"
         :aria-expanded="isOpen"
-        :aria-label="resolvedHeader || resolvedPlaceholderText"
+        :aria-label="resolvedAutomationName"
         :disabled="!resolvedIsEnabled"
         :tabindex="resolvedIsTabStop ? undefined : -1"
         @click="beginEditing"
@@ -49,7 +49,8 @@
         role="combobox"
         :aria-controls="listBoxId"
         :aria-expanded="isOpen"
-        :aria-label="resolvedHeader || resolvedPlaceholderText"
+        :aria-label="resolvedAutomationName"
+        :AutomationProperties.Name="resolvedAutomationName"
         x:Name="EditableText"
         IsEnabled="{x:Bind resolvedIsEnabled, Mode=OneWay}"
         v-bind="editorProps"
@@ -63,7 +64,7 @@
         class="win-combo-drop-down-button"
         type="button"
         tabindex="-1"
-        :aria-label="t('text.select')"
+        :aria-label="t('Text_Select')"
         :disabled="!resolvedIsEnabled"
         @click="toggleEditableDropDown"
         @pointerdown.prevent>
@@ -82,7 +83,7 @@
       role="combobox"
       :aria-controls="listBoxId"
       :aria-expanded="isOpen"
-        :aria-label="resolvedHeader || resolvedPlaceholderText"
+        :aria-label="resolvedAutomationName"
         :disabled="!resolvedIsEnabled"
       :tabindex="resolvedIsTabStop ? undefined : -1"
       @click="toggle"
@@ -496,6 +497,12 @@ const resolvedHeader = computed(() => propertyNodes.value.Header[0] ?? resolveXa
 const resolvedHeaderTemplate = computed(() => propertyNodes.value.HeaderTemplate[0] ?? templateValue(props.HeaderTemplate));
 const resolvedDescription = computed(() => propertyNodes.value.Description[0] ?? resolveXamlValue(props.Description, instance));
 const resolvedPlaceholderText = computed(() => resolveXamlValue(props.PlaceholderText, instance));
+const resolvedAutomationName = computed(() => {
+  const header=resolvedHeader.value;
+  const fallback=typeof header==='string'||typeof header==='number'?header||resolvedPlaceholderText.value:resolvedPlaceholderText.value;
+  const value=resolveXamlValue(attrs['AutomationProperties.Name'] ?? attrs['aria-label'],instance) ?? fallback;
+  return typeof value==='string'||typeof value==='number'?String(value):undefined;
+});
 const resolvedIsEditable = computed(() => boolValue(resolveXamlValue(props.IsEditable, instance)));
 const useLayoutRounding = computed(() => pixelRoundingEnabled(resolveXamlValue(props.UseLayoutRounding, instance)));
 const localIsEnabled = ref(undefined);

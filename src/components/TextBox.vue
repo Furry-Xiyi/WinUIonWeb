@@ -133,8 +133,8 @@
           v-if="showDeleteButton"
           class="win-textbox-delete-button"
           type="button"
-          :aria-label="t('text.clear-text')"
-          v-bind="{ 'tooltipservice.tooltip': t('text.clear-text') }"
+          :aria-label="t('Text_ClearText')"
+          v-bind="{ 'tooltipservice.tooltip': t('Text_ClearText') }"
           @pointerdown.prevent
           @click="clearText">
           <span class="win-textbox-delete-button-layout">
@@ -539,24 +539,24 @@ const contextMenuItems = computed<TextBoxMenuItem[]>(() => {
   const canPaste = canEdit && typeof globalThis.navigator?.clipboard?.readText === 'function';
 
   if (hasSelection) {
-    if (canEdit) items.push({ Text: t('text.cut'), Icon: '\uE8C6', Value: 'cut' });
-    items.push({ Text: t('text.copy'), Icon: '\uE8C8', Value: 'copy' });
+    if (canEdit) items.push({ Text: t('Text_Cut'), Icon: '\uE8C6', Value: 'cut' });
+    items.push({ Text: t('Text_Copy'), Icon: '\uE8C8', Value: 'copy' });
   }
 
   if (canPaste) {
-    items.push({ Text: t('text.paste'), Icon: '\uE77F', Value: 'paste' });
+    items.push({ Text: t('Text_Paste'), Icon: '\uE77F', Value: 'paste' });
   }
 
   if (canEdit && canUndo.value) {
-    items.push({ Text: t('text.undo'), Icon: '\uE7A7', Value: 'undo' });
+    items.push({ Text: t('Text_Undo'), Icon: '\uE7A7', Value: 'undo' });
   }
 
   if (canEdit && canRedo.value) {
-    items.push({ Text: t('text.redo'), Icon: '\uE7A6', Value: 'redo' });
+    items.push({ Text: t('Text_Redo'), Icon: '\uE7A6', Value: 'redo' });
   }
 
   if (hasText) {
-    items.push({ Text: t('text.select-all'), Icon: '\uE8B3', Value: 'selectAll' });
+    items.push({ Text: t('Text_SelectAll'), Icon: '\uE8B3', Value: 'selectAll' });
   }
 
   return items;

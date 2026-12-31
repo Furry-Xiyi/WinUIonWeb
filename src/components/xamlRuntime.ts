@@ -1,5 +1,7 @@
 import { getFrameworkElementProperty, hasFrameworkElementOverride, isFrameworkElementComponent, isFrameworkElementProperty, setFrameworkElementProperty } from './frameworkElementBase'
 import { resolveFrameworkStyle } from './frameworkStyles'
+import { localizeXamlProps, nodeI18n, xamlI18n, xamlUid } from './xamlLocalization'
+import type { I18n } from './i18n'
 import { resolveDefaultStyleResource } from './defaultStyleResource'
 import { cloneVNode, computed, defineComponent, Fragment, getCurrentInstance, h, isRef, provide, type PropType, type ComponentInternalInstance, type VNode } from 'vue'
 import { informationControlResources } from './informationControlResources'
@@ -95,6 +97,7 @@ export function dispatchXamlControlEvent(instance: ComponentInternalInstance | n
 const eventProp = (name: string) => `on${name}`
 const xamlPropSources = new WeakMap<object, Record<string, unknown>>()
 const styleAppliedKeys = new WeakMap<object, string[]>()
+const localizedAppliedKeys = new WeakMap<object, string[]>()
 export const originalXamlProps = (node:VNode)=>xamlPropSources.get(node)??node.props??{}
 
 export const cloneXamlVNodeWithDefaults = (node: VNode, defaults: Record<string, unknown>): VNode => {
@@ -947,7 +950,7 @@ export const resolveXamlHandler = (value: unknown, instance: ComponentInternalIn
   return evaluateHandler(expression, scope, undefined)
 }
 
-export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInstance | null, inheritedDefault?: XamlDefaultBindMode): VNode => {
+export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInstance | null, inheritedDefault?: XamlDefaultBindMode, inheritedI18n?: I18n): VNode => {
   // DataTemplate children belong to the materialized item's own namescope.
   // Defer their bindings and x:Name registration until that item exists.
   if (['DataTemplate','Style','Setter'].includes(componentName(node.type))) return node
@@ -958,10 +961,18 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
   // traversal at the wrapper.
   const props = { ...(node.props ?? {}) }
   const originalProps = xamlPropSources.get(node as object) ?? { ...props }
+  const uid=xamlUid(originalProps)
+  const locale=nodeI18n(originalProps,instance,inheritedI18n)
+  // Compiler-hoisted VNodes can be reused on later locale changes. Clone an
+  // x:Uid target and bail out of its static-props optimization; normalization
+  // must not overwrite the original fallback markup or bind an old language.
+  const previousStyleKeys=styleAppliedKeys.get(node)??[]
+  for(const key of localizedAppliedKeys.get(node)??[]){if(key in originalProps)props[key]=originalProps[key];else delete props[key]}
+  if(uid){node=cloneVNode(node);node.patchFlag=-2}
   xamlPropSources.set(node as object, originalProps)
   const sourceProps={...originalProps}
+  const localized=uid?localizeXamlProps(node,uid,locale??xamlI18n(instance)):undefined
   const scopedDefault = readDefaultBindMode(sourceProps) ?? inheritedDefault ?? declaredDefaultBindMode(instance)
-  const previousStyleKeys=styleAppliedKeys.get(node)??[]
   for(const key of previousStyleKeys)if(!(key in originalProps))delete props[key]
   let styleResult:ReturnType<typeof resolveFrameworkStyle>
   if(isFrameworkElementComponent(node.type)){
@@ -978,6 +989,10 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
       styleAppliedKeys.set(node,keys)
       if(styleKey){if(styleResult.base)props[styleKey]=styleResult.base;else delete props[styleKey]}
     }
+  }
+  if(localized){
+    const localizedNames=new Set(Object.keys(localized).map(key=>key.toLowerCase()))
+    for(const key of Object.keys(sourceProps))if(localizedNames.has(key.toLowerCase()))delete sourceProps[key]
   }
   const sharedDrag = isFrameworkElementComponent(node.type) && !['ListView','GridView','TreeView','TabView'].includes(componentName(node.type)) &&
     Object.keys(sourceProps).some(k=>['candrag','allowdrop'].includes(k.toLowerCase()))
@@ -1249,9 +1264,16 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
       delete props[name]
     }
   }
+  if(localized){
+    localizedAppliedKeys.set(node,Object.keys(localized))
+    for(const [key,value] of Object.entries(localized)){
+      for(const existing of Object.keys(props))if(existing!==key&&existing.toLowerCase()===key.toLowerCase())delete props[existing]
+      props[key]=value
+    }
+  }
   if (Array.isArray(node.children)) {
     node.children = node.children.map((child) => child && typeof child === 'object' && 'type' in child
-      ? normalizeXamlVNode(child as VNode, instance, scopedDefault)
+      ? normalizeXamlVNode(child as VNode, instance, scopedDefault, locale)
       : child)
   }
   if (node.children && typeof node.children === 'object' && !Array.isArray(node.children)) {
@@ -1261,7 +1283,7 @@ export const normalizeXamlVNode = (node: VNode, instance: ComponentInternalInsta
       children[slotName] = (...args: unknown[]) => {
         const result = (slot as (...args: unknown[]) => unknown)(...args)
         return Array.isArray(result)
-          ? result.map((child) => child && typeof child === 'object' && 'type' in child ? normalizeXamlVNode(child as VNode, instance, scopedDefault) : child)
+          ? result.map((child) => child && typeof child === 'object' && 'type' in child ? normalizeXamlVNode(child as VNode, instance, scopedDefault, locale) : child)
           : result
       }
     }

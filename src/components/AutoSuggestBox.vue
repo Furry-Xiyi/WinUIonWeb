@@ -359,8 +359,8 @@ provide(textInputTemplateKey, {
   ActionsWidth: () => hasQueryIcon.value ? 38 : 4,
   Actions: () => hasQueryIcon.value ? h('button', {
     ref: AnimatedQueryInput.Attach, class: 'win-textbox-action-button win-textbox-action-query win-asb-query-button',
-    type: 'button', disabled: !isEnabled.value, 'aria-label': t('text.submit-query'),
-    'ToolTipService.ToolTip': t('text.submit-query'),
+    type: 'button', disabled: !isEnabled.value, 'aria-label': t('Text_SubmitQuery'),
+    'ToolTipService.ToolTip': t('Text_SubmitQuery'),
     onPointerenter: AnimatedQueryInput.PointerEntered, onPointerleave: AnimatedQueryInput.PointerExited,
     onPointerdown: (event: PointerEvent) => { event.preventDefault(); AnimatedQueryInput.PointerPressed(event); },
     onPointerup: AnimatedQueryInput.PointerReleased, onPointercancel: AnimatedQueryInput.PointerExited,
@@ -368,7 +368,7 @@ provide(textInputTemplateKey, {
     onKeyup: AnimatedQueryInput.KeyUp, onBlur: AnimatedQueryInput.LostFocus, onClick: () => submitQuery()
   }, h('span', { class: 'win-asb-query-content' }, queryIconNodes.value.length ? h(QueryIconOutlet) : h(FontIcon, { class: 'win-asb-icon', Glyph: String(resolvedQueryIcon.value ?? ''), FontSize: 12 }))) : null
 });
-const localizedNoResultsText = computed(() => t('text.no-results-found'));
+const localizedNoResultsText = computed(() => t('Text_NoResultsFound'));
 const popupTheme = useScopedPopupTheme(() => rootRef.value?.parentElement, () => resolveXamlValue(props.RequestedTheme, instance), true);
 provide('winuiTheme', popupTheme);
 provide(xamlThemeKey, popupTheme);

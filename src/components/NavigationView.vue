@@ -5,7 +5,7 @@
     <nav v-if="isTopNavigation" class="win-nav-top-bar" data-template-part="TopNavGrid" ref="navRef" @keydown="onNavigationKeydown" @focusin="onNavigationFocusIn" @pointerdown.capture="onNavigationPointerDown">
       <div class="win-nav-indicator-track" ref="indicatorTrack"><div class="win-nav-indicator" :style="indicatorStyle"></div></div>
       <div class="win-nav-indicator-track" ref="outgoingIndicatorTrack" aria-hidden="true"><div class="win-nav-indicator win-nav-indicator-outgoing" style="opacity: 0"></div></div>
-      <button v-if="showBackButtonResolved" class="win-nav-back-button" :disabled="!canGoBack" :aria-label="t('text.back')" v-bind="{ 'ToolTipService.ToolTip': t('text.back') }" @click="onBackClick" @pointerenter="commandIconInput.PointerEntered" @pointerdown="onBackDown" @pointerup="onBackUp" @pointercancel="onBackLeave" @pointerleave="onBackLeave" @keydown="commandIconInput.KeyDown" @keyup="commandIconInput.KeyUp" @focusout="commandIconInput.LostFocus" ref="topBackButtonRef">
+      <button v-if="showBackButtonResolved" class="win-nav-back-button" :disabled="!canGoBack" :aria-label="t('Text_Back')" v-bind="{ 'ToolTipService.ToolTip': t('Text_Back') }" @click="onBackClick" @pointerenter="commandIconInput.PointerEntered" @pointerdown="onBackDown" @pointerup="onBackUp" @pointercancel="onBackLeave" @pointerleave="onBackLeave" @keydown="commandIconInput.KeyDown" @keyup="commandIconInput.KeyUp" @focusout="commandIconInput.LostFocus" ref="topBackButtonRef">
         <AnimatedIcon class="icon" Source="{x:Bind backVisualSource}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" MirroredWhenRightToLeft="True">
           <AnimatedIcon.FallbackIconSource><FontIconSource Glyph="&#xE72B;" FontSize="16" FontFamily="{ThemeResource SymbolThemeFontFamily}" MirroredWhenRightToLeft="True" /></AnimatedIcon.FallbackIconSource>
         </AnimatedIcon>
@@ -14,18 +14,18 @@
       <div v-else-if="paneTitle" class="win-nav-top-fixed win-nav-top-pane-title">{{ paneTitle }}</div>
       <div class="win-nav-menu win-nav-top-primary-menu" data-template-part="TopNavMenuItemsHost" ref="topPrimaryMenuRef">
         <NavigationItems Mode="Top" />
-        <button v-if="topOverflowMenuItems.length" class="win-nav-item win-nav-more-button" :disabled="!officialProps.IsEnabled" :aria-label="t('text.more')" :aria-expanded="moreFlyoutOpen" v-bind="{ 'ToolTipService.ToolTip': t('text.more') }" @click="toggleMoreFlyout" ref="moreButtonRef">
-          <span class="icon">&#xE712;</span><span v-if="officialProps.OverflowLabelMode === 'MoreLabel'" class="label">{{ t('text.more') }}</span>
+        <button v-if="topOverflowMenuItems.length" class="win-nav-item win-nav-more-button" :disabled="!officialProps.IsEnabled" :aria-label="t('Text_More')" :aria-expanded="moreFlyoutOpen" v-bind="{ 'ToolTipService.ToolTip': t('Text_More') }" @click="toggleMoreFlyout" ref="moreButtonRef">
+          <span class="icon">&#xE712;</span><span v-if="officialProps.OverflowLabelMode === 'MoreLabel'" class="label">{{ t('Text_More') }}</span>
         </button>
       </div>
       <div class="win-nav-top-pane-custom-content"><PropertyOutlet Property="paneCustomContent" /></div>
       <div v-if="hasProperty('autoSuggestBox')" class="win-nav-top-fixed win-nav-top-pane-search"><PropertyOutlet Property="autoSuggestBox" /></div>
       <div v-if="hasProperty('paneFooter')" class="win-nav-top-fixed win-nav-top-pane-footer"><PropertyOutlet Property="paneFooter" /></div>
       <div class="win-nav-menu win-nav-top-footer-menu" data-template-part="TopNavFooterMenuItemsHost" ref="topFooterMenuRef"><NavigationItems Mode="TopFooter" /></div>
-      <div class="win-nav-top-measure" ref="topMeasureRef" aria-hidden="true" inert><NavigationItems Mode="Measure" /><div class="win-nav-item win-nav-more-button" data-value="__more"><span class="icon">&#xE712;</span><span v-if="officialProps.OverflowLabelMode === 'MoreLabel'" class="label">{{ t('text.more') }}</span></div></div>
+      <div class="win-nav-top-measure" ref="topMeasureRef" aria-hidden="true" inert><NavigationItems Mode="Measure" /><div class="win-nav-item win-nav-more-button" data-value="__more"><span class="icon">&#xE712;</span><span v-if="officialProps.OverflowLabelMode === 'MoreLabel'" class="label">{{ t('Text_More') }}</span></div></div>
     </nav>
     <nav v-else class="win-nav-left-panel" data-template-part="PaneContentGrid" :class="[{ 'is-compact': isCompact, 'is-closed-compact': isClosedCompact, 'is-minimal': isLeftMinimalMode, 'has-back-button': showBackButtonInLeftNav, 'has-pane-toggle-button': isPaneToggleButtonVisible }, paneTransition ? `is-pane-${paneTransition}` : '']" :style="[paneStyle, paneBackgroundStyle]" v-acrylic-brush.host-backdrop="paneBackgroundStyle" ref="navRef" @keydown="onNavigationKeydown" @focusin="onNavigationFocusIn" @pointerdown.capture="onNavigationPointerDown">
-      <button v-if="showBackButtonInLeftNav" class="win-nav-back-button" :disabled="!canGoBack" :aria-label="t('text.back')" v-bind="{ 'ToolTipService.ToolTip': t('text.back') }" @click="onBackClick" @pointerenter="commandIconInput.PointerEntered" @pointerdown="onBackDown" @pointerup="onBackUp" @pointerleave="onBackLeave" @pointercancel="onBackLeave" @keydown="commandIconInput.KeyDown" @keyup="commandIconInput.KeyUp" @focusout="commandIconInput.LostFocus"><AnimatedIcon class="icon" Source="{x:Bind backVisualSource}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" MirroredWhenRightToLeft="True"><AnimatedIcon.FallbackIconSource><FontIconSource Glyph="&#xE72B;" FontSize="16" FontFamily="{ThemeResource SymbolThemeFontFamily}" MirroredWhenRightToLeft="True" /></AnimatedIcon.FallbackIconSource></AnimatedIcon></button>
+      <button v-if="showBackButtonInLeftNav" class="win-nav-back-button" :disabled="!canGoBack" :aria-label="t('Text_Back')" v-bind="{ 'ToolTipService.ToolTip': t('Text_Back') }" @click="onBackClick" @pointerenter="commandIconInput.PointerEntered" @pointerdown="onBackDown" @pointerup="onBackUp" @pointerleave="onBackLeave" @pointercancel="onBackLeave" @keydown="commandIconInput.KeyDown" @keyup="commandIconInput.KeyUp" @focusout="commandIconInput.LostFocus"><AnimatedIcon class="icon" Source="{x:Bind backVisualSource}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" MirroredWhenRightToLeft="True"><AnimatedIcon.FallbackIconSource><FontIconSource Glyph="&#xE72B;" FontSize="16" FontFamily="{ThemeResource SymbolThemeFontFamily}" MirroredWhenRightToLeft="True" /></AnimatedIcon.FallbackIconSource></AnimatedIcon></button>
       <div v-if="isPaneToggleButtonVisible" class="win-nav-pane-command-row" data-template-part="PaneContentGridToggleButtonRow">
         <button class="win-nav-hamburger" :disabled="!officialProps.IsEnabled" :class="{ 'has-pane-title': paneTitle && paneTitleSpaceVisible }" :aria-label="paneToggleLabel" :aria-expanded="!isCompact" v-bind="{ 'ToolTipService.ToolTip': paneToggleLabel }" @click="toggleCompact" @pointerenter="commandIconInput.PointerEntered" @pointerdown="onHamburgerDown" @pointerup="onHamburgerUp" @pointerleave="onHamburgerLeave" @pointercancel="onHamburgerLeave" @keydown="commandIconInput.KeyDown" @keyup="commandIconInput.KeyUp" @focusout="commandIconInput.LostFocus">
           <AnimatedIcon class="icon" Source="{x:Bind hamburgerVisualSource}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"><AnimatedIcon.FallbackIconSource><FontIconSource Glyph="&#xE700;" FontSize="16" /></AnimatedIcon.FallbackIconSource></AnimatedIcon><span v-if="paneTitle && showPaneTitle" class="win-nav-pane-title">{{ paneTitle }}</span>
@@ -37,7 +37,7 @@
         <div v-if="!isPaneToggleButtonVisible && paneTitle && showPaneTitle" class="win-nav-pane-title-holder"><span class="win-nav-pane-title">{{ paneTitle }}</span></div>
         <div v-if="hasProperty('paneHeader')" v-show="isFullPaneList" class="win-nav-pane-header" :class="{ 'has-pane-toggle': isPaneToggleButtonVisible }"><PropertyOutlet Property="paneHeader" /></div>
         <div v-if="hasProperty('autoSuggestBox')" class="win-nav-pane-top" :class="{ 'is-closed-compact': isClosedCompact }">
-          <div class="win-nav-pane-search"><div v-show="!isClosedCompact" class="win-nav-pane-search-presenter" ref="paneAutoSuggestPresenterRef"><PropertyOutlet Property="autoSuggestBox" /></div><button v-show="isClosedCompact" class="win-nav-pane-search-button" :aria-label="t('text.search')" @click="onPaneSearchButtonClick"><span class="icon">&#xE721;</span></button></div>
+          <div class="win-nav-pane-search"><div v-show="!isClosedCompact" class="win-nav-pane-search-presenter" ref="paneAutoSuggestPresenterRef"><PropertyOutlet Property="autoSuggestBox" /></div><button v-show="isClosedCompact" class="win-nav-pane-search-button" :aria-label="t('Text_Search')" @click="onPaneSearchButtonClick"><span class="icon">&#xE721;</span></button></div>
         </div>
         <div v-if="hasProperty('paneCustomContent')" class="win-nav-pane-custom-content"><PropertyOutlet Property="paneCustomContent" /></div>
         <PaneItemsScrollHost />
@@ -473,7 +473,7 @@ const props = {
   get paneTitle() { return officialProps.PaneTitle; },
   get header() { return officialProps.Header; },
   get settingsValue() { return 'settings'; },
-  get settingsLabel() { return t('text.settings'); },
+  get settingsLabel() { return t('Text_Settings'); },
   get settingsIcon() { return '\uE713'; }
 };
 
@@ -585,7 +585,7 @@ const isFullPaneList = computed(() => isLeftPaneContentVisible.value && !isClose
 // compact hit target while the surface runs the reverse opening animation.
 const showPaneTitle = computed(() => isFullPaneList.value && !isCompact.value);
 const paneTitleSpaceVisible = computed(() => showPaneTitle.value);
-const paneToggleLabel = computed(() => t(isCompact.value ? 'text.open-navigation' : 'text.close-navigation'));
+const paneToggleLabel = computed(() => t(isCompact.value ? 'Text_OpenNavigation' : 'Text_CloseNavigation'));
 const displayMode = computed(() => {
   if (isTopNavigation.value || isLeftMinimalMode.value) return 'Minimal';
   if (isLeftCompactMode.value) return 'Compact';

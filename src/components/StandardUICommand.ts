@@ -36,7 +36,7 @@ const defaults: Record<Exclude<StandardUICommandKind, 'None'>, StandardCommandDe
 const getLocalizedProperty = (Kind: Exclude<StandardUICommandKind, 'None'>, description = false): string => {
   const language = getDefaultLanguage();
   const locale = normalizeLocale(language);
-  const key = `command.standard.${Kind}${description ? '.description' : ''}`;
+  const key = `Command_Standard_${Kind}${description ? '_Description' : ''}`;
   return componentResources[locale][key] ?? componentResources['en-US'][key] ?? '';
 };
 
@@ -80,7 +80,7 @@ export class StandardUICommand extends XamlUICommand {
   /** Hosts may localize system defaults without mutating a shared command. */
   public GetLocalizedProperty(property: 'Label' | 'Description', translate: (key:string)=>string): string {
     if(this.Kind==='None'||(property==='Label'?!this.ownsLabel:!this.ownsDescription))return this[property];
-    return translate('command.standard.'+this.Kind+(property==='Description'?'.description':''));
+    return translate('Command_Standard_'+this.Kind+(property==='Description'?'_Description':''));
   }
 
   private PopulateForKind(): void {

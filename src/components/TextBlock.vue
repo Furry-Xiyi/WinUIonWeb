@@ -150,11 +150,11 @@ const contextMenuItems = computed(() => {
   const items = [];
 
   if (contextSelection.value) {
-    items.push({ Text: t('text.copy'), Icon: 'Copy', Value: 'copy' });
+    items.push({ Text: t('Text_Copy'), Icon: 'Copy', Value: 'copy' });
   }
 
   if (hasText) {
-    items.push({ Text: t('text.select-all'), Icon: 'SelectAll', Value: 'selectAll' });
+    items.push({ Text: t('Text_SelectAll'), Icon: 'SelectAll', Value: 'selectAll' });
   }
 
   return items;

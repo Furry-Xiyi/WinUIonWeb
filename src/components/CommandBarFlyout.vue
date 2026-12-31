@@ -105,7 +105,7 @@ const target = ref<HTMLElement | null>(null); const isOpen = ref(false); const i
 const expanded = ref(false); const expandedPresent = ref(false); const expandsUp = ref(false); const position = ref({ left: 0, top: 0 });
 const hasPrimaryLabels = ref(false);
 const suppressShadow = ref(false);
-const moreButtonLabel = computed(() => t(expanded.value ? 'text.see-less' : 'text.see-more'));
+const moreButtonLabel = computed(() => t(expanded.value ? 'Text_SeeLess' : 'Text_SeeMore'));
 const moreButtonAttributes = computed(() => ({ 'ToolTipService.ToolTip': moreButtonLabel.value }));
 const available = ref({ width: 0, height: 0 });
 type ShowOptions = { Placement?: string; ShowMode?: string; ContextPoint?: ContextPoint; Position?: { X?: number; Y?: number; x?: number; y?: number } };

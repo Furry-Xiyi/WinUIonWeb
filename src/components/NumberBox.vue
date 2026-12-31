@@ -567,7 +567,7 @@ const NumberBoxTemplate = {
   get TextAlignment() { return resolvedTextAlignment.value; }, get SelectionHighlightColor() { return resolvedSelectionHighlightColor.value; },
   get PreventKeyboardDisplayOnProgrammaticFocus() { return resolvedPreventKeyboardDisplayOnProgrammaticFocus.value; },
   get CanIncrease() { return canIncrease.value; }, get CanDecrease() { return canDecrease.value; },
-  get IncreaseLabel() { return t('TextControls.NumberBox.Increase'); }, get DecreaseLabel() { return t('TextControls.NumberBox.Decrease'); }
+  get IncreaseLabel() { return t('NumberBoxUpSpinButtonName'); }, get DecreaseLabel() { return t('NumberBoxDownSpinButtonName'); }
 };
 provide(xamlScopeKey, { NumberBoxTemplate, OnNumberBoxTextChanged: onTextInput, OnNumberBoxGotFocus: onFocus, OnNumberBoxLostFocus: onLostFocus,
   OnNumberBoxTextCompositionStarted: () => { isComposing.value = true; },

@@ -187,7 +187,7 @@ const badgeStyle = computed(() => {
   style.background = ''; style.padding = ''; style.borderRadius = ''
   return [attrs.style, style]
 })
-const automationName = computed(() => String(value(attrs['AutomationProperties.Name']) || (displayKind.value === 'Value' ? t('control.infobadge.value', { value: BadgeValue.value }) : t(`control.infobadge.${displayKind.value === 'Dot' ? 'dot' : 'icon'}`))))
+const automationName = computed(() => String(value(attrs['AutomationProperties.Name']) || (displayKind.value === 'Value' ? t('Control_Infobadge_Value', { value: BadgeValue.value }) : t(displayKind.value === 'Dot' ? 'Control_Infobadge_Dot' : 'Control_Infobadge_Icon'))))
 const Value = computed({ get: () => BadgeValue.value, set: (input: unknown) => { const next = validateValue(input); localValue.value = next; updateXamlBinding(props.Value, next, instance); emit('update:Value', next) } })
 const Style = computed({ get: () => localStyle.value !== undefined ? localStyle.value : sourceStyle.value, set: (next: unknown) => { localStyle.value = next; updateXamlBinding(props.Style, next, instance); emit('update:Style', next) } })
 const IconSource = computed({ get: () => IconElement.value, set: (next: unknown) => { localIconSource.value = next; updateXamlBinding(props.IconSource, next, instance); emit('update:IconSource', next) } })

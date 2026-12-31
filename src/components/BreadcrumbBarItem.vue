@@ -178,7 +178,7 @@ const isDropDown = computed(() => context?.type === 'EllipsisDropDown')
 const isHidden = computed(() => Boolean(context?.hidden))
 const flowDirection = computed(() => String(FlowDirection.value) === 'RightToLeft' || context?.direction === 'rtl' ? 'rtl' : 'ltr')
 const tabIndex = computed(() => !isEnabled.value || isHidden.value || property('IsTabStop') === false ? -1 : context?.tabIndex ?? 0)
-const automationName = computed(() => isEllipsis.value ? t('text.more') : String(resolve(attrs['AutomationProperties.Name']) ?? ''))
+const automationName = computed(() => isEllipsis.value ? t('Text_More') : String(resolve(attrs['AutomationProperties.Name']) ?? ''))
 const rootAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([name]) => !['class', 'style', 'Click', 'GotFocus', 'KeyDown', 'AutomationProperties.Name'].includes(name))))
 const layoutStyle = computed(() => {
   const style: CSSProperties & Record<string, string | number | undefined> = { ...frameworkLayoutStyle(props, instance) }

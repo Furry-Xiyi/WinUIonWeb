@@ -311,28 +311,28 @@ const commandBarPrimaryCommands = computed<VNode[]>(() => {
   if (!props.IsReadOnly) {
     if (!isFormattingDisabled('bold')) commands.push(h(AppBarToggleButton, {
       key: 'BoldButton',
-      Label: t('sample.richeditbox.bold'),
+      Label: t('Text_Bold'),
       LabelPosition: 'Collapsed',
       Icon: 'Bold',
-      'ToolTipService.ToolTip': t('sample.richeditbox.bold'),
+      'ToolTipService.ToolTip': t('Text_Bold'),
       Click: () => void runTextCommand('bold'),
       IsChecked: isCommandActive('bold')
     }));
     if (!isFormattingDisabled('italic')) commands.push(h(AppBarToggleButton, {
       key: 'ItalicButton',
-      Label: t('sample.richeditbox.italic'),
+      Label: t('Text_Italic'),
       LabelPosition: 'Collapsed',
       Icon: 'Italic',
-      'ToolTipService.ToolTip': t('sample.richeditbox.italic'),
+      'ToolTipService.ToolTip': t('Text_Italic'),
       Click: () => void runTextCommand('italic'),
       IsChecked: isCommandActive('italic')
     }));
     if (!isFormattingDisabled('underline')) commands.push(h(AppBarToggleButton, {
       key: 'UnderlineButton',
-      Label: t('sample.richeditbox.underline'),
+      Label: t('Text_Underline'),
       LabelPosition: 'Collapsed',
       Icon: 'Underline',
-      'ToolTipService.ToolTip': t('sample.richeditbox.underline'),
+      'ToolTipService.ToolTip': t('Text_Underline'),
       Click: () => void runTextCommand('underline'),
       IsChecked: isCommandActive('underline')
     }));
@@ -353,12 +353,12 @@ const commandBarSecondaryCommands = computed<VNode[]>(() => {
   const selected = savedSelection.value?.toString() ?? '';
   const canEdit = !props.IsReadOnly && props.IsEnabled;
   const commands: VNode[] = [];
-  if (selected && canEdit) commands.push(h(AppBarButton, { key: 'CutButton', Label: t('sample.menubar.cut'), Icon: 'Cut', Click: () => void runTextCommand('cut') }));
-  if (selected) commands.push(h(AppBarButton, { key: 'CopyButton', Label: t('sample.copy'), Icon: 'Copy', Click: () => void runTextCommand('copy') }));
-  if (canEdit) commands.push(h(AppBarButton, { key: 'PasteButton', Label: t('sample.menubar.paste'), Icon: 'Paste', Click: () => void runTextCommand('paste') }));
-  if (canEdit && undoStack.value.length) commands.push(h(AppBarButton, { key: 'UndoButton', Label: t('sample.menubar.undo'), Icon: 'Undo', Click: () => void runTextCommand('undo') }));
-  if (canEdit && redoStack.value.length) commands.push(h(AppBarButton, { key: 'RedoButton', Label: t('sample.menubar.redo'), Icon: 'Redo', Click: () => void runTextCommand('redo') }));
-  if (internalHtml.value && plainText().length > 0) commands.push(h(AppBarButton, { key: 'SelectAllButton', Label: t('sample.select-all'), Icon: 'SelectAll', Click: () => void runTextCommand('selectAll') }));
+  if (selected && canEdit) commands.push(h(AppBarButton, { key: 'CutButton', Label: t('Text_Cut'), Icon: 'Cut', Click: () => void runTextCommand('cut') }));
+  if (selected) commands.push(h(AppBarButton, { key: 'CopyButton', Label: t('Text_Copy'), Icon: 'Copy', Click: () => void runTextCommand('copy') }));
+  if (canEdit) commands.push(h(AppBarButton, { key: 'PasteButton', Label: t('Text_Paste'), Icon: 'Paste', Click: () => void runTextCommand('paste') }));
+  if (canEdit && undoStack.value.length) commands.push(h(AppBarButton, { key: 'UndoButton', Label: t('Text_Undo'), Icon: 'Undo', Click: () => void runTextCommand('undo') }));
+  if (canEdit && redoStack.value.length) commands.push(h(AppBarButton, { key: 'RedoButton', Label: t('Text_Redo'), Icon: 'Redo', Click: () => void runTextCommand('redo') }));
+  if (internalHtml.value && plainText().length > 0) commands.push(h(AppBarButton, { key: 'SelectAllButton', Label: t('Text_SelectAll'), Icon: 'SelectAll', Click: () => void runTextCommand('selectAll') }));
   return commands;
 });
 const TextCommandFlyoutOutlet = defineComponent({

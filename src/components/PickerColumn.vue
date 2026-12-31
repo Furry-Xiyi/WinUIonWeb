@@ -130,8 +130,8 @@ const boundIndex = computed(() => {
   return Number.isFinite(value) ? Math.max(0, Math.min(items.value.length - 1, Math.trunc(value))) : 0;
 });
 const automationName = computed(() => String(resolve(props.AutomationName) || ''));
-const upLabel = computed(() => String(resolve(props.UpLabel) || t('control.loopingselector.previous')));
-const downLabel = computed(() => String(resolve(props.DownLabel) || t('control.loopingselector.next')));
+const upLabel = computed(() => String(resolve(props.UpLabel) || t('Control_Loopingselector_Previous')));
+const downLabel = computed(() => String(resolve(props.DownLabel) || t('Control_Loopingselector_Next')));
 const rootAttrs = computed(() => {
   const { class: _class, style: _style, SelectionChanged: _changed, ...rest } = attrs;
   return rest;

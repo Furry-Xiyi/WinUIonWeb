@@ -68,7 +68,7 @@
     <Viewbox v-if="hasIcon" :ref="registerSystemMenuIcon"
       :data-titlebar-system-menu="canShowSystemMenu || undefined"
       :role="canShowSystemMenu ? 'button' : undefined" :tabindex="canShowSystemMenu ? -1 : undefined"
-      :aria-haspopup="canShowSystemMenu ? 'menu' : undefined" :aria-label="canShowSystemMenu ? t('text.system-menu') : undefined"
+      :aria-haspopup="canShowSystemMenu ? 'menu' : undefined" :aria-label="canShowSystemMenu ? t('Text_SystemMenu') : undefined"
       @click="requestSystemMenu" @contextmenu="requestSystemMenu" @keydown.enter="requestSystemMenu" @keydown.space="requestSystemMenu"
       x:Name="PART_Icon" Grid.Column="5" class="win-titlebar-icon" MaxWidth="{ThemeResource TitleBarIconMaxWidth}" MaxHeight="{ThemeResource TitleBarIconMaxHeight}" Margin="{ThemeResource TitleBarIconMargin}" VerticalAlignment="Center">
       <IconElementOutlet />
@@ -291,8 +291,8 @@ const configuredCaptionButtonsFramework = computed<TitleBarCaptionButtonsFramewo
 });
 const IsPaneOpen = computed(() => props.IsPaneOpen !== false);
 const BackButtonEnabled = computed(() => IsEnabled.value && IsBackButtonEnabled.value);
-const BackLabel = computed(() => t('text.back'));
-const PaneLabel = computed(() => t(IsPaneOpen.value ? 'text.close-navigation' : 'text.open-navigation'));
+const BackLabel = computed(() => t('Text_Back'));
+const PaneLabel = computed(() => t(IsPaneOpen.value ? 'Text_CloseNavigation' : 'Text_OpenNavigation'));
 // Responsive mode collapses the title/subtitle, but it must not override the
 // alignment explicitly chosen for Content. Gallery uses Stretch so its search
 // field stays centered in the remaining title-bar lane at every width.
@@ -377,9 +377,9 @@ const effectiveCaptionPointerState = computed<TitleBarCaptionButtonState>(() =>
 const hoveredCaptionButton = computed<TitleBarCaptionButton | null>(() => effectiveCaptionPointerState.value.State !== 'pointerOver'
   ? null : effectiveCaptionPointerState.value.Button);
 const captionLabels = computed(() => ({
-  minimize: t('text.minimize'),
-  maximize: windowIsMaximized.value ? t('text.restore') : t('text.maximize'),
-  close: t('text.close'),
+  minimize: t('Text_Minimize'),
+  maximize: windowIsMaximized.value ? t('Text_Restore') : t('Text_Maximize'),
+  close: t('Text_Close'),
 }));
 const updateCaptionButtonHost = () => {
   const root = rootRef.value;

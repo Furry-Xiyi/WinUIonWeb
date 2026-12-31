@@ -172,7 +172,7 @@ const formatPart = (hour: number, options: Intl.DateTimeFormatOptions, type: str
 const hourItems = computed(() => hourValues.value.map(hour => formatPart(effectiveClock.value === '12HourClock' && hour === 12 ? 0 : hour, { hour: 'numeric' }, 'hour')))
 const minuteItems = computed(() => minutes.value.map(minute => formatter({ hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })
   .formatToParts(new globalThis.Date(Date.UTC(2024, 0, 1, 0, minute))).find(part => part.type === 'minute')?.value || String(minute).padStart(2, '0')))
-const periodItems = computed(() => [formatPart(9, { hour: 'numeric' }, 'dayPeriod') || t('timePicker.am'), formatPart(15, { hour: 'numeric' }, 'dayPeriod') || t('timePicker.pm')])
+const periodItems = computed(() => [formatPart(9, { hour: 'numeric' }, 'dayPeriod') || t('TimePicker_Am'), formatPart(15, { hour: 'numeric' }, 'dayPeriod') || t('TimePicker_Pm')])
 const currentDate = (milliseconds: number) => new globalThis.Date(((Math.trunc(milliseconds) % DAY) + DAY) % DAY)
 const order = computed<Array<'hour' | 'minute' | 'period'>>(() => {
   const found = formatter({ hour: 'numeric', minute: '2-digit', hourCycle: clockCycle.value })
@@ -191,11 +191,11 @@ const fields = computed<TimePickerField[]>(() => order.value.map(key => {
   const index = key === 'hour' ? hourValues.value.indexOf(effectiveClock.value === '12HourClock' ? hour12 : date.getUTCHours())
     : key === 'minute' ? minutes.value.indexOf(date.getUTCMinutes()) : date.getUTCHours() >= 12 ? 1 : 0
   const items = key === 'hour' ? hourItems.value : key === 'minute' ? minuteItems.value : periodItems.value
-  return { key, items, index: Math.max(0, index), loop: key === 'hour' || key === 'minute' && normalizedIncrement.value !== 0, weight: 1, align: 'Center', label: t(`timePicker.${key}`) }
+  return { key, items, index: Math.max(0, index), loop: key === 'hour' || key === 'minute' && normalizedIncrement.value !== 0, weight: 1, align: 'Center', label: t(({hour:'TimePicker_Hour',minute:'TimePicker_Minute',period:'TimePicker_Period'} as const)[key]) }
 }))
 const textFor = (key?: 'hour' | 'minute' | 'period') => {
   if (!key) return ''
-  if (localTime.value === null) return key === 'hour' ? t('timePicker.hour') : key === 'minute' ? t('timePicker.minute') : periodItems.value[0]
+  if (localTime.value === null) return key === 'hour' ? t('TimePicker_Hour') : key === 'minute' ? t('TimePicker_Minute') : periodItems.value[0]
   const date = currentDate(localTime.value)
   if (key === 'hour') return hourItems.value[hourValues.value.indexOf(effectiveClock.value === '12HourClock' ? date.getUTCHours() % 12 || 12 : date.getUTCHours())] ?? ''
   if (key === 'minute') return minuteItems.value[minutes.value.indexOf(date.getUTCMinutes())] ?? String(date.getUTCMinutes()).padStart(2, '0')
@@ -294,7 +294,7 @@ provide(xamlScopeKey, {
   PickerEnabled: enabled, PickerColumns: fields, PickerTheme: theme, PickerOverlayMode: computed(() => value(props.LightDismissOverlayMode)),
   PickerBorderBrush: computed(() => value(props.BorderBrush)),
   PickerBorderThickness: computed(() => value(props.BorderThickness)), PickerCornerRadius: computed(() => value(props.CornerRadius)),
-  PickerAutomationName: computed(() => [String(header.value || t('timePicker.name')), fields.value.map(field => textFor(field.key)).join(' ')].filter(Boolean).join(' ')),
+  PickerAutomationName: computed(() => [String(header.value || t('TimePicker_Name')), fields.value.map(field => textFor(field.key)).join(' ')].filter(Boolean).join(' ')),
   FirstText: computed(() => textFor(fields.value[0]?.key)), SecondText: computed(() => textFor(fields.value[1]?.key)), ThirdText: computed(() => textFor(fields.value[2]?.key)),
   OnFlyoutButtonClick, OnFlyoutSelectionChanged, OnFlyoutClosed
 })

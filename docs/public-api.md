@@ -526,3 +526,30 @@ icons and accessible labels, pass the same { icon, label } options to the
 Vite adapter and startupSplash option. To opt out altogether, omit the Vite
 adapter and set startupSplash: false. Native desktop first-paint covers remain
 the responsibility of the relevant packaging host.
+
+## XAML localization (`x:Uid`)
+
+WinUI on Web supports the WinUI `.resw` `Uid.Property` resource convention on XAML control trees normalized by `Page` and WinUI's XAML containers/templates. For example:
+
+```xml
+<TextBlock x:Uid="Greeting" Text="Default greeting" />
+<Button x:Uid="Submit" Content="Submit" />
+```
+
+```xml
+<data name="Greeting.Text" xml:space="preserve"><value>Hello!</value></data>
+<data name="Submit.Content" xml:space="preserve"><value>Send</value></data>
+<data name="Submit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send form</value></data>
+```
+
+Pass each language's resource dictionary (`name` → `value`) to `createI18n(locale, resources)` and provide it to `app.use(WinUIOnWeb, { i18n })`. The core looks up the localized properties, overrides corresponding markup attributes (as in native WinUI), falls back to the English resource if present, then leaves markup defaults intact for missing entries. Empty translations are valid. Bare resource IDs remain available to `i18n.t()` and do not set properties through `x:Uid`. The legacy `x:String` collection convention is unchanged. A `Language` or `lang` scope selects that language, inheriting the resource bundle; app-level language changes may recreate the I18n provider or reload the app. Localized values are literal text, not executable XAML expressions.
+
+Supported values are declared presentation properties (including Text, Content, Header, Title, Description, PlaceholderText, Label, dialog button text, selected layout/typography properties) and supported textual AutomationProperties attached names. Attached property identifiers can use either WinUI namespace (`Microsoft.UI.Xaml.Automation`) or the UWP namespace (`Windows.UI.Xaml.Automation`). Unknown properties are ignored rather than causing a native XAML loader exception. Unlike native WinUI, no arbitrary property assignment, event handlers, navigation destinations, resource references, or control identity may be provided via translation dictionaries. Complex property-element content or arbitrary Vue named slots are not automatically replaced; prefer the corresponding XAML attribute when localizing. Plain HTML elements, standalone raw Vue components outside the normalized XAML control tree, resources directly interpreted by application code and dynamic formatted strings should use `i18n.t()` or `useI18n()`.
+
+Reference: [Microsoft Learn: Localize strings in your UI and app package manifest](https://learn.microsoft.com/windows/apps/windows-app-sdk/mrtcore/localize-strings), [x:Uid directive](https://learn.microsoft.com/windows/apps/develop/platform/xaml/x-uid-directive).
+
+### Built-in resource dictionaries and adding languages
+
+The library's `src/components/Strings/<locale>/Resources.resw` is the source of truth; `npm run compile:resources` regenerates deterministic TypeScript maps and the locale registry, and `npm run verify:resources` checks the generated files, equal keys and replacement tokens. Use verified native WinUI resource identifiers for control-specific strings (for example `InfoBarCloseButtonTooltip`, `NumberBoxUpSpinButtonName`, `TeachingTipAlternateCloseButtonName`), and consistent `Text_Copy`-style identifiers for shared web/library strings. Do not translate a resource name or its `{token}` substitution marker. Native identifiers were checked against the official WinUI `controls/dev/<control>/Strings/en-us/Resources.resw` files; the localized values and formatting retain WinUI on Web's existing behavior.
+
+`getSupportedLocales(extraResources?)` lists built-in and supplied languages. A host can supply another BCP-47 locale through `createI18n('fr-FR', {'fr-FR': {'Text_Copy': 'Copier'}})`; existing English resources provide fallback for missing entries. To contribute a complete built-in translation, add a full `Resources.resw` to a new locale directory and run the compiler. Legacy dotted library keys are resolved only at the `createI18n` resource boundary, so old `text.copy` host overrides and requests continue working; a canonical key takes precedence when both are supplied. Custom I18n providers should use the canonical identifiers. No legacy resource values are duplicated in the `.resw` files.

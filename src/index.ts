@@ -56,7 +56,7 @@ export { registerWinUIComponents }
 export { beginPwaStartupSplash, getPwaStartupSplash, completePwaStartupSplash, type StartupSplashOptions, type StartupSplashController } from './startupSplash'
 export { typographyStyles, typographyRole, spacingScale, type TypographyStyleName } from './components/typography'
 export { default as DesignResourceTable } from './components/DesignResourceTable.vue'
-export { createI18n, i18nKey, normalizeLocale, useI18n, getSystemLanguage, getDefaultLanguage } from './components/i18n'
+export { createI18n, i18nKey, normalizeLocale, useI18n, getSystemLanguage, getDefaultLanguage, getSupportedLocales } from './components/i18n'
 export type { I18n, Locale, ResourceBundle, ResourceMap } from './components/i18n'
 export { xamlNameScopeKey, xamlScopeKey } from './components/xamlRuntime'
 export { loadWinUIIconFont } from './components/iconFont'

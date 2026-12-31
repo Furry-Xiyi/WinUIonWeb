@@ -122,8 +122,8 @@ const pasteFromClipboard = async () => {
   field.value.setSelectionRange(caret, caret);
 };
 const ContextMenu = textCommandFlyout(contextMenu, () => [
-  ...(typeof globalThis.navigator?.clipboard?.readText === 'function' ? [{ Text: t('text.paste'), Value: 'paste' }] : []),
-  ...(password.value ? [{ Text: t('text.select-all'), Value: 'selectAll' }] : [])
+  ...(typeof globalThis.navigator?.clipboard?.readText === 'function' ? [{ Text: t('Text_Paste'), Value: 'paste' }] : []),
+  ...(password.value ? [{ Text: t('Text_SelectAll'), Value: 'selectAll' }] : [])
 ], command => {
   if (command.Value === 'paste') void pasteFromClipboard();
   else field.value?.select();
@@ -338,7 +338,7 @@ provide(textInputTemplateKey, {
   ]),
   Actions: () => showReveal.value ? h('button', {
     class: 'win-textbox-action-button win-password-reveal', type: 'button', tabindex: -1,
-    'aria-label': t('text.reveal-password'), 'ToolTipService.ToolTip': t('text.reveal-password'),
+    'aria-label': t('Text_RevealPassword'), 'ToolTipService.ToolTip': t('Text_RevealPassword'),
     onPointerdown: (event: PointerEvent) => { event.preventDefault(); (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); peeking.value = true; },
     onPointerup: stopPeek, onPointercancel: stopPeek, onLostpointercapture: stopPeek,
     onKeydown: (event: KeyboardEvent) => { if(event.key === ' ' || event.key === 'Enter') { event.preventDefault(); peeking.value = true; } },

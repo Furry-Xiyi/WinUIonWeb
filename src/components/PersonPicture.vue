@@ -377,10 +377,10 @@ const rootStyle = computed<import('vue').CSSProperties>(() => {
 const automationLabel = computed(() => {
   const explicitName = value(attrs['AutomationProperties.Name'])
   if (explicitName) return String(explicitName)
-  const name = isGroup.value ? t('control.personpicture.group') : String(contact.value?.DisplayName || displayName.value || initials.value || t('control.personpicture.person'))
+  const name = isGroup.value ? t('GroupName') : String(contact.value?.DisplayName || displayName.value || initials.value || t('PersonName'))
   const text = String(read('BadgeText') ?? '')
-  if (badgeNumber.value > 0) return t(text ? 'control.personpicture.badge-items-text' : badgeNumber.value === 1 ? 'control.personpicture.badge-item' : 'control.personpicture.badge-items', { name, count: badgeNumber.value, text })
-  if (badgeGlyph.value || uriOf(explicitBadgeSource.value)) return t(text ? 'control.personpicture.badge-icon-text' : 'control.personpicture.badge-icon', { name, text })
+  if (badgeNumber.value > 0) return t(text ? 'BadgeItemTextOverride' : badgeNumber.value === 1 ? 'BadgeItemSingular' : 'BadgeItemPlural1', { name, count: badgeNumber.value, text })
+  if (badgeGlyph.value || uriOf(explicitBadgeSource.value)) return t(text ? 'BadgeIconTextOverride' : 'BadgeIcon', { name, text })
   return name
 })
 defineExpose({

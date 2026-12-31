@@ -170,7 +170,7 @@ function entryFor(node: VNode, secondary: boolean): Entry {
 }
 const isEnabled = computed(() => enabled(value('IsEnabled')));
 const isSticky = computed(() => enabled(value('IsSticky')));
-const moreLabel = computed(() => t(isOpen.value ? 'text.see-less' : 'text.see-more'));
+const moreLabel = computed(() => t(isOpen.value ? 'Text_SeeLess' : 'Text_SeeMore'));
 const defaultLabelPosition = computed(() => String(value('DefaultLabelPosition')));
 const compact = computed(() => !surfacePresent.value && String(value('ClosedDisplayMode')) !== 'Hidden');
 const overflowNodes = computed(() => entries.value.filter(entry => entry.secondary || overflowIds.value.has(entry.id)).map(entry => entry.node));
@@ -206,7 +206,7 @@ const commandContext: CommandBarContext = {
   invokeCommand: () => { if (!enabled(value('IsSticky'))) void setOpen(false); }
 };
 const showMore = computed(() => String(value('OverflowButtonVisibility')) === 'Visible' || (String(value('OverflowButtonVisibility')) !== 'Collapsed' && (primaryCommands.length > 0 || secondaryCommands.length > 0)));
-const automationName = computed(() => String(resolve(attrs['AutomationProperties.Name']) || t('text.command-bar')));
+const automationName = computed(() => String(resolve(attrs['AutomationProperties.Name']) || t('Text_CommandBar')));
 const barClasses = computed(() => ({ 'commandbar-reveal-style':reveal.value, 'is-open': surfacePresent.value, 'opens-up': opensUp.value, 'is-disabled': !isEnabled.value, 'labels-bottom': defaultLabelPosition.value === 'Bottom', 'labels-right': defaultLabelPosition.value === 'Right', 'labels-collapsed': defaultLabelPosition.value === 'Collapsed', 'closed-minimal': String(value('ClosedDisplayMode')) === 'Minimal', 'closed-hidden': String(value('ClosedDisplayMode')) === 'Hidden', 'dynamic-overflow-enabled': enabled(value('IsDynamicOverflowEnabled')) }));
 const barStyle = computed<CSSProperties>(() => ({
   '--CommandBarBackground': value('Background') as string, '--CommandBarForeground': value('Foreground') as string,

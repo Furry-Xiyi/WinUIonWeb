@@ -116,8 +116,8 @@ const fieldItems = computed(() => ({
   day: days.value.map(day => model.value.format(day, formats.value.day, 'day'))
 }))
 const fieldIndices = computed(() => ({ year: model.value.years.findIndex(year => year.index === currentYear.value.index), month: months.value.findIndex(month => month.index === currentMonth.value.index), day: draft.value - currentMonth.value.start }))
-const columns = computed(() => fields.value.map(key => ({ key, items: fieldItems.value[key], index: fieldIndices.value[key], loop: key !== 'year', weight: key === 'month' ? 132 : 78, align: key === 'month' ? 'Left' as const : 'Center' as const, label: t(`datePicker.${key}`) })))
-const textFor = (field?: 'day' | 'month' | 'year') => !field ? '' : localDate.value ? model.value.format(calendarDateSerial(localDate.value), formats.value[field], field) : t(`datePicker.${field}`)
+const columns = computed(() => fields.value.map(key => ({ key, items: fieldItems.value[key], index: fieldIndices.value[key], loop: key !== 'year', weight: key === 'month' ? 132 : 78, align: key === 'month' ? 'Left' as const : 'Center' as const, label: t(({month:'DatePicker_Month',day:'DatePicker_Day',year:'DatePicker_Year'} as const)[key]) })))
+const textFor = (field?: 'day' | 'month' | 'year') => !field ? '' : localDate.value ? model.value.format(calendarDateSerial(localDate.value), formats.value[field], field) : t(({month:'DatePicker_Month',day:'DatePicker_Day',year:'DatePicker_Year'} as const)[field])
 const columnStyle = computed(() => ({ gridTemplateColumns: columns.value.flatMap((column, index) => [index ? '1px' : '', `minmax(0, ${column.weight}fr)`]).filter(Boolean).join(' ') }))
 const fieldStyle = (index: number) => ({ textAlign: fields.value[index] === 'month' ? 'left' : 'center', padding: fields.value[index] === 'month' ? 'var(--DatePickerHostMonthPadding, 3px 0 6px 9px)' : 'var(--DatePickerHostPadding, 3px 0 6px)', marginLeft: fields.value[index] === 'month' ? '1px' : '0' })
 const firstStyle = computed(() => fieldStyle(0)); const secondStyle = computed(() => fieldStyle(1)); const thirdStyle = computed(() => fieldStyle(2))
@@ -223,7 +223,7 @@ provide(xamlScopeKey, {
   PickerEnabled: enabled, PickerColumns: columns, PickerTheme: theme, PickerOverlayMode: computed(() => value(props.LightDismissOverlayMode)),
   PickerBorderBrush: computed(() => value(props.BorderBrush)),
   PickerBorderThickness: computed(() => value(props.BorderThickness)), PickerCornerRadius: computed(() => value(props.CornerRadius)),
-  PickerAutomationName: computed(() => String(header.value || t('datePicker.name')) + ' ' + fields.value.map(textFor).join(' ')),
+  PickerAutomationName: computed(() => String(header.value || t('DatePicker_Name')) + ' ' + fields.value.map(textFor).join(' ')),
   FirstText: computed(() => textFor(fields.value[0])), SecondText: computed(() => textFor(fields.value[1])), ThirdText: computed(() => textFor(fields.value[2])),
   OnFlyoutButtonClick, OnFlyoutSelectionChanged, OnFlyoutClosed
 })

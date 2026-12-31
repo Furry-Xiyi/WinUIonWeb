@@ -1,0 +1,822 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="InkToolbarFountainPenName" xml:space="preserve">
+    <value>钢笔</value>
+  </data>
+  <data name="TabViewAddButtonName" xml:space="preserve">
+    <value>添加新标签页</value>
+  </data>
+  <data name="TabViewAddButtonTooltip" xml:space="preserve">
+    <value>添加新标签页</value>
+  </data>
+  <data name="TabViewCloseButtonName" xml:space="preserve">
+    <value>关闭标签页</value>
+  </data>
+  <data name="TabViewCloseButtonTooltip" xml:space="preserve">
+    <value>关闭选项卡</value>
+  </data>
+  <data name="TabViewCloseButtonTooltipWithKA" xml:space="preserve">
+    <value>关闭选项卡(Ctrl+F4)</value>
+  </data>
+  <data name="TabViewScrollDecreaseButtonTooltip" xml:space="preserve">
+    <value>向后滚动选项卡列表</value>
+  </data>
+  <data name="TabViewScrollIncreaseButtonTooltip" xml:space="preserve">
+    <value>向前滚动选项卡列表</value>
+  </data>
+  <data name="TabViewNewTabAddedNotification" xml:space="preserve">
+    <value>已添加新选项卡。</value>
+  </data>
+  <data name="MenuBarItemDefaultTitle" xml:space="preserve">
+    <value>菜单项</value>
+  </data>
+  <data name="PipsPagerNameText" xml:space="preserve">
+    <value>分页导航</value>
+  </data>
+  <data name="PipsPagerPreviousPageButtonText" xml:space="preserve">
+    <value>上一页</value>
+  </data>
+  <data name="PipsPagerNextPageButtonText" xml:space="preserve">
+    <value>下一页</value>
+  </data>
+  <data name="PipsPagerPageText" xml:space="preserve">
+    <value>第 {page} 页</value>
+  </data>
+  <data name="Media_Stop" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="Media_SkipBackward" xml:space="preserve">
+    <value>后退 10 秒</value>
+  </data>
+  <data name="Media_SkipForward" xml:space="preserve">
+    <value>前进 30 秒</value>
+  </data>
+  <data name="Media_PreviousTrack" xml:space="preserve">
+    <value>上一首</value>
+  </data>
+  <data name="Media_NextTrack" xml:space="preserve">
+    <value>下一首</value>
+  </data>
+  <data name="Media_Rewind" xml:space="preserve">
+    <value>快退</value>
+  </data>
+  <data name="Media_FastForward" xml:space="preserve">
+    <value>快进</value>
+  </data>
+  <data name="Media_RewindRate" xml:space="preserve">
+    <value>{rate} 倍速快退</value>
+  </data>
+  <data name="Media_FastForwardRate" xml:space="preserve">
+    <value>{rate} 倍速快进</value>
+  </data>
+  <data name="Media_PlaybackRate" xml:space="preserve">
+    <value>播放速度</value>
+  </data>
+  <data name="Media_PlaybackRateValue" xml:space="preserve">
+    <value>{rate} 倍速</value>
+  </data>
+  <data name="Media_PlaybackRateNormal" xml:space="preserve">
+    <value>1 倍速</value>
+  </data>
+  <data name="Media_RepeatNone" xml:space="preserve">
+    <value>关闭重复播放</value>
+  </data>
+  <data name="Media_RepeatOne" xml:space="preserve">
+    <value>单曲重复</value>
+  </data>
+  <data name="Media_RepeatAll" xml:space="preserve">
+    <value>全部重复</value>
+  </data>
+  <data name="DatePicker_Name" xml:space="preserve">
+    <value>日期选取器</value>
+  </data>
+  <data name="DatePicker_Month" xml:space="preserve">
+    <value>月</value>
+  </data>
+  <data name="DatePicker_Day" xml:space="preserve">
+    <value>日</value>
+  </data>
+  <data name="DatePicker_Year" xml:space="preserve">
+    <value>年</value>
+  </data>
+  <data name="TimePicker_Name" xml:space="preserve">
+    <value>时间选取器</value>
+  </data>
+  <data name="TimePicker_Hour" xml:space="preserve">
+    <value>时</value>
+  </data>
+  <data name="TimePicker_Minute" xml:space="preserve">
+    <value>分</value>
+  </data>
+  <data name="TimePicker_Period" xml:space="preserve">
+    <value>上午/下午</value>
+  </data>
+  <data name="TimePicker_Am" xml:space="preserve">
+    <value>上午</value>
+  </data>
+  <data name="TimePicker_Pm" xml:space="preserve">
+    <value>下午</value>
+  </data>
+  <data name="Control_Loopingselector_Previous" xml:space="preserve">
+    <value>上一个值</value>
+  </data>
+  <data name="Control_Loopingselector_Next" xml:space="preserve">
+    <value>下一个值</value>
+  </data>
+  <data name="CalendarDatePicker_Placeholder" xml:space="preserve">
+    <value>选择日期</value>
+  </data>
+  <data name="CalendarDatePicker_Calendar" xml:space="preserve">
+    <value>日历</value>
+  </data>
+  <data name="Command_Standard_Backward" xml:space="preserve">
+    <value>后退</value>
+  </data>
+  <data name="Command_Standard_Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Command_Standard_Copy" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="Command_Standard_Cut" xml:space="preserve">
+    <value>剪切</value>
+  </data>
+  <data name="Command_Standard_Delete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="Command_Standard_Forward" xml:space="preserve">
+    <value>前进</value>
+  </data>
+  <data name="Command_Standard_Open" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="Command_Standard_Paste" xml:space="preserve">
+    <value>粘贴</value>
+  </data>
+  <data name="Command_Standard_Pause" xml:space="preserve">
+    <value>暂停</value>
+  </data>
+  <data name="Command_Standard_Play" xml:space="preserve">
+    <value>播放</value>
+  </data>
+  <data name="Command_Standard_Redo" xml:space="preserve">
+    <value>重做</value>
+  </data>
+  <data name="Command_Standard_Save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="Command_Standard_SelectAll" xml:space="preserve">
+    <value>全选</value>
+  </data>
+  <data name="Command_Standard_Share" xml:space="preserve">
+    <value>共享</value>
+  </data>
+  <data name="Command_Standard_Stop" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="Command_Standard_Undo" xml:space="preserve">
+    <value>撤消</value>
+  </data>
+  <data name="Command_Standard_Backward_Description" xml:space="preserve">
+    <value>转到上一个项目</value>
+  </data>
+  <data name="Command_Standard_Close_Description" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Command_Standard_Copy_Description" xml:space="preserve">
+    <value>将选定内容复制到剪贴板</value>
+  </data>
+  <data name="Command_Standard_Cut_Description" xml:space="preserve">
+    <value>删除选定内容并将其放入剪贴板</value>
+  </data>
+  <data name="Command_Standard_Delete_Description" xml:space="preserve">
+    <value>删除选定内容</value>
+  </data>
+  <data name="Command_Standard_Forward_Description" xml:space="preserve">
+    <value>转到下一个项目</value>
+  </data>
+  <data name="Command_Standard_Open_Description" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="Command_Standard_Paste_Description" xml:space="preserve">
+    <value>在当前位置插入剪贴板中的内容</value>
+  </data>
+  <data name="Command_Standard_Pause_Description" xml:space="preserve">
+    <value>暂停</value>
+  </data>
+  <data name="Command_Standard_Play_Description" xml:space="preserve">
+    <value>播放</value>
+  </data>
+  <data name="Command_Standard_Redo_Description" xml:space="preserve">
+    <value>重复最近撤消的操作</value>
+  </data>
+  <data name="Command_Standard_Save_Description" xml:space="preserve">
+    <value>保存更改</value>
+  </data>
+  <data name="Command_Standard_SelectAll_Description" xml:space="preserve">
+    <value>选择所有内容</value>
+  </data>
+  <data name="Command_Standard_Share_Description" xml:space="preserve">
+    <value>共享选定内容</value>
+  </data>
+  <data name="Command_Standard_Stop_Description" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="Command_Standard_Undo_Description" xml:space="preserve">
+    <value>撤消最近的操作</value>
+  </data>
+  <data name="Text_Accept" xml:space="preserve">
+    <value>确定</value>
+  </data>
+  <data name="Text_AspectRatio" xml:space="preserve">
+    <value>纵横比</value>
+  </data>
+  <data name="Text_Back" xml:space="preserve">
+    <value>后退</value>
+  </data>
+  <data name="Text_B" xml:space="preserve">
+    <value>B</value>
+  </data>
+  <data name="Text_Bold" xml:space="preserve">
+    <value>加粗</value>
+  </data>
+  <data name="Text_Breadcrumb" xml:space="preserve">
+    <value>面包屑</value>
+  </data>
+  <data name="Text_Bullets" xml:space="preserve">
+    <value>项目符号</value>
+  </data>
+  <data name="Text_C" xml:space="preserve">
+    <value>C#</value>
+  </data>
+  <data name="Text_CameraApiIsNotAvailableInThisBrowser" xml:space="preserve">
+    <value>此浏览器不支持摄像头 API。</value>
+  </data>
+  <data name="Text_CameraPermissionWasDenied" xml:space="preserve">
+    <value>摄像头权限被拒绝。</value>
+  </data>
+  <data name="Text_Captured" xml:space="preserve">
+    <value>已捕获：</value>
+  </data>
+  <data name="Text_Cast" xml:space="preserve">
+    <value>投放</value>
+  </data>
+  <data name="Text_ClearFormatting" xml:space="preserve">
+    <value>清除格式</value>
+  </data>
+  <data name="Text_ClearText" xml:space="preserve">
+    <value>清除文本</value>
+  </data>
+  <data name="Text_Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Text_SystemMenu" xml:space="preserve">
+    <value>系统菜单</value>
+  </data>
+  <data name="Text_Minimize" xml:space="preserve">
+    <value>最小化</value>
+  </data>
+  <data name="Text_Maximize" xml:space="preserve">
+    <value>最大化</value>
+  </data>
+  <data name="Text_Restore" xml:space="preserve">
+    <value>还原</value>
+  </data>
+  <data name="Text_CloseOverflowMenu" xml:space="preserve">
+    <value>关闭溢出菜单</value>
+  </data>
+  <data name="Text_CommandBar" xml:space="preserve">
+    <value>命令栏</value>
+  </data>
+  <data name="Context_CopyLink" xml:space="preserve">
+    <value>复制链接</value>
+  </data>
+  <data name="Context_CopyImageLink" xml:space="preserve">
+    <value>复制图片链接</value>
+  </data>
+  <data name="Text_Copy" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="Text_Cut" xml:space="preserve">
+    <value>剪切</value>
+  </data>
+  <data name="Text_G" xml:space="preserve">
+    <value>G</value>
+  </data>
+  <data name="Text_Hue" xml:space="preserve">
+    <value>色相</value>
+  </data>
+  <data name="Text_IntegratedCamera" xml:space="preserve">
+    <value>内置摄像头</value>
+  </data>
+  <data name="Text_Italic" xml:space="preserve">
+    <value>斜体</value>
+  </data>
+  <data name="Text_More" xml:space="preserve">
+    <value>更多</value>
+  </data>
+  <data name="Text_MoreOptions" xml:space="preserve">
+    <value>更多选项</value>
+  </data>
+  <data name="Text_LessAppBar" xml:space="preserve">
+    <value>更少应用栏</value>
+  </data>
+  <data name="Text_SeeMore" xml:space="preserve">
+    <value>查看更多</value>
+  </data>
+  <data name="Text_SeeLess" xml:space="preserve">
+    <value>查看更少</value>
+  </data>
+  <data name="Text_Mute" xml:space="preserve">
+    <value>静音</value>
+  </data>
+  <data name="Text_MediaFailed" xml:space="preserve">
+    <value>媒体加载失败。</value>
+  </data>
+  <data name="Text_MediaTransportControls" xml:space="preserve">
+    <value>媒体传输控件</value>
+  </data>
+  <data name="Text_NavigationMenu" xml:space="preserve">
+    <value>导航菜单</value>
+  </data>
+  <data name="Text_OpenNavigation" xml:space="preserve">
+    <value>打开导航</value>
+  </data>
+  <data name="Text_CloseNavigation" xml:space="preserve">
+    <value>关闭导航</value>
+  </data>
+  <data name="Text_Next" xml:space="preserve">
+    <value>下一项</value>
+  </data>
+  <data name="Text_Navigationview" xml:space="preserve">
+    <value>导航视图</value>
+  </data>
+  <data name="Text_NavigationviewDescription" xml:space="preserve">
+    <value>NavigationView 控件通过可折叠导航菜单，为应用的顶级区域提供通用的垂直布局。</value>
+  </data>
+  <data name="Sample_Navigationview_DefaultHeader" xml:space="preserve">
+    <value>使用默认 PaneDisplayMode 的 NavigationView</value>
+  </data>
+  <data name="Sample_Navigationview_TopHeader" xml:space="preserve">
+    <value>将 PaneDisplayMode 设置为 Top 的 NavigationView</value>
+  </data>
+  <data name="Sample_Navigationview_AdaptiveHeader" xml:space="preserve">
+    <value>根据窗口宽度切换窗格方向的 NavigationView</value>
+  </data>
+  <data name="Sample_Navigationview_TabsHeader" xml:space="preserve">
+    <value>关联选择与焦点 - 选项卡</value>
+  </data>
+  <data name="Sample_Navigationview_DataBindingHeader" xml:space="preserve">
+    <value>数据绑定</value>
+  </data>
+  <data name="Sample_Navigationview_FooterHeader" xml:space="preserve">
+    <value>带页脚菜单项的 NavigationView</value>
+  </data>
+  <data name="Sample_Navigationview_HierarchicalHeader" xml:space="preserve">
+    <value>层级 NavigationView</value>
+  </data>
+  <data name="Sample_Navigationview_ApiHeader" xml:space="preserve">
+    <value>API 实际应用</value>
+  </data>
+  <data name="Sample_Navigationview_DefaultDescription" xml:space="preserve">
+    <value>如果有五个或更多同等重要的导航类别，且这些类别应在较大的窗口宽度下突出显示，请考虑使用左侧导航窗格。</value>
+  </data>
+  <data name="Sample_Navigationview_TopDescription" xml:space="preserve">
+    <value>如果有同等重要的导航类别，但相对于应用内容应弱化显示，请考虑使用顶部导航窗格。</value>
+  </data>
+  <data name="Sample_Navigationview_AdaptiveDescription" xml:space="preserve">
+    <value>如果导航类别同等重要且应用内容空间有限，请考虑在较大的窗口宽度下使用顶部导航窗格，在较小的窗口宽度下使用最小化左侧导航窗格。</value>
+  </data>
+  <data name="Sample_Navigationview_TabsDescription" xml:space="preserve">
+    <value>对于选项卡模式，请将 SelectionFollowsFocus 属性设置为 Enabled，使选择与焦点保持一致。如果使用 Frame 切换内容，则不应将项目之间的导航记录到 Frame 的导航堆栈中。请参阅下方示例中的 C# 代码了解具体做法。</value>
+  </data>
+  <data name="Sample_Navigationview_DataBindingDescription" xml:space="preserve">
+    <value>进行数据绑定时，请使用 MenuItemsSource 属性绑定可观察的项目集合，并且不要设置 MenuItems 属性。此外，请设置 MenuItemTemplate 属性并使用 NavigationViewItem 作为数据模板。如果还希望绑定标题内容，请通过 MenuItemTemplateSelector 属性使用数据模板选择器。</value>
+  </data>
+  <data name="Sample_Navigationview_FooterDescription" xml:space="preserve">
+    <value>可以向 NavigationView 的页脚添加可点击菜单项，这些项目与主菜单项目使用相同的选择模型。在 Top PaneDisplayMode 中，这些项目会在 NavigationView 右侧对齐；在 Left PaneDisplayMode 中，这些项目会在 NavigationView 底部对齐。</value>
+  </data>
+  <data name="Sample_Navigationview_HierarchyDescription1" xml:space="preserve">
+    <value>NavigationView 在 Left、LeftCompact 和 Top 显示模式中支持层级结构。</value>
+  </data>
+  <data name="Sample_Navigationview_HierarchyDescription2" xml:space="preserve">
+    <value>在下面的示例中，“帐户”选项卡会导航到自己的页面，而“文档选项”只会展开其子项目。实现方式是将“文档选项”NavigationView 项的 SelectsOnInvoked 属性设置为 false。</value>
+  </data>
+  <data name="Sample_Navigationview_HierarchyDescription3" xml:space="preserve">
+    <value>在 Top 和 Left 模式中，点击 NavigationViewItem 上的箭头会展开或折叠子树。点击或轻触 NavigationViewItem 的其他位置也会折叠或展开子树。</value>
+  </data>
+  <data name="Sample_Navigationview_HierarchyDescription4" xml:space="preserve">
+    <value>请在右侧切换三种窗格显示模式。</value>
+  </data>
+  <data name="Sample_Navigationview_HeaderText" xml:space="preserve">
+    <value>这是标题文本</value>
+  </data>
+  <data name="Sample_Navigationview_MenuItem1" xml:space="preserve">
+    <value>菜单项 1</value>
+  </data>
+  <data name="Sample_Navigationview_MenuItem2" xml:space="preserve">
+    <value>菜单项 2</value>
+  </data>
+  <data name="Sample_Navigationview_MenuItem3" xml:space="preserve">
+    <value>菜单项 3</value>
+  </data>
+  <data name="Sample_Navigationview_MenuItem4" xml:space="preserve">
+    <value>菜单项 4</value>
+  </data>
+  <data name="Sample_Navigationview_Item1" xml:space="preserve">
+    <value>项目 1</value>
+  </data>
+  <data name="Sample_Navigationview_Item2" xml:space="preserve">
+    <value>项目 2</value>
+  </data>
+  <data name="Sample_Navigationview_Item3" xml:space="preserve">
+    <value>项目 3</value>
+  </data>
+  <data name="Sample_Navigationview_Item4" xml:space="preserve">
+    <value>项目 4</value>
+  </data>
+  <data name="Sample_Navigationview_SamplePage" xml:space="preserve">
+    <value>示例页面 {number}</value>
+  </data>
+  <data name="Sample_Navigationview_SettingsPage" xml:space="preserve">
+    <value>示例设置页</value>
+  </data>
+  <data name="Sample_Navigationview_LoremTitle" xml:space="preserve">
+    <value>这是示例页面的标题内容</value>
+  </data>
+  <data name="Sample_Navigationview_LoremBody" xml:space="preserve">
+    <value>这是用于展示页面布局的示例正文。它用于说明内容在不同窗口宽度和导航窗格状态下如何排列、换行与滚动，并确保页面底部内容始终可以完整查看。</value>
+  </data>
+  <data name="Sample_Navigationview_Category" xml:space="preserve">
+    <value>类别 {number}</value>
+  </data>
+  <data name="Sample_Navigationview_CategoryTooltip" xml:space="preserve">
+    <value>这是类别 {number}</value>
+  </data>
+  <data name="Sample_Navigationview_Browse" xml:space="preserve">
+    <value>浏览</value>
+  </data>
+  <data name="Sample_Navigationview_TrackOrder" xml:space="preserve">
+    <value>跟踪订单</value>
+  </data>
+  <data name="Sample_Navigationview_OrderHistory" xml:space="preserve">
+    <value>订单历史记录</value>
+  </data>
+  <data name="Sample_Navigationview_Account" xml:space="preserve">
+    <value>帐户</value>
+  </data>
+  <data name="Sample_Navigationview_YourCart" xml:space="preserve">
+    <value>购物车</value>
+  </data>
+  <data name="Sample_Navigationview_Help" xml:space="preserve">
+    <value>帮助</value>
+  </data>
+  <data name="Sample_Navigationview_PanePosition" xml:space="preserve">
+    <value>窗格位置：</value>
+  </data>
+  <data name="Sample_Navigationview_PanePositionProperty" xml:space="preserve">
+    <value>窗格位置：</value>
+  </data>
+  <data name="Sample_Navigationview_LeftMode" xml:space="preserve">
+    <value>Left 模式</value>
+  </data>
+  <data name="Sample_Navigationview_TopMode" xml:space="preserve">
+    <value>Top 模式</value>
+  </data>
+  <data name="Sample_Navigationview_LeftCompactMode" xml:space="preserve">
+    <value>LeftCompact 模式</value>
+  </data>
+  <data name="Sample_Navigationview_Home" xml:space="preserve">
+    <value>主页</value>
+  </data>
+  <data name="Sample_Navigationview_Mail" xml:space="preserve">
+    <value>邮件</value>
+  </data>
+  <data name="Sample_Navigationview_Calendar" xml:space="preserve">
+    <value>日历</value>
+  </data>
+  <data name="Sample_Navigationview_DocumentOptions" xml:space="preserve">
+    <value>文档选项</value>
+  </data>
+  <data name="Sample_Navigationview_CreateNew" xml:space="preserve">
+    <value>新建</value>
+  </data>
+  <data name="Sample_Navigationview_UploadFile" xml:space="preserve">
+    <value>上传文件</value>
+  </data>
+  <data name="Sample_Navigationview_SettingsVisible" xml:space="preserve">
+    <value>显示设置项</value>
+  </data>
+  <data name="Sample_Navigationview_BackVisible" xml:space="preserve">
+    <value>显示后退按钮</value>
+  </data>
+  <data name="Sample_Navigationview_BackEnabled" xml:space="preserve">
+    <value>启用后退按钮</value>
+  </data>
+  <data name="Sample_Navigationview_AutosuggestVisible" xml:space="preserve">
+    <value>显示 AutoSuggestBox</value>
+  </data>
+  <data name="Sample_Navigationview_HeaderLabel" xml:space="preserve">
+    <value>Header：</value>
+  </data>
+  <data name="Sample_Navigationview_HeaderValue" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="Sample_Navigationview_AlwaysShowHeader" xml:space="preserve">
+    <value>始终显示标题</value>
+  </data>
+  <data name="Sample_Navigationview_PaneTitleLabel" xml:space="preserve">
+    <value>PaneTitle：</value>
+  </data>
+  <data name="Sample_Navigationview_PaneTitleValue" xml:space="preserve">
+    <value>窗格标题</value>
+  </data>
+  <data name="Sample_Navigationview_PaneCustomVisible" xml:space="preserve">
+    <value>显示 PaneCustomContent</value>
+  </data>
+  <data name="Sample_Navigationview_PaneFooterVisible" xml:space="preserve">
+    <value>显示 PaneFooter</value>
+  </data>
+  <data name="Sample_Navigationview_Left" xml:space="preserve">
+    <value>Left</value>
+  </data>
+  <data name="Sample_Navigationview_Top" xml:space="preserve">
+    <value>Top</value>
+  </data>
+  <data name="Sample_Navigationview_KeyboardSelectionFollowsFocus" xml:space="preserve">
+    <value>键盘 SelectionFollowsFocus</value>
+  </data>
+  <data name="Sample_Navigationview_SuppressMenuItem2" xml:space="preserve">
+    <value>禁止选择菜单项 2</value>
+  </data>
+  <data name="Sample_Navigationview_Actions" xml:space="preserve">
+    <value>操作</value>
+  </data>
+  <data name="Sample_Navigationview_MoreInfo" xml:space="preserve">
+    <value>更多信息</value>
+  </data>
+  <data name="Sample_Navigationview_Search" xml:space="preserve">
+    <value>搜索</value>
+  </data>
+  <data name="Sample_Navigationview_Download" xml:space="preserve">
+    <value>下载</value>
+  </data>
+  <data name="Sample_Navigationview_Favorite" xml:space="preserve">
+    <value>收藏</value>
+  </data>
+  <data name="Sample_Navigationview_ChangeTheme" xml:space="preserve">
+    <value>切换主题</value>
+  </data>
+  <data name="Sample_Navigationview_AddFavorite" xml:space="preserve">
+    <value>添加到收藏</value>
+  </data>
+  <data name="Sample_Navigationview_RemoveFavorite" xml:space="preserve">
+    <value>从收藏中移除</value>
+  </data>
+  <data name="Text_Numbering" xml:space="preserve">
+    <value>编号</value>
+  </data>
+  <data name="Text_Off" xml:space="preserve">
+    <value>关</value>
+  </data>
+  <data name="Text_On" xml:space="preserve">
+    <value>开</value>
+  </data>
+  <data name="Sample_Opacity" xml:space="preserve">
+    <value>不透明度</value>
+  </data>
+  <data name="Text_Paste" xml:space="preserve">
+    <value>粘贴</value>
+  </data>
+  <data name="Text_Pause" xml:space="preserve">
+    <value>暂停</value>
+  </data>
+  <data name="Text_Play" xml:space="preserve">
+    <value>播放</value>
+  </data>
+  <data name="Text_Previous" xml:space="preserve">
+    <value>上一项</value>
+  </data>
+  <data name="Text_R" xml:space="preserve">
+    <value>R</value>
+  </data>
+  <data name="Text_Redo" xml:space="preserve">
+    <value>重做</value>
+  </data>
+  <data name="Text_RequestingCameraPermission" xml:space="preserve">
+    <value>正在请求摄像头权限...</value>
+  </data>
+  <data name="Text_RevealPassword" xml:space="preserve">
+    <value>显示密码</value>
+  </data>
+  <data name="Text_ScrollLeft" xml:space="preserve">
+    <value>向左滚动</value>
+  </data>
+  <data name="Text_ScrollRight" xml:space="preserve">
+    <value>向右滚动</value>
+  </data>
+  <data name="Text_Search" xml:space="preserve">
+    <value>搜索</value>
+  </data>
+  <data name="Text_Select" xml:space="preserve">
+    <value>选择...</value>
+  </data>
+  <data name="Text_SelectAll" xml:space="preserve">
+    <value>全选</value>
+  </data>
+  <data name="Text_FullScreen" xml:space="preserve">
+    <value>全屏</value>
+  </data>
+  <data name="Text_ExitFullScreen" xml:space="preserve">
+    <value>退出全屏</value>
+  </data>
+  <data name="Text_BrowserDoesNotSupportCasting" xml:space="preserve">
+    <value>此浏览器不支持投放功能。</value>
+  </data>
+  <data name="Text_CastingIsNotAvailable" xml:space="preserve">
+    <value>投放功能不可用。</value>
+  </data>
+  <data name="Text_NoCastingDevicesFound" xml:space="preserve">
+    <value>未找到投放设备。
+
+请确保投放设备已开机并连接到同一网络。</value>
+  </data>
+  <data name="Text_CastingPermissionDenied" xml:space="preserve">
+    <value>投放权限被拒绝。</value>
+  </data>
+  <data name="Text_CastingCancelled" xml:space="preserve">
+    <value>用户取消了投放。</value>
+  </data>
+  <data name="Text_CastingRequestNotApproved" xml:space="preserve">
+    <value>投放请求已取消或未获允许。</value>
+  </data>
+  <data name="Text_CastingUserActivationRequired" xml:space="preserve">
+    <value>投放需要有效的用户操作。</value>
+  </data>
+  <data name="Text_Settings" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="Text_SourceCode" xml:space="preserve">
+    <value>源代码</value>
+  </data>
+  <data name="Text_Saturation" xml:space="preserve">
+    <value>饱和度</value>
+  </data>
+  <data name="Text_SubmitQuery" xml:space="preserve">
+    <value>提交查询</value>
+  </data>
+  <data name="Text_SwitchToZoomedOutView" xml:space="preserve">
+    <value>切换到缩小视图</value>
+  </data>
+  <data name="Text_Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Text_UnableToStartTheCamera" xml:space="preserve">
+    <value>无法启动摄像头。</value>
+  </data>
+  <data name="Text_Underline" xml:space="preserve">
+    <value>下划线</value>
+  </data>
+  <data name="Text_Undo" xml:space="preserve">
+    <value>撤消</value>
+  </data>
+  <data name="Text_Unmute" xml:space="preserve">
+    <value>取消静音</value>
+  </data>
+  <data name="Text_Value" xml:space="preserve">
+    <value>明度</value>
+  </data>
+  <data name="Text_Volume" xml:space="preserve">
+    <value>音量</value>
+  </data>
+  <data name="Text_Vue" xml:space="preserve">
+    <value>Vue</value>
+  </data>
+  <data name="Text_Xaml" xml:space="preserve">
+    <value>XAML</value>
+  </data>
+  <data name="Control_Infobadge_Value" xml:space="preserve">
+    <value>{value} 条通知</value>
+  </data>
+  <data name="Control_Infobadge_Icon" xml:space="preserve">
+    <value>通知</value>
+  </data>
+  <data name="Control_Infobadge_Dot" xml:space="preserve">
+    <value>新通知</value>
+  </data>
+  <data name="InfoBarCloseButtonName" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="InfoBarCloseButtonTooltip" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="InfoBarCustomLandmarkName" xml:space="preserve">
+    <value>信息栏</value>
+  </data>
+  <data name="InfoBarSeverityInformationalName" xml:space="preserve">
+    <value>信息</value>
+  </data>
+  <data name="InfoBarSeveritySuccessName" xml:space="preserve">
+    <value>成功</value>
+  </data>
+  <data name="InfoBarSeverityWarningName" xml:space="preserve">
+    <value>警告</value>
+  </data>
+  <data name="InfoBarSeverityErrorName" xml:space="preserve">
+    <value>错误</value>
+  </data>
+  <data name="PersonName" xml:space="preserve">
+    <value>人员</value>
+  </data>
+  <data name="GroupName" xml:space="preserve">
+    <value>组</value>
+  </data>
+  <data name="BadgeItemSingular" xml:space="preserve">
+    <value>{name}，{count} 个项目</value>
+  </data>
+  <data name="BadgeItemPlural1" xml:space="preserve">
+    <value>{name}，{count} 个项目</value>
+  </data>
+  <data name="BadgeItemTextOverride" xml:space="preserve">
+    <value>{name}，{count} {text}</value>
+  </data>
+  <data name="BadgeIcon" xml:space="preserve">
+    <value>{name}，图标</value>
+  </data>
+  <data name="BadgeIconTextOverride" xml:space="preserve">
+    <value>{name}，{text}</value>
+  </data>
+  <data name="TeachingTipAlternateCloseButtonName" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="ContentRGBComboBoxItem" xml:space="preserve">
+    <value>RGB</value>
+  </data>
+  <data name="ContentHSVComboBoxItem" xml:space="preserve">
+    <value>HSV</value>
+  </data>
+  <data name="NumberBoxUpSpinButtonName" xml:space="preserve">
+    <value>增加值</value>
+  </data>
+  <data name="NumberBoxDownSpinButtonName" xml:space="preserve">
+    <value>减少值</value>
+  </data>
+  <data name="Scrollbar_Here" xml:space="preserve">
+    <value>滚动至此</value>
+  </data>
+  <data name="Scrollbar_Vertical_First" xml:space="preserve">
+    <value>顶部</value>
+  </data>
+  <data name="Scrollbar_Vertical_Last" xml:space="preserve">
+    <value>底部</value>
+  </data>
+  <data name="Scrollbar_Vertical_PageBack" xml:space="preserve">
+    <value>向上翻页</value>
+  </data>
+  <data name="Scrollbar_Vertical_PageForward" xml:space="preserve">
+    <value>向下翻页</value>
+  </data>
+  <data name="Scrollbar_Vertical_LineBack" xml:space="preserve">
+    <value>向上滚动</value>
+  </data>
+  <data name="Scrollbar_Vertical_LineForward" xml:space="preserve">
+    <value>向下滚动</value>
+  </data>
+  <data name="Scrollbar_Horizontal_First" xml:space="preserve">
+    <value>最左端</value>
+  </data>
+  <data name="Scrollbar_Horizontal_Last" xml:space="preserve">
+    <value>最右端</value>
+  </data>
+  <data name="Scrollbar_Horizontal_PageBack" xml:space="preserve">
+    <value>向左翻页</value>
+  </data>
+  <data name="Scrollbar_Horizontal_PageForward" xml:space="preserve">
+    <value>向右翻页</value>
+  </data>
+  <data name="Scrollbar_Horizontal_LineBack" xml:space="preserve">
+    <value>向左滚动</value>
+  </data>
+  <data name="Scrollbar_Horizontal_LineForward" xml:space="preserve">
+    <value>向右滚动</value>
+  </data>
+  <data name="Text_Blue" xml:space="preserve">
+    <value>蓝色</value>
+  </data>
+  <data name="Text_Green" xml:space="preserve">
+    <value>绿色</value>
+  </data>
+  <data name="Text_Red" xml:space="preserve">
+    <value>红色</value>
+  </data>
+  <data name="Text_NoResultsFound" xml:space="preserve">
+    <value>未找到结果</value>
+  </data>
+  <data name="Text_ZoomOut" xml:space="preserve">
+    <value>缩小</value>
+  </data>
+</root>

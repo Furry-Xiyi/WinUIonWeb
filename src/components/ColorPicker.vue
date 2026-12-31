@@ -48,25 +48,25 @@
 
       <template v-if="IsColorChannelTextInputVisible && selectedColorModel === 'RGB'">
         <NumberBox Width="120" :Value="rgb.r" :Minimum="0" :Maximum="255" @update:Value="onRgbValueInput('r', $event)" />
-        <TextBlock :Text="t('text.red')" />
+        <TextBlock :Text="t('Text_Red')" />
         <NumberBox Width="120" :Value="rgb.g" :Minimum="0" :Maximum="255" @update:Value="onRgbValueInput('g', $event)" />
-        <TextBlock :Text="t('text.green')" />
+        <TextBlock :Text="t('Text_Green')" />
         <NumberBox Width="120" :Value="rgb.b" :Minimum="0" :Maximum="255" @update:Value="onRgbValueInput('b', $event)" />
-        <TextBlock :Text="t('text.blue')" />
+        <TextBlock :Text="t('Text_Blue')" />
       </template>
 
       <template v-if="IsColorChannelTextInputVisible && selectedColorModel === 'HSV'">
         <NumberBox Width="120" :Value="hsvHue" :Minimum="displayRange('h')[0]" :Maximum="displayRange('h')[1]" @update:Value="onHsvValueInput('h', $event)" />
-        <TextBlock :Text="t('text.hue')" />
+        <TextBlock :Text="t('Text_Hue')" />
         <NumberBox Width="120" :Value="hsvSaturation" :Minimum="displayRange('s')[0]" :Maximum="displayRange('s')[1]" @update:Value="onHsvValueInput('s', $event)" />
-        <TextBlock :Text="t('text.saturation')" />
+        <TextBlock :Text="t('Text_Saturation')" />
         <NumberBox Width="120" :Value="hsvValue" :Minimum="displayRange('v')[0]" :Maximum="displayRange('v')[1]" @update:Value="onHsvValueInput('v', $event)" />
-        <TextBlock :Text="t('text.value')" />
+        <TextBlock :Text="t('Text_Value')" />
       </template>
 
       <template v-if="IsAlphaEnabled && IsAlphaTextInputVisible">
         <NumberBox Width="120" :Value="opacityPercent" :Minimum="0" :Maximum="100" @update:Value="onOpacityInput" />
-        <TextBlock :Text="t('sample.opacity')" />
+        <TextBlock :Text="t('Sample_Opacity')" />
       </template>
     </div>
 
@@ -168,7 +168,7 @@ const horizontal = computed(() => ['horizontal','0'].includes(String(resolveXaml
 const IsColorSpectrumVisible = computed(() => boolValue(props.IsColorSpectrumVisible, true));
 const previousPreview = computed(() => { const color=resolveXamlValue(props.PreviousColor,instance) ?? props.previousColor;return color==null?null:colorString(color); });
 const detailsVisible = computed(() => horizontal.value || !IsMoreButtonVisible.value || moreExpanded.value);
-const colorModelItems = computed(() => [t('control.colorpicker.rgb'), t('control.colorpicker.hsv')]);
+const colorModelItems = computed(() => [t('ContentRGBComboBoxItem'), t('ContentHSVComboBoxItem')]);
 const selectedColorModel = computed(() => selectedColorModelIndex.value === 1 ? 'HSV' : 'RGB');
 const isRing = computed(() => ['Ring','1'].includes(ColorSpectrumShape.value));
 const moreGlyph = computed(() => moreExpanded.value ? '\uE70E' : '\uE70D');
@@ -206,7 +206,7 @@ const ranges=computed(()=>Object.fromEntries(Object.entries(rangeNames).map(([c,
  const convert=(name,fallback)=>{const n=Number(resolveXamlValue(props[name],instance));return Number.isFinite(n)?Math.max(0,Math.min(limit,n)):fallback;};
  const lo=convert(min,0),hi=Math.max(lo,convert(max,limit)),scale=c==='h'?1:100;return [c,[lo/scale,hi/scale]];
 })));
-const channelLabels={h:'text.hue',s:'text.saturation',v:'text.value'};
+const channelLabels={h:'Text_Hue',s:'Text_Saturation',v:'Text_Value'};
 const spectrumLabel=computed(()=>axes.value.map(c=>t(channelLabels[c])).join(' / '));
 const thirdLabel=computed(()=>t(channelLabels[thirdChannel.value]));
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
@@ -536,7 +536,7 @@ onMounted(() => {
   lastEmittedColor.value = resolvedColor.value;
 });
 
-const ButtonContent1 = ButtonContentComputed(() => t('text.more'));
+const ButtonContent1 = ButtonContentComputed(() => t('Text_More'));
 </script>
 
 <style>

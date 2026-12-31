@@ -147,9 +147,9 @@ const xamlThickness = (value) => {
 
 const localizedString = (value) => {
   const key = {
-    Blue: 'text.blue',
-    Green: 'text.green',
-    Red: 'text.red',
+    Blue: 'Text_Blue',
+    Green: 'Text_Green',
+    Red: 'Text_Red',
     Yellow: 'text.yellow',
     White: 'text.white',
     Black: 'sample.black',
