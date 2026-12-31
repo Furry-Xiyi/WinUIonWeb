@@ -4,6 +4,8 @@
 
 WinUI on Web is a Vue 3 component library that brings WinUI-style visuals and common interactions to the browser. Use the components directly, or build examples with the library’s theme resources and supported XAML syntax.
 
+<img width="1920" height="1220" alt="image" src="https://github.com/user-attachments/assets/d027a48a-67a4-4573-a814-6b2224940ce4" />
+
 [Live Gallery](https://furry-xiyi.github.io/WinUIonWeb-Gallery/) · [Gallery source](https://github.com/Furry-Xiyi/WinUIonWeb-Gallery) · [npm](https://www.npmjs.com/package/winuionweb)
 
 ## Installation and usage
