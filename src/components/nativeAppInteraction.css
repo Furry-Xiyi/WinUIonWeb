@@ -1,0 +1,24 @@
+/* App-only browser interaction policy. Teleported surfaces carry their owner's
+   marker, while unrelated host page content keeps its browser semantics. */
+[data-winui-app-surface] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+[data-winui-app-surface] :where(textarea,input:not([type=button]):not([type=submit]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]):not([type=image]),[contenteditable]:not([contenteditable=false]),.win-reb-editor:not([aria-disabled=true]),[data-winui-text-selection=true]) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+[data-winui-app-surface] :where([data-winui-text-selection=false]) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+[data-winui-app-surface] :where([data-winui-browser-interaction]) {
+  -webkit-touch-callout: default;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Opted-in floating roots inherit no browser pinch zoom; specific control CSS
+   still wins over this zero-specificity default. */
+:where([data-winui-app-surface]) { touch-action: pan-x pan-y; }

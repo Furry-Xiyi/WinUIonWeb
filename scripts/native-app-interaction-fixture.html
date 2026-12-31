@@ -1,0 +1,8 @@
+<!doctype html><html lang="en-US"><body><div id="outside">Outside host browser selectable text.</div><div id="app"></div><div id="other"></div><div id="embedded"></div><iframe id="child-window" title="Child app"></iframe><script type="module">
+import {createApp,h} from 'vue';import WinUIOnWeb,{TextBlock} from '../src/index.ts';import Fixture from './native-app-interaction-fixture.vue';
+const app=createApp(Fixture).use(WinUIOnWeb,{nativeAppInteraction:true,startupSplash:false});app.mount('#app');
+const other=createApp({render:()=>h('div',{id:'other-content'},'Second app native text')}).use(WinUIOnWeb,{nativeAppInteraction:true,startupSplash:false});other.mount('#other');
+const embedded=createApp({render:()=>h('div',null,[h('div',{id:'embedded-content'},'Unopted embedded text'),h(TextBlock,{id:'embedded-select',Text:'Unopted WinUI selectable text.',IsTextSelectionEnabled:true})])}).use(WinUIOnWeb,{startupSplash:false});embedded.mount('#embedded');
+const doc=document.querySelector('#child-window').contentDocument;doc.body.innerHTML='<div id=child-outside>Child external text</div><div id=child-root></div>';const child=createApp({render:()=>h('div',{id:'child-content'},'Child native app text')}).use(WinUIOnWeb,{nativeAppInteraction:true,startupSplash:false});child.mount(doc.querySelector('#child-root'));
+window.nativeAppFixture={unmount:()=>app.unmount(),unmountOther:()=>other.unmount(),unmountChild:()=>child.unmount()};
+</script></body></html>

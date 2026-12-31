@@ -1,16 +1,16 @@
 <template>
   <span ref="originRef" class="win-popup-origin" v-bind="originAttributes" aria-hidden="true" />
-  <Teleport to="body">
+  <Teleport :to="nativeSurfaceBody || 'body'">
     <div
       v-if="isOpen && lightDismiss"
-      class="win-popup-overlay"
+      :data-winui-app-surface="nativeSurface" class="win-popup-overlay"
       :class="[themeClass, { 'is-visible': overlayMode === 'On' }]"
       :style="overlayStyle"
       aria-hidden="true"
       @pointerdown.prevent.stop="DismissPopup" />
     <div
       v-show="isOpen"
-      ref="popupRef"
+      :data-winui-app-surface="nativeSurface" ref="popupRef"
       :class="[isOpen ? 'win-popup-root' : 'win-popup-child-storage', themeClass]"
       :style="popupStyle"
       :inert="!isOpen ? true : undefined"
@@ -38,6 +38,9 @@ export default { Child: PopupChild, Shadow: brushProperty('Popup', 'Shadow'),Sys
 </script>
 
 <script setup lang="ts">
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import { focusInitialPopupControl, getFocusOpeningInput } from './pointerInput'
 import { useScopedPopupTheme } from './actualTheme'
 import SystemBackdropElement from './SystemBackdropElement.vue'

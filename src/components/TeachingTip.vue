@@ -1,16 +1,16 @@
 <template>
   <span ref="hostRef" class="teaching-tip-host" aria-hidden="true" />
-  <Teleport to="body">
+  <Teleport :to="nativeSurfaceBody || 'body'">
     <div
       v-if="isVisible && IsLightDismissEnabled"
-      class="teaching-tip-light-dismiss-indicator"
+      :data-winui-app-surface="nativeSurface" class="teaching-tip-light-dismiss-indicator"
       :style="lightDismissStyle"
       v-bind="lightDismissEvents"
       aria-hidden="true"
       @pointerdown.prevent.stop="OnLightDismissPointerDown" />
     <section
       ref="tipRef"
-      class="teaching-tip-root"
+      :data-winui-app-surface="nativeSurface" class="teaching-tip-root"
       :class="[themeClass, `tail-${tailSide}`, `hero-${effectiveHeroPlacement.toLowerCase()}`, { 'teaching-tip-container': isVisible, 'is-light-dismiss': IsLightDismissEnabled }]"
       :style="containerStyle"
       role="dialog"
@@ -150,6 +150,9 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import { focusElementWithInput, getFocusOpeningInput } from './focusInput'
 import { useScopedPopupTheme } from './actualTheme'
 import { xamlThemeKey } from './brushCore'

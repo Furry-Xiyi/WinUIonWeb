@@ -25,6 +25,7 @@ export default { Text:textProperty('TextBlock','Text'), Inlines:TextBlockInlines
 
 <script setup>
 import { contextRequestPoint } from './pointerInput'
+import { setTextSelectionOwner } from './nativeAppInteraction'
 import { plainTextOpticalMargins } from './textOpticalMargins'
 import { Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, onBeforeUnmount, onMounted, onUpdated, reactive, ref, shallowRef, Text, toDisplayString, useAttrs, useSlots, watch } from 'vue';
 import { typographyStyles as builtInTypography } from './typography';
@@ -403,7 +404,7 @@ const onSelectionChanged = () => {
 
 const onCopyingToClipboard = (event) => {
   const text = selectionTextInBlock();
-  if (!text) return;
+  if (!text || !resolvedIsTextSelectionEnabled.value) return;
 
   event.clipboardData?.setData('text/plain', text);
   event.preventDefault();
@@ -447,6 +448,7 @@ const closeContextMenu = () => {
 };
 
 const copySelectionToClipboard = () => {
+  if(!resolvedIsTextSelectionEnabled.value)return;
   const text = contextSelection.value || selectionTextInBlock();
   if (text) void navigator.clipboard?.writeText(text);
 };
@@ -522,13 +524,14 @@ const measureText = () => {
   });
 };
 const syncSelectionListener = enabled => {
+  if(rootRef.value)setTextSelectionOwner(rootRef.value,enabled?selectAll:undefined);
   if (enabled && !listeningSelection) { document.addEventListener('selectionchange',onSelectionChanged); listeningSelection = true; }
   else if (!enabled && listeningSelection) { document.removeEventListener('selectionchange',onSelectionChanged); listeningSelection = false; }
 };
 onMounted(() => { syncSelectionListener(resolvedIsTextSelectionEnabled.value); measureText(); });
 onUpdated(measureText);
 watch(highlighters,measureText,{deep:true});
-watch(resolvedIsTextSelectionEnabled,(enabled) => { syncSelectionListener(enabled); if(!enabled) { if(selectionTextInBlock()) window.getSelection()?.removeAllRanges(); onSelectionChanged(); closeContextMenu(); } });
+watch(resolvedIsTextSelectionEnabled,(enabled) => { syncSelectionListener(enabled); if(!enabled) { contextSelection.value=''; if(selectionTextInBlock()) window.getSelection()?.removeAllRanges(); onSelectionChanged(); closeContextMenu(); } });
 onBeforeUnmount(() => {
   active = false; cancelAnimationFrame(frame); resizeObserver?.disconnect(); textHighlights?.Clear(); syncSelectionListener(false);
   contextMenuOpen.value = false;

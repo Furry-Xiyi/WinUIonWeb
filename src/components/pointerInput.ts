@@ -1,3 +1,4 @@
+import { appSurfaceFor, isBrowserInteractionTarget } from './nativeAppInteraction'
 import { installFocusInput, focusElementWithInput, type InteractionInput } from './focusInput'
 export { getInteractionInput, getFocusOpeningInput, type InteractionInput } from './focusInput'
 
@@ -89,6 +90,9 @@ const onTouchPointerDown = (event: PointerEvent) => {
   clearTouchPress()
   if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return
   suppressedTouch = null
+  // Respect host-page interaction outside an opted-in app. Direct named
+  // controls still receive the shared touch gesture, not unrelated HTML.
+  if(isBrowserInteractionTarget(event.target)||(!appSurfaceFor(event.target)&&!event.target.closest(pressHostSelector+',.win-text-block,.win-rich-text-block,.win-rich-text-overflow,.win-textbox,.win-reb-editor,[data-winui-context-flyout]')))return
   // These targets already use a stationary hold as part of their interaction.
   if (event.target.closest(holdGestureSelector)) return
   const press: TouchPress = { pointerId: event.pointerId, target: event.target, visual: touchPressVisual(event.target),

@@ -26,7 +26,7 @@ const api={Element:element,get OverflowContentTarget(){return targetOverride.val
 defineExpose(api);
 </script>
 <style>
-.win-rich-text-overflow { box-sizing: border-box; min-width: 0; min-height: 0; overflow: hidden; color: var(--TextFillColorPrimaryBrush); font-family: var(--ContentControlThemeFontFamily, 'Segoe UI Variable Text', 'Segoe UI', sans-serif); font-size: var(--winui-font-Body-size); line-height: var(--winui-font-Body-line); user-select: text; }
+.win-rich-text-overflow { box-sizing: border-box; min-width: 0; min-height: 0; overflow: hidden; color: var(--TextFillColorPrimaryBrush); font-family: var(--ContentControlThemeFontFamily, 'Segoe UI Variable Text', 'Segoe UI', sans-serif); font-size: var(--winui-font-Body-size); line-height: var(--winui-font-Body-line); user-select: none; }
 .win-rich-text-overflow p { margin: 0; }
 .win-rich-text-overflow::selection, .win-rich-text-overflow *::selection { background: var(--rich-text-selection, Highlight); color: HighlightText; }
 </style>

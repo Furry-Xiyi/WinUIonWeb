@@ -1,8 +1,8 @@
 <template>
   <div ref="root" class="win-commandbar" :class="[attrs.class,barClasses]" :style="barStyle">
     <DeclarationOutlet />
-    <Teleport :to="overlayRoot || 'body'" :disabled="!surfacePresent || !overlayRoot">
-    <div ref="layoutRoot" class="commandbar-layout-root" :style="layoutStyle" v-acrylic-backdrop="surfaceBackgroundStyle" role="toolbar" :aria-label="automationName" @keydown="onKeyDown">
+    <Teleport :to="overlayRoot || nativeSurfaceBody || 'body'" :disabled="!surfacePresent || !overlayRoot">
+    <div ref="layoutRoot" :data-winui-app-surface="nativeSurface" class="commandbar-layout-root" :style="layoutStyle" v-acrylic-backdrop="surfaceBackgroundStyle" role="toolbar" :aria-label="automationName" @keydown="onKeyDown">
       <div ref="surface" class="commandbar-content-root" :style="surfaceBackgroundStyle" v-acrylic-brush.no-backdrop="surfaceBackgroundStyle">
         <div class="commandbar-content-and-primary">
           <div ref="contentRoot" class="commandbar-content-control"><ContentOutlet /></div>
@@ -22,10 +22,10 @@
     </div>
     </Teleport>
     <CommandPortal v-for="entry in entries" :key="entry.id" :node="entry.node" :host="entry.host" :overflow="entry.secondary || overflowIds.has(entry.id)" :context="commandContext" />
-    <Teleport to="body">
-      <div v-show="surfacePresent && !isSticky" ref="dismissLayer" class="commandbar-light-dismiss-layer" :class="[themeClass,{'is-darkened':String(value('LightDismissOverlayMode'))==='On'||Number(value('LightDismissOverlayMode'))===1}]" aria-hidden="true" @pointerdown.prevent="setOpen(false)"></div>
-      <div v-show="surfacePresent" ref="overlayRoot" class="commandbar-overlay-root" :class="[barClasses, themeClass]" :style="[barStyle, overlayStyle]"></div>
-      <div v-show="overflowPresent" ref="overflowRoot" class="commandbar-overflow-content-root" :class="[themeClass, { 'commandbar-reveal-overflow':reveal, 'is-positioning': !positioned, 'opens-up': opensUp }]" :style="overflowStyle" v-acrylic-backdrop="overflowBackgroundStyle" role="menu" @keydown="onOverflowKeyDown">
+    <Teleport :to="nativeSurfaceBody || 'body'">
+      <div v-show="surfacePresent && !isSticky" ref="dismissLayer" :data-winui-app-surface="nativeSurface" class="commandbar-light-dismiss-layer" :class="[themeClass,{'is-darkened':String(value('LightDismissOverlayMode'))==='On'||Number(value('LightDismissOverlayMode'))===1}]" aria-hidden="true" @pointerdown.prevent="setOpen(false)"></div>
+      <div v-show="surfacePresent" ref="overlayRoot" :data-winui-app-surface="nativeSurface" class="commandbar-overlay-root" :class="[barClasses, themeClass]" :style="[barStyle, overlayStyle]"></div>
+      <div v-show="overflowPresent" ref="overflowRoot" :data-winui-app-surface="nativeSurface" class="commandbar-overflow-content-root" :class="[themeClass, { 'commandbar-reveal-overflow':reveal, 'is-positioning': !positioned, 'opens-up': opensUp }]" :style="overflowStyle" v-acrylic-backdrop="overflowBackgroundStyle" role="menu" @keydown="onOverflowKeyDown">
         <div class="commandbar-secondary-shadow-wrapper" v-theme-shadow="{ Translation: 32, Theme: effectiveTheme, Enabled: overflowPresent }">
           <div class="commandbar-overflow-presenter" :style="[overflowBackgroundStyle,presenterStyle]" v-acrylic-brush.no-backdrop="overflowBackgroundStyle"><div class="commandbar-overflow-scroll-viewer"><div ref="secondaryRoot" class="commandbar-secondary-items-presenter"></div></div></div>
         </div>
@@ -48,6 +48,9 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import ContentPresenter from './ContentPresenter.vue'
 import { resolveFrameworkStyle } from './frameworkStyles'
 import { pixelRoundingEnabled, vPixelSnap } from './pixelRounding'

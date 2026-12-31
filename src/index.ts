@@ -2,7 +2,8 @@ import type { App } from 'vue'
 import { registerWinUIComponents } from './components/register'
 import { installPointerInput } from './components/pointerInput'
 import { installFocusVisuals } from './components/focusVisualRuntime'
-import { installDefaultContextMenu } from './components/defaultContextMenu'
+import { installAppPageZoomPolicy } from './components/appPageZoomPolicy'
+import { appSurfaceFor, createNativeAppSurfaceId, installNativeAppSurface, nativeAppSurfaceKey } from './components/nativeAppInteraction'
 import { createI18n, i18nKey, type I18n } from './components/i18n'
 import { beginPwaStartupSplash, getPwaStartupSplash, type StartupSplashOptions } from './startupSplash'
 import './styles/theme.css'
@@ -18,11 +19,12 @@ import './styles/startupSplash.css'
 // Named component imports need the same input policy as the global plugin.
 installPointerInput()
 installFocusVisuals()
-installDefaultContextMenu()
 
 export interface WinUIOnWebOptions {
   locale?: string
   i18n?: I18n
+  /** Opt in for desktop-like app browser interaction (not embedded websites). */
+  nativeAppInteraction?: boolean
   /** Installed PWA only; false opts out. Lazy routers can set manualReady. */
   startupSplash?: StartupSplashOptions | false
 }
@@ -34,6 +36,22 @@ export const WinUIOnWeb = {
     const i18n = options.i18n ?? createI18n(locale)
     app.provide(i18nKey, i18n)
     app.config.globalProperties.$t = i18n.t
+    if(options.nativeAppInteraction){
+      const id=createNativeAppSurfaceId(),mount=app.mount,unmount=app.unmount
+      let dispose:(()=>void)|undefined
+      app.provide(nativeAppSurfaceKey,id)
+      app.mount=((...args:Parameters<App['mount']>)=>{
+        const target=typeof args[0]==='string'&&typeof document!=='undefined'?document.querySelector(args[0]):args[0]
+        if(target&&typeof target==='object'&&(target as HTMLElement).nodeType===1){
+          dispose?.();const root=target as HTMLElement
+          const removeSurface=installNativeAppSurface(root,id)
+          const removeZoom=installAppPageZoomPolicy(root,{inSurface:node=>appSurfaceFor(node)===root,suppressTouchPinch:true})
+          dispose=()=>{removeZoom();removeSurface()}
+        }
+        try{return mount.apply(app,args)}catch(error){dispose?.();dispose=undefined;throw error}
+      }) as App['mount']
+      app.unmount=(()=>{try{return unmount.call(app)}finally{dispose?.();dispose=undefined}}) as App['unmount']
+    }
     if (options.startupSplash === false) getPwaStartupSplash()?.dismiss()
     else {
       const splash = beginPwaStartupSplash(options.startupSplash)

@@ -1,18 +1,18 @@
 <template>
   <span ref="anchorRef" class="flyout-anchor" aria-hidden="true"></span>
   <Teleport :to="teleportTarget">
-    <div v-if="isOpen && showMode === 'Standard' && overlayVisible && passThroughClip" class="flyout-dismiss-shade overlay-visible" :style="boundsStyle" aria-hidden="true"></div>
+    <div v-if="isOpen && showMode === 'Standard' && overlayVisible && passThroughClip" :data-winui-app-surface="nativeSurface" class="flyout-dismiss-shade overlay-visible" :style="boundsStyle" aria-hidden="true"></div>
     <div
       v-if="isOpen && showMode === 'Standard'"
       ref="dismissLayerRef"
-      class="flyout-dismiss-layer"
+      :data-winui-app-surface="nativeSurface" class="flyout-dismiss-layer"
       :class="{ 'overlay-visible': overlayVisible && !passThroughClip }"
       :style="[boundsStyle, { clipPath: passThroughClip }]"
       @pointerdown="onLightDismiss"></div>
     <div
       v-if="isPresent"
       ref="presenterRef"
-      class="flyout-presenter"
+      :data-winui-app-surface="nativeSurface" class="flyout-presenter"
       :class="[themeClass, { 'is-positioning': !isPositioned, 'is-closing': !isOpen }]"
       :style="presenterStyle"
       v-acrylic-brush.host-backdrop="presenterBackgroundStyle"
@@ -37,7 +37,7 @@
     </div>
   </Teleport>
   <Teleport :to="contentHost">
-    <div class="flyout-content-presenter" :style="contentStyle">
+    <div :data-winui-app-surface="nativeSurface" class="flyout-content-presenter" :style="contentStyle">
       <ContentOutlet />
     </div>
   </Teleport>
@@ -63,6 +63,9 @@ export default { Content: FlyoutContent, FlyoutPresenterStyle, SystemBackdrop: F
 </script>
 
 <script setup lang="ts">
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import { ElementSoundKind, focusWithoutSound, useInteractionSound } from './useInteractionSound'
 import { focusInitialPopupControl, getFocusOpeningInput } from './pointerInput'
 import { useScopedPopupTheme } from './actualTheme'
@@ -133,7 +136,7 @@ const target = ref<HTMLElement | null>(null);
 // Keep Teleport's anchors in one host while fullscreen changes its DOM parent.
 const portalHost = typeof document === 'undefined' ? null : document.createElement('div');
 if (portalHost) portalHost.className = 'flyout-portal-host';
-const teleportTarget = portalHost || 'body';
+const teleportTarget = portalHost || nativeSurfaceBody || 'body';
 const placement = ref('Top');
 const showOptions = ref<{ Placement?: string; ShowMode?: string; ContextPoint?: ContextPoint; Position?: { X?: number; Y?: number; x?: number; y?: number } } | null>(null);
 const bounds = ref<PopupBounds>({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });

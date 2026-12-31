@@ -24,10 +24,10 @@
         LostFocus="OnNumberBoxLostFocus" />
     </div>
 
-    <Teleport to="body">
+    <Teleport :to="nativeSurfaceBody || 'body'">
       <div
         v-if="compactPopupOpen"
-        class="win-number-compact-popup win-theme-scope"
+        :data-winui-app-surface="nativeSurface" class="win-number-compact-popup win-theme-scope"
         :class="compactPopupThemeClass"
         :style="[compactPopupStyle, compactPopupBackgroundStyle]"
         v-acrylic-brush.host-backdrop="compactPopupBackgroundStyle"
@@ -47,6 +47,9 @@ export default { HeaderTemplate: NumberBoxHeaderTemplate };
 </script>
 
 <script setup lang="ts">
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import { useInteractionSound } from './useInteractionSound'
 const soundFocus = useInteractionSound().focus
 import { xamlThemeKey } from './brushCore'

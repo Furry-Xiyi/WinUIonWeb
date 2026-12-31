@@ -32,11 +32,11 @@
       <DescriptionOutlet />
     </div>
 
-    <Teleport to="body">
+    <Teleport :to="nativeSurfaceBody || 'body'">
       <div
         v-if="isOpen && suggestionItems.length"
         ref="popupRef"
-        class="win-asb-popup win-theme-scope"
+        :data-winui-app-surface="nativeSurface" class="win-asb-popup win-theme-scope"
         :class="[openDirection === 'up' ? 'opens-up' : 'opens-down', popupThemeClass]"
         :style="[popupStyle, suggestionsBackgroundStyle]"
         v-acrylic-brush.host-backdrop="suggestionsBackgroundStyle"
@@ -99,6 +99,9 @@ export default { QueryIcon: AutoSuggestBoxQueryIcon, Header: AutoSuggestBoxHeade
 </script>
 
 <script setup lang="ts">
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 const sound = useInteractionSound()
 const soundFocus = sound.focus

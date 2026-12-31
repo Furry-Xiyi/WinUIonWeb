@@ -57,6 +57,9 @@ export default { Header: property('Header'), HeaderTemplate: property('HeaderTem
 </script>
 
 <script setup lang="ts">
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import { getFocusOpeningInput } from './pointerInput'
 import { ElementSoundKind, focusWithoutSound, useInteractionSound } from './useInteractionSound'
 import { computed, getCurrentInstance, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, ref, Teleport, unref, useAttrs, useSlots, watch, withDirectives, type VNode } from 'vue'
@@ -332,10 +335,10 @@ const Flyout = defineComponent({
   props: { Placement: String, ShouldConstrainToRootBounds: String },
   setup(_, { slots: flyoutSlots }) {
     const flyoutInstance = getCurrentInstance()
-    return () => visible.value ? h(Teleport, { to: 'body' }, [
-      h('div', { class: ['calendar-picker-dismiss-layer', { 'overlay-on': value(props.LightDismissOverlayMode) === 'On' }], onPointerdown: () => { void closeCalendar() } }),
+    return () => visible.value ? h(Teleport, { to: nativeSurfaceBody || 'body' }, [
+      h('div', { 'data-winui-app-surface':nativeSurface, class: ['calendar-picker-dismiss-layer', { 'overlay-on': value(props.LightDismissOverlayMode) === 'On' }], onPointerdown: () => { void closeCalendar() } }),
       withDirectives(h('div', {
-        ref: flyoutRef, role: 'dialog', tabindex: -1, 'aria-modal': 'true', 'aria-label': String(header.value || t('CalendarDatePicker_Calendar')),
+        ref: flyoutRef, 'data-winui-app-surface':nativeSurface, role: 'dialog', tabindex: -1, 'aria-modal': 'true', 'aria-label': String(header.value || t('CalendarDatePicker_Calendar')),
         class: ['calendar-picker-flyout', 'win-theme-scope', theme.value ? `theme-${theme.value}` : '', { 'is-closing': closing.value }],
         style: { top: `${flyoutPosition.value.top}px`, left: `${flyoutPosition.value.left}px`, visibility: positioned.value ? 'visible' : 'hidden' },
         onKeydown: onFlyoutKeyDown

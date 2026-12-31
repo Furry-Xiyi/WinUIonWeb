@@ -102,10 +102,10 @@
 
     <ContentPresenter v-if="resolvedDescription" x:Name="DescriptionPresenter" class="win-combo-description" Content="{x:Bind resolvedDescription, Mode=OneWay}" />
 
-    <Teleport to="body">
+    <Teleport :to="nativeSurfaceBody || 'body'">
       <div
         v-if="isOpen"
-        class="win-combo-overlay"
+        :data-winui-app-surface="nativeSurface" class="win-combo-overlay"
         :class="[themeClass, { 'is-visible': isOverlayVisible }]"
         @contextmenu.prevent="close"
         @pointerdown="close">
@@ -114,7 +114,7 @@
         v-if="popupVisible"
         :id="listBoxId"
         ref="flyoutRef"
-        class="win-combo-flyout win-theme-scope"
+        :data-winui-app-surface="nativeSurface" class="win-combo-flyout win-theme-scope"
         :class="[themeClass, {
           'is-positioned': flyoutReady,
           'is-closing': isClosing,
@@ -214,6 +214,9 @@ export default {
 </script>
 
 <script setup>
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import { useSelectorCurrency } from './selectorCurrency'
 import {resolveFrameworkStyle} from './frameworkStyles'
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'

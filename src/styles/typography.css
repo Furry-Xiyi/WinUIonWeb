@@ -43,7 +43,7 @@
 }
 
 /* Follow text scale only when the host document opts in. */
-html:has(meta[name="text-scale"][content="scale"]) {
+html:not([data-winui-system-text-scale]):has(meta[name="text-scale"][content="scale"]) {
   --winui-font-Caption-size: .75rem;
   --winui-font-Caption-line: 1rem;
   --winui-font-Body-size: .875rem;
@@ -62,4 +62,32 @@ html:has(meta[name="text-scale"][content="scale"]) {
   --winui-font-TitleLarge-line: 3.25rem;
   --winui-font-Display-size: 4.25rem;
   --winui-font-Display-line: 5.75rem;
+}
+/* Desktop fallback isolates OS text size from the monitor DPI/page zoom.
+   A host supplying an explicit ratio must use text-scale=legacy, rather
+   than have the engine independently apply the same OS text size. */
+html[data-winui-system-text-scale],
+html[data-winui-system-text-scale] [data-winui-fe-textscale="on"] {
+  --TextScaleFactor: var(--winui-system-text-scale, 1);
+  --winui-effective-text-scale: var(--winui-system-text-scale, 1);
+  --ControlContentThemeFontSize: var(--winui-font-Body-size);
+  --winui-font-Caption-size: calc(12px * var(--winui-system-text-scale, 1));
+  --winui-font-Caption-line: calc(16px * var(--winui-system-text-scale, 1));
+  --winui-font-Body-size: calc(14px * var(--winui-system-text-scale, 1));
+  --winui-font-Body-line: calc(20px * var(--winui-system-text-scale, 1));
+  --winui-font-BodyStrong-size: calc(14px * var(--winui-system-text-scale, 1));
+  --winui-font-BodyStrong-line: calc(20px * var(--winui-system-text-scale, 1));
+  --winui-font-BodyLarge-size: calc(18px * var(--winui-system-text-scale, 1));
+  --winui-font-BodyLarge-line: calc(24px * var(--winui-system-text-scale, 1));
+  --winui-font-BodyLargeStrong-size: calc(18px * var(--winui-system-text-scale, 1));
+  --winui-font-BodyLargeStrong-line: calc(24px * var(--winui-system-text-scale, 1));
+  --winui-font-Subtitle-size: calc(20px * var(--winui-system-text-scale, 1));
+  --winui-font-Subtitle-line: calc(28px * var(--winui-system-text-scale, 1));
+  --winui-font-Title-size: calc(28px * var(--winui-system-text-scale, 1));
+  --winui-font-Title-line: calc(36px * var(--winui-system-text-scale, 1));
+  --winui-font-TitleLarge-size: calc(40px * var(--winui-system-text-scale, 1));
+  --winui-font-TitleLarge-line: calc(52px * var(--winui-system-text-scale, 1));
+  --winui-font-Display-size: calc(68px * var(--winui-system-text-scale, 1));
+  --winui-font-Display-line: calc(92px * var(--winui-system-text-scale, 1));
+  text-size-adjust: none;
 }

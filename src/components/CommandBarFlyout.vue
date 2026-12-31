@@ -1,10 +1,10 @@
 <template>
   <span ref="anchor" class="commandbar-flyout-anchor" aria-hidden="true"></span>
   <DeclarationOutlet />
-  <Teleport to="body">
-    <div v-if="isOpen && showMode==='Standard' && overlayVisible && passThroughClip" class="win-cbf-dismiss-shade overlay-visible" :style="boundsStyle" aria-hidden="true"/>
-    <div v-if="isOpen && showMode==='Standard'" ref="dismissLayer" class="win-cbf-dismiss-layer" :class="{'overlay-visible':overlayVisible&&!passThroughClip}" :style="[boundsStyle,{clipPath:passThroughClip}]" @pointerdown.prevent="Hide()"/>
-    <div v-show="isPresent" ref="flyout" class="win-commandbar-flyout" :class="[themeClass, { 'is-positioning': !positioned, 'is-closing': !isOpen, 'is-expanded': expandedPresent, 'is-expanding': suppressShadow, 'has-primary': primaryCommands.length > 0, 'has-primary-labels': hasPrimaryLabels, 'expands-up': expandsUp }]" :style="flyoutStyle" :data-theme="theme" role="menu" tabindex="-1" @keydown="onKeyDown" @pointerdown.stop>
+  <Teleport :to="nativeSurfaceBody || 'body'">
+    <div v-if="isOpen && showMode==='Standard' && overlayVisible && passThroughClip" :data-winui-app-surface="nativeSurface" class="win-cbf-dismiss-shade overlay-visible" :style="boundsStyle" aria-hidden="true"/>
+    <div v-if="isOpen && showMode==='Standard'" ref="dismissLayer" :data-winui-app-surface="nativeSurface" class="win-cbf-dismiss-layer" :class="{'overlay-visible':overlayVisible&&!passThroughClip}" :style="[boundsStyle,{clipPath:passThroughClip}]" @pointerdown.prevent="Hide()"/>
+    <div v-show="isPresent" ref="flyout" :data-winui-app-surface="nativeSurface" class="win-commandbar-flyout" :class="[themeClass, { 'is-positioning': !positioned, 'is-closing': !isOpen, 'is-expanded': expandedPresent, 'is-expanding': suppressShadow, 'has-primary': primaryCommands.length > 0, 'has-primary-labels': hasPrimaryLabels, 'expands-up': expandsUp }]" :style="flyoutStyle" :data-theme="theme" role="menu" tabindex="-1" @keydown="onKeyDown" @pointerdown.stop>
       <div class="win-cbf-layout-root"><div class="win-cbf-outer-content-root"><div class="win-cbf-content-root">
         <div v-show="primaryCommands.length || showMore" ref="primaryRoot" class="win-cbf-primary-items-root" v-acrylic-backdrop="[flyoutBackdropStyle, flyoutBackgroundStyle]" v-theme-shadow="{ Translation: 32, Theme: theme, Enabled: isOpen && primaryCommands.length > 0 && !suppressShadow }">
           <SystemBackdropElement v-if="hasBackdrop && isPresent && (primaryCommands.length || showMore)" class="win-cbf-custom-backdrop" :SystemBackdrop="SystemBackdropProperty as Record<string, unknown>"/>
@@ -39,6 +39,9 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import { useScopedPopupTheme } from './actualTheme'
 import { computed, defineComponent, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, shallowReactive, shallowRef, unref, useAttrs, useSlots, watch, type Ref, type VNode } from 'vue';
 import { CommandPortal, commandChildren, commandCollection, commandHasIcon, flattenCommandNodes, isAppBarCommand, isCommandSeparator, isCommandToggle } from './commandBarRuntime';

@@ -1,3 +1,4 @@
+import { appSurfaceMarkerFor, useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
 import { ElementSoundKind, focusWithoutSound, useInteractionSound } from './useInteractionSound'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, Teleport, unref, watch, withDirectives, type CSSProperties, type Ref } from 'vue'
 import { useAcrylicBrushStyle } from './AcrylicBrush'
@@ -20,6 +21,9 @@ export default defineComponent({
   props: { Owner: { type: Object, required: true }, IsSubmenu: { type: Boolean, default: false } },
   setup(props, { slots, expose }) {
     const instance = getCurrentInstance()
+    const nativeSurface=useNativeAppSurface()
+    const document=nativeAppSurfaceDocument(nativeSurface)??globalThis.document
+    const window=document.defaultView??globalThis.window
     const parent = inject(menuFlyoutPresenterContextKey, null)
     const depth = props.IsSubmenu ? (parent?.Depth ?? 0) + 1 : 0
     const navigateMenuBar = inject(menuBarFlyoutNavigationKey, null)
@@ -32,6 +36,7 @@ export default defineComponent({
     host.style.display = 'none'
     const portal = document.createElement('div')
     portal.className = 'win-menu-flyout-portal'
+    if(nativeSurface)portal.setAttribute('data-winui-app-surface',nativeSurface)
     portal.appendChild(host)
     const contentTarget = shallowRef<HTMLElement>(host)
     const isOpen = ref(false)
@@ -198,6 +203,8 @@ export default defineComponent({
     async function showAt(value: unknown, showOptions: Record<string, any> = {}) {
       const element = resolvePopupElement(value)
       if (!element || isUnmounted) return
+      const surface=appSurfaceMarkerFor(element)??nativeSurface
+      if(surface)portal.setAttribute('data-winui-app-surface',surface);else portal.removeAttribute('data-winui-app-surface')
       target.value = element
       nestedLayers.value = nestedFlyoutLayers(inputRegion)
       currentOptions = showOptions
@@ -211,7 +218,7 @@ export default defineComponent({
         ? showOptions.OpeningInput : getFocusOpeningInput()
       const version = ++generation
       stopAnimations()
-      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : element
+      previousFocus = document.activeElement instanceof window.HTMLElement ? document.activeElement : element
       openingPointer = lastPointer ? { ...lastPointer } : null
       isOpening.value = true
       portal.parentElement?.appendChild(portal)
@@ -346,7 +353,7 @@ export default defineComponent({
       else if (event.key === 'Tab') { event.preventDefault(); if (!item) focusBoundary(event.shiftKey) }
       if (event.defaultPrevented) {
         // Use a genuine keyboard focus visual after navigation into a command.
-        if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'Tab'].includes(event.key) && document.activeElement instanceof HTMLElement && presenter.value?.contains(document.activeElement))
+        if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'Tab'].includes(event.key) && document.activeElement instanceof window.HTMLElement && presenter.value?.contains(document.activeElement))
           document.activeElement.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
         event.stopPropagation()
       }

@@ -1,11 +1,11 @@
 <template>
   <span ref="host" class="content-dialog-host" hidden></span>
-  <Teleport to="body" :disabled="placement === 'InPlace'">
+  <Teleport :to="nativeSurfaceBody || 'body'" :disabled="placement === 'InPlace'">
     <Transition name="content-dialog" :duration="{ enter: 250, leave: 167 }" @after-leave="finishClose">
       <div
         v-if="isShowing"
         ref="layoutRoot"
-        class="content-dialog-container win-theme-scope"
+        :data-winui-app-surface="nativeSurface" class="content-dialog-container win-theme-scope"
         :class="[themeClass, { 'content-dialog-in-place': placement === 'InPlace', 'content-dialog-full-size': FullSizeDesired, 'content-dialog-disabled': !IsEnabled }]"
         :style="containerStyle"
         data-template-part="Container">
@@ -128,6 +128,9 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import { selectContentTemplate } from './contentTemplateSelector'
 import { getVNodeChildren } from './CollectionProperties'
 import { webXamlRootFor } from './frameworkXamlRoot'

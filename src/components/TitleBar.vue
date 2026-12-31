@@ -116,8 +116,8 @@
     <!-- Caption buttons can escape a fixed/stacked application header when the
          owning window opens a modal dialog. Nested Gallery examples keep them
          in the card so its rounded clipping remains effective. -->
-    <Teleport to="body" :disabled="!captionButtonsPortaled">
-      <div v-if="captionControlsVisible" class="win-titlebar-caption-host" :class="{ 'is-portal': captionButtonsPortaled, 'is-deactivated': isDeactivated }" :style="captionButtonHostStyle">
+    <Teleport :to="nativeSurfaceBody || 'body'" :disabled="!captionButtonsPortaled">
+      <div v-if="captionControlsVisible" :data-winui-app-surface="nativeSurface" class="win-titlebar-caption-host" :class="{ 'is-portal': captionButtonsPortaled, 'is-deactivated': isDeactivated }" :style="captionButtonHostStyle">
         <div ref="minimizeCaptionButton" class="win-titlebar-caption-button win-titlebar-caption-button-minimize" data-titlebar-caption-button="minimize" role="button" tabindex="-1" :aria-label="captionLabels.minimize" :aria-disabled="captionActionInFlight !== null" :data-state="captionButtonState('minimize')" @click.stop="activateCaptionButton('minimize')" @keydown.enter.prevent="activateCaptionButton('minimize')" @keydown.space.prevent @keyup.space.prevent="activateCaptionButton('minimize')" @pointerenter="setCaptionButtonPointer('minimize', 'pointerOver', $event)" @pointerleave="setCaptionButtonPointer('minimize', 'normal', $event)" @pointerdown="setCaptionButtonPointer('minimize', 'pressed', $event)" @pointerup="setCaptionButtonPointer('minimize', 'pointerOver', $event)" @pointercancel="setCaptionButtonPointer('minimize', 'normal', $event)">
           <svg class="win-titlebar-caption-glyph" data-caption-glyph="E921" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true" focusable="false"><path d="M.5 5H9.5" stroke-linecap="round" /></svg>
         </div>
@@ -148,6 +148,9 @@ import { animatedIconVisualSourceComponents } from './animatedIconVisuals'
 export default { components: { 'animatedvisuals:AnimatedBackVisualSource': animatedIconVisualSourceComponents.AnimatedBackVisualSource, 'animatedvisuals:AnimatedGlobalNavigationButtonVisualSource': animatedIconVisualSourceComponents.AnimatedGlobalNavigationButtonVisualSource }, IconSource: TitleBarIconSource, LeftHeader: TitleBarLeftHeader, Content: TitleBarContent, RightHeader: TitleBarRightHeader, Resources: TitleBarResources, GetIsDragRegion: getIsDragRegion, SetIsDragRegion: setIsDragRegion, IsDragRegionProperty }
 </script>
 <script setup lang="ts">
+import { useNativeAppSurface, nativeAppSurfaceDocument } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
+const nativeSurfaceBody=nativeAppSurfaceDocument(nativeSurface)?.body
 import { ElementSoundKind, useInteractionSound } from './useInteractionSound'
 const sound = useInteractionSound()
 import { cloneVNode, Comment, computed, defineComponent, Fragment, getCurrentInstance, h, inject, isVNode, nextTick, onBeforeUnmount, onMounted, provide, proxyRefs, ref, shallowRef, Text, useAttrs, useSlots, watch, type ComponentPublicInstance, type CSSProperties, type PropType, type VNode } from 'vue';

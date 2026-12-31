@@ -1,7 +1,7 @@
 <template>
   <span ref="hostRef" style="display:none" aria-hidden="true" />
   <Teleport :to="teleportTarget" :disabled="!teleportTarget">
-    <div :id="tooltipId" ref="tooltipRef" popover="manual"
+    <div :id="tooltipId" :data-winui-app-surface="nativeSurface" ref="tooltipRef" popover="manual"
       v-acrylic-brush.host-backdrop="backgroundStyle"
       v-theme-shadow="{ Translation: 16, Enabled: present }"
       :class="[present ? 'tooltip win-tooltip LayoutRoot' : 'tooltip-content-cache', themeClass]"
@@ -19,6 +19,8 @@ import { ToolTipContent, ToolTipContentTemplate, ToolTipContentTemplateSelector,
 export default { Content: ToolTipContent, ContentTemplate: ToolTipContentTemplate, ContentTemplateSelector: ToolTipContentTemplateSelector, ContentTransitions: ToolTipContentTransitions }
 </script>
 <script setup lang="ts">
+import { useNativeAppSurface } from './nativeAppInteraction'
+const nativeSurface=useNativeAppSurface()
 import { selectContentTemplate } from './contentTemplateSelector'
 import { getVNodeChildren } from './CollectionProperties'
 import {acceleratorPlacementTarget} from './toolTipRuntime'

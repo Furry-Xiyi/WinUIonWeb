@@ -54,6 +54,7 @@
    Browser zoom, OS magnifier, and user-agent accessibility remain available. */
 [data-winui-fe-textscale="off"]:not(.win-font-icon-glyph) { --TextScaleFactor: 1; }
 [data-winui-fe-textscale="off"] {
+  --winui-effective-text-scale: 1;
   --ControlContentThemeFontSize:var(--winui-font-Body-size);
   --winui-font-Caption-size:12px; --winui-font-Caption-line:16px;
   --winui-font-Body-size:14px; --winui-font-Body-line:20px;
@@ -66,7 +67,7 @@
   --winui-font-Display-size:68px; --winui-font-Display-line:92px;
   text-size-adjust:none;
 }
-html:has(meta[name="text-scale"][content="scale"]) [data-winui-fe-textscale="on"] {
+html:not([data-winui-system-text-scale]):has(meta[name="text-scale"][content="scale"]) [data-winui-fe-textscale="on"] {
   --ControlContentThemeFontSize:var(--winui-font-Body-size);
   --winui-font-Caption-size:.75rem; --winui-font-Caption-line:1rem;
   --winui-font-Body-size:.875rem; --winui-font-Body-line:1.25rem;

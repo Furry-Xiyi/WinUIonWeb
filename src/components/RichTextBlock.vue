@@ -1,5 +1,5 @@
 <template>
-  <div ref="element" v-bind="forwardedAttrs" class="win-rich-text-block" :class="{ 'is-selectable': selectionEnabled }" :style="[attrs.style,style]" @contextmenu="onContextMenu" @copy="onCopy">
+  <div ref="element" v-bind="forwardedAttrs" class="win-rich-text-block" :class="{ 'is-selectable': selectionEnabled }" :style="[attrs.style,style]" @mousedown="preserveRightClickSelection" @contextmenu="onContextMenu" @copy="onCopy">
     <div ref="source" :class="{ 'win-rich-text-source': hasOverflow }" :aria-hidden="hasOverflow || undefined" :inert="hasOverflow || undefined"><ContentOutlet /></div>
     <div v-if="hasOverflow" ref="flow" class="win-rich-text-flow" />
   </div>
@@ -11,6 +11,7 @@ export default { Blocks:RichTextBlockBlocks, TextHighlighters:RichTextBlockTextH
 </script>
 <script setup lang="ts">
 import { contextRequestPoint } from './pointerInput'
+import { setTextSelectionOwner } from './nativeAppInteraction'
 import { computed, defineComponent, Fragment, getCurrentInstance, h, nextTick, onBeforeUnmount, onMounted, onUpdated, reactive, ref, useAttrs, useSlots, watch } from 'vue';
 import { alignment, cssLength, xamlThickness } from './layout';
 import { normalizeXamlNodes, resolveXamlValue } from './xamlRuntime';
@@ -113,6 +114,7 @@ const contextMenuItems = computed(() => [
 const ContextMenu = textCommandFlyout(contextMenuRef, () => contextMenuItems.value, item => {
   if(item.Value === 'copy') copySelection(); if(item.Value === 'selectAll') selectAll(); contextMenuRef.value?.Hide?.();
 }, () => {});
+const preserveRightClickSelection=(event:MouseEvent)=>{if(event.button===2&&selectionEnabled.value&&selectionText())event.preventDefault()};
 const onContextMenu = (event: MouseEvent) => {
   if(!selectionEnabled.value) return;
   selectionChanged();
@@ -137,10 +139,11 @@ const updateObserved = (hosts: HTMLElement[]) => {
 };
 const clearOverflowHost = (host: HTMLElement) => {
   overflowControllers.get(host)?.__UpdateFlowState?.(false,false);overflowControllers.delete(host);
-  host.replaceChildren(); host.removeEventListener('contextmenu',onContextMenu); host.removeEventListener('copy',onCopy);
+  host.replaceChildren(); host.removeEventListener('contextmenu',onContextMenu); host.removeEventListener('copy',onCopy); host.removeEventListener('mousedown',preserveRightClickSelection); setTextSelectionOwner(host,undefined);
 };
 const layoutOverflow = () => {
   if(!source.value || !element.value) return;
+  setTextSelectionOwner(element.value,selectionEnabled.value?selectAll:undefined);
   if(!hasOverflow.value || !flow.value) {
     overflowHosts.forEach(clearOverflowHost); overflowHosts.clear(); updateObserved([element.value]);
     visibleRoots.splice(0,visibleRoots.length,{ Element:source.value, Start:0 }); hasOverflowContent.value = false;
@@ -153,7 +156,7 @@ const layoutOverflow = () => {
   const visited = new Set();
   while(target && !visited.has(target)) { visited.add(target); if(target.Element instanceof HTMLElement) { targets.push(target.Element); hosts.push(target.Element);overflowControllers.set(target.Element,target); } target = target.OverflowContentTarget; }
   overflowHosts.forEach(host => { if(!targets.includes(host)) clearOverflowHost(host); });
-  overflowHosts.clear(); targets.slice(1).forEach(host => { overflowHosts.add(host); host.removeEventListener('contextmenu',onContextMenu); host.addEventListener('contextmenu',onContextMenu); host.removeEventListener('copy',onCopy); host.addEventListener('copy',onCopy); });
+  overflowHosts.clear(); targets.slice(1).forEach(host => { overflowHosts.add(host); host.removeEventListener('contextmenu',onContextMenu); host.addEventListener('contextmenu',onContextMenu); host.removeEventListener('copy',onCopy); host.addEventListener('copy',onCopy); host.removeEventListener('mousedown',preserveRightClickSelection); host.addEventListener('mousedown',preserveRightClickSelection); setTextSelectionOwner(host,selectionEnabled.value?selectAll:undefined); });
   updateObserved(hosts);
   const computedStyle = getComputedStyle(element.value);
   const inheritedProperties = ['font-family','font-size','font-weight','font-style','font-stretch','line-height','letter-spacing','color','text-align','text-indent','white-space','overflow-wrap','direction','user-select','--rich-text-selection'];
@@ -215,7 +218,7 @@ watch(() => {
   while(target && !visited.has(target)) { visited.add(target); targets.push(target,target.MaxLines); target = target.OverflowContentTarget; }
   return targets;
 }, () => { lastSignature = ''; schedule(); }, { flush:'post' });
-watch(selectionEnabled,(enabled) => { if(!enabled) { if(selectedText.value) window.getSelection()?.removeAllRanges(); selectedText.value = ''; contextMenuRef.value?.Hide?.(); } });
+watch(selectionEnabled,(enabled) => { if(element.value)setTextSelectionOwner(element.value,enabled?selectAll:undefined);overflowHosts.forEach(host=>setTextSelectionOwner(host,enabled?selectAll:undefined)); if(!enabled) { if(selectedText.value) window.getSelection()?.removeAllRanges(); selectedText.value = ''; contextMenuRef.value?.Hide?.(); } });
 onBeforeUnmount(() => { active = false; observer?.disconnect(); cancelAnimationFrame(frame); document.removeEventListener('selectionchange',selectionChanged); overflowHosts.forEach(clearOverflowHost); highlights.Clear(); });
 </script>
 <style>
